@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solar System · Orbital Atlas</title>
+<style>
+  * { box-sizing: border-box }
+  body {
+    margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
+    background: radial-gradient(ellipse at 40% 55%, #102234, #040911 69%); color: #f4f2e9;
+    font: 12px/1.4 "Trebuchet MS", sans-serif; color-scheme: dark;
+  }
+  header, footer, nav, .row { display: flex; align-items: center; gap: 8px }
+  header, footer { padding: 14px clamp(10px, 3vw, 32px); justify-content: space-between }
+  header { align-items: flex-start }
+  small { font: 11px Consolas, monospace; letter-spacing: .12em; color: #ffcd86 }
+  h1 { font: normal clamp(24px, 4vw, 36px)/1.2 Georgia, serif; margin: 3px 0 }
+  p { margin: 0; color: #b5c5d6 }
+  main { position: relative; overflow: hidden; min-height: 0 }
+  canvas { display: block; cursor: grab; touch-action: none }
+  canvas:active { cursor: grabbing }
+  #status { position: absolute; inset: 40% 10% auto; text-align: center; font-size: 15px }
+  footer { border-top: 1px solid #ffffff24; background: #070f19 }
+  button, select {
+    font: inherit; font-size: 13px; border: 1px solid #839ab458; padding: 0 10px; height: 36px;
+    border-radius: 5px; background: #101e2c; color: inherit; cursor: pointer;
+  }
+  button:hover, select:hover, [aria-pressed=true] { color: #ffd498; border-color: #ffcd86 }
+  :focus-visible { outline: 2px solid #ffe1aa; outline-offset: 2px }
+  #play { color: #121820; background: #ffcd86; border: none; width: 65px }
+  #full { width: 36px; padding: 0; font-size: 21px }
+  .tag {
+    position: absolute; top: 0; left: 0; padding: 3px 5px; border: none; height: auto;
+    background: #060f1bb3; color: #d4e4f5; font-size: 11px; letter-spacing: .04em;
+  }
+  @media (max-width: 640px) {
+    footer { flex-wrap: wrap; justify-content: center; padding: 9px }
+    footer p { width: 100%; text-align: center; font-size: 11px }
+    header { padding-bottom: 6px }
+    button, select { padding: 0 5px }
+    .row, nav, footer { gap: 5px }
+    #play { width: 52px }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<header>
+  <div aria-live="polite">
+    <small>ORBITAL ATLAS &nbsp; / &nbsp; 01</small>
+    <h1>Solar System</h1>
+    <p id="info">Eight planets · Sizes, distances and motion not to scale</p>
+  </div>
+  <nav aria-label="View">
+    <button id="reset">Reset view</button>
+    <button id="full" aria-label="Fullscreen" title="Fullscreen">⛶</button>
+  </nav>
+</header>
+<main aria-label="Interactive solar system">
+  <p id="status" role="status">Loading the atlas…</p>
+  <noscript>Enable JavaScript to explore the solar system.</noscript>
+</main>
+<footer>
+  <div class="row">
+    <select id="target" aria-label="Select planet"><option value="">Overview</option></select>
+    <button id="labels" aria-pressed="true">Labels</button>
+  </div>
+  <p>Drag to rotate · Scroll or pinch to zoom · Tap to follow</p>
+  <div class="row">
+    <button id="play">Pause</button>
+    <select id="speed" aria-label="Simulation speed">
+      <option value=".25">0.25×</option><option value=".5">0.5×</option>
+      <option value="1" selected>1×</option><option value="2">2×</option>
+      <option value="5">5×</option><option value="10">10×</option>
+    </select>
+  </div>
+</footer>
+<script type="module">
+const $ = selector => document.querySelector(selector);
+const stage = $('main'), status = $('#status'), target = $('#target');
+let frame;
+function fail(error) {
+  cancelAnimationFrame(frame);
+  status.hidden = false;
+  status.textContent = 'Unable to display the atlas. Check your internet connection and WebGL 2 support, then reload.';
+  console.error(error);
+}
+
+async function start() {
+  const [T, { OrbitControls }] = await Promise.all([
+    import('three'), import('three/addons/controls/OrbitControls.js')
+  ]);
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  const canvas = renderer.domElement;
+  stage.prepend(canvas);
+  canvas.addEventListener('webglcontextlost', fail);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(42, 1, .03, 1200);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enablePan = false;
+  controls.maxDistance = 350;
+  scene.add(new T.AmbientLight(0xb7ccff, .52), new T.PointLight(0xffefd6, 9, 0, .52));
+
+  const stars = [];
+  for (let i = 0; i < 6500; i++) {
+    stars.push(...new T.Vector3().randomDirection().multiplyScalar(500).toArray());
+  }
+  const sky = new T.Points(
+    new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(stars, 3)),
+    new T.PointsMaterial({ color: 0xc5ddff, size: 1.1, sizeAttenuation: false, transparent: true, opacity: .72 })
+  );
+  scene.add(sky);
+
+  function texture(draw) {
+    const sheet = document.createElement('canvas');
+    sheet.width = 512;
+    sheet.height = 256;
+    draw(sheet.getContext('2d'));
+    const map = new T.CanvasTexture(sheet);
+    map.colorSpace = T.SRGBColorSpace;
+    return map;
+  }
+  function surface(name, colors) {
+    return texture(ctx => {
+      const bands = ['Jupiter', 'Saturn', 'Uranus', 'Neptune'].includes(name);
+      const { sin, cos } = Math;
+      for (let y = 0; y < 256; y++) {
+        for (let x = 0; x < 512; x++) {
+          const u = x * Math.PI / 256;
+          const terrain = sin(u*5 + sin(y*.09)*2) + cos(y*.12 + 3*sin(u*3))
+            + .45*sin(13*u + y*.21) + .28*cos(31*u - y*.38) + .22*Math.random();
+          const v = y + terrain * .65;
+          let t = bands ? sin(v*.24) + .5*cos(v*.61) + .35*sin(v*1.25) : terrain;
+          if (name === 'Sun') t += 2*Math.random();
+          ctx.fillStyle = colors[T.MathUtils.clamp(Math.floor((t+2)*colors.length/4), 0, colors.length-1)];
+          if (name === 'Earth' && (Math.abs(y-128) > 107 + terrain*5 || sin(u*9+y*.23+terrain) > .94)) {
+            ctx.fillStyle = '#e1f3ff';
+          }
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+  }
+  const sphere = new T.SphereGeometry(1, 64, 40);
+  const sun = new T.Mesh(sphere, new T.MeshBasicMaterial({
+    map: surface('Sun', ['#ff8224','#ffaf3d','#ffd370','#fff1b0'])
+  }));
+  sun.scale.setScalar(2.35);
+  const corona = new T.Sprite(new T.SpriteMaterial({
+    map: texture(ctx => {
+      ctx.scale(2, 1);
+      const glow = ctx.createRadialGradient(128,128,0,128,128,128);
+      glow.addColorStop(0, '#fff4b7');
+      glow.addColorStop(.28, '#ffad46bb');
+      glow.addColorStop(.48, '#ff802639');
+      glow.addColorStop(1, '#ff6c0000');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0,0,256,256);
+    }), blending: T.AdditiveBlending, depthWrite: false
+  }));
+  corona.scale.setScalar(17);
+  scene.add(sun, corona);
+
+  // Display radii, orbital spacing and angular speeds are compressed for legibility.
+  const planets = [
+    ['Mercury', .42, 4.4, 3.5, .34, '88 days', ['#685f58','#a69c90','#c3bcb2']],
+    ['Venus', .62, 6.7, .6, .24, '225 days', ['#b8763d','#e1ab68','#ffe0a1']],
+    ['Earth', .69, 9, 2.1, .18, '365 days', ['#13457c','#207dbe','#54986b','#b6b679']],
+    ['Mars', .51, 11.4, 5.4, .14, '687 days', ['#893523','#d26036','#ef9770']],
+    ['Jupiter', 1.61, 15, 3, .084, '11.9 years', ['#995a43','#d59169','#eed2ad','#ffe6cd']],
+    ['Saturn', 1.34, 20, .2, .062, '29.5 years', ['#c99d62','#e1bb82','#f4d6a5']],
+    ['Uranus', 1, 24.5, 4.25, .043, '84 years', ['#75c6d0','#93dce3','#aae7ee']],
+    ['Neptune', .97, 29, 1.14, .032, '164.8 years', ['#2559b5','#427fda','#679cf4']]
+  ].map(([name, radius, distance, angle, rate, year, colors]) => {
+    const body = new T.Mesh(sphere, new T.MeshStandardMaterial({ map: surface(name, colors) }));
+    body.scale.setScalar(radius);
+    const path = new T.EllipseCurve(0,0,distance,distance).getPoints(180);
+    const orbit = new T.LineLoop(new T.BufferGeometry().setFromPoints(path),
+      new T.LineBasicMaterial({ color: 0x7193b2, transparent: true, opacity: .31 }));
+    orbit.rotation.x = Math.PI/2;
+    scene.add(body, orbit);
+    if (name === 'Saturn') {
+      body.rotation.z = .46;
+      const geometry = new T.RingGeometry(1.27, 2.28, 128);
+      const { position, uv } = geometry.attributes;
+      // Map the bands along the radius rather than across the ring's bounding box.
+      for (let i = 0; i < position.count; i++) {
+        uv.setXY(i, (Math.hypot(position.getX(i), position.getY(i))-1.27)/1.01, .5);
+      }
+      const rings = new T.Mesh(geometry, new T.MeshBasicMaterial({
+        side: T.DoubleSide, transparent: true,
+        map: texture(ctx => {
+          for (let i = 0; i < 44; i++) {
+            if (i === 28 || i === 29) continue;
+            ctx.fillStyle = i%3 ? '#e6ce9e' : '#af926a';
+            ctx.globalAlpha = i < 8 ? .3 : i < 28 ? .85 : .56;
+            ctx.fillRect(i*512/44, 0, 12, 256);
+          }
+        })
+      }));
+      rings.rotation.x = Math.PI/2;
+      body.add(rings);
+    }
+    target.add(new Option(name, name));
+    const tag = document.createElement('button');
+    tag.className = 'tag';
+    tag.textContent = name;
+    tag.onclick = () => focus(name);
+    stage.append(tag);
+    return { name, radius, distance, angle, rate, year, body, tag };
+  });
+
+  let selected, overviewDistance, labels = true;
+  const info = $('#info').textContent;
+  function focus(name) {
+    selected = planets.find(p => p.name === name);
+    target.value = name;
+    $('h1').textContent = selected ? name : 'Solar System';
+    $('#info').textContent = selected ? `Orbital period: ${selected.year} · Not to scale` : info;
+    controls.target.copy(selected ? selected.body.position : sun.position);
+    controls.minDistance = selected ? selected.radius*2.6 : 4;
+    const distance = selected ? selected.radius * (name === 'Saturn' ? 10 : 7) / Math.min(camera.aspect, 1) : overviewDistance;
+    camera.position.set(0, .58, 1).setLength(distance).add(controls.target);
+    controls.update();
+  }
+  function resize() {
+    const w = stage.clientWidth, h = Math.max(stage.clientHeight, 1);
+    renderer.setSize(w, h);
+    camera.aspect = Math.max(.1, w/h);
+    camera.updateProjectionMatrix();
+    const previous = overviewDistance;
+    overviewDistance = Math.max(69, 34 / Math.tan(Math.PI*42/360) / camera.aspect);
+    if (!previous) focus('');
+    else if (!selected) camera.position.multiplyScalar(overviewDistance/previous);
+  }
+  resize();
+  new ResizeObserver(resize).observe(stage);
+  target.onchange = () => focus(target.value);
+  $('#reset').onclick = () => focus('');
+  $('#labels').onclick = () => {
+    labels = !labels;
+    $('#labels').setAttribute('aria-pressed', String(labels));
+  };
+  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const play = $('#play');
+  play.textContent = paused ? 'Play' : 'Pause';
+  play.onclick = () => { paused = !paused; play.textContent = paused ? 'Play' : 'Pause'; };
+  $('#full').hidden = !document.fullscreenEnabled;
+  $('#full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  document.onfullscreenchange = () => $('#full').setAttribute('aria-label', document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
+
+  const pointer = new T.Vector2(), ray = new T.Raycaster();
+  let down;
+  canvas.onpointerdown = e => { down = e.isPrimary ? [e.clientX, e.clientY] : null; };
+  canvas.onpointerup = e => {
+    if (!down || Math.hypot(e.clientX-down[0], e.clientY-down[1]) > 5) return;
+    const rect = canvas.getBoundingClientRect();
+    pointer.set((e.clientX-rect.left)/rect.width*2-1, 1-(e.clientY-rect.top)/rect.height*2);
+    ray.setFromCamera(pointer, camera);
+    const hit = ray.intersectObjects([sun, ...planets.map(p => p.body)])[0];
+    if (!hit) return;
+    let object = hit.object;
+    while (object.parent !== scene) object = object.parent;
+    focus(planets.find(p => p.body === object)?.name || '');
+  };
+
+  const point = new T.Vector3();
+  let last, visible = false;
+  function render(now) {
+    const dt = paused ? 0 : Math.min((now-last)/1000, .1)*Number($('#speed').value);
+    last = now;
+    sun.rotation.y += dt*.04;
+    for (const p of planets) {
+      p.angle -= dt*p.rate;
+      p.body.position.set(p.distance*Math.cos(p.angle), 0, p.distance*Math.sin(p.angle));
+      p.body.rotateY(dt*.19);
+    }
+    if (selected) {
+      camera.position.add(point.subVectors(selected.body.position, controls.target));
+      controls.target.copy(selected.body.position);
+    }
+    controls.update();
+    sky.position.copy(camera.position);
+    renderer.render(scene, camera);
+    const placed = [];
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    for (const p of planets) {
+      point.copy(p.body.position).project(camera);
+      const x = (point.x+1)*w/2, y = (1-point.y)*h/2 + 5 + p.radius*h*1.3/camera.position.distanceTo(p.body.position);
+      p.tag.hidden = !labels || p === selected || Math.abs(point.z)>1 || x<26 || x>w-26 || y<0 || y>h-22 ||
+        placed.some(([a,b]) => Math.abs(a-x)<56 && Math.abs(b-y)<22);
+      if (!p.tag.hidden) {
+        placed.push([x,y]);
+        p.tag.style.transform = `translate(${x}px,${y}px) translateX(-50%)`;
+      }
+    }
+    frame = requestAnimationFrame(render);
+  }
+  function schedule() {
+    cancelAnimationFrame(frame);
+    if (visible && !document.hidden) {
+      last = performance.now();
+      frame = requestAnimationFrame(render);
+    }
+  }
+  document.addEventListener('visibilitychange', schedule);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    schedule();
+  }).observe(stage);
+  status.hidden = true;
+}
+start().catch(fail);
+</script>
+</body>
+</html>
