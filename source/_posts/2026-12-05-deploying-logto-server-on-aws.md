@@ -5,36 +5,40 @@ categories: Cloud Native
 tags: [Cloud, AWS, Pulumi, Python, Logto]
 ---
 
-Suppose your web application and mobile app share the same users. You can build a sign-in page for each application, but what happens when you need to add social sign-in or multi-factor authentication to both?
+Let's say you've just added social sign-in to your web application. Now you need to support it in your mobile app as well. Since both apps share the same users, do you need to do the work twice?
 
-[Logto](https://docs.logto.io/introduction) is an identity and access management platform. You can use its open-source edition to host a common sign-in service, manage users and roles, and issue access tokens for your APIs. Your applications integrate with Logto using OpenID Connect (OIDC) and OAuth 2.0.
+[Logto](https://docs.logto.io/introduction) is an identity and access management platform. With the open-source edition, you can host your own sign-in service and use it in both apps through OpenID Connect (OIDC) and OAuth 2.0. You can configure social sign-in and multi-factor authentication in Logto, manage users and roles, and issue access tokens for your APIs.
 
-In this post, we'll deploy Logto Server on AWS using Amazon ECS Fargate and RDS for PostgreSQL. We'll start with a single-zone proof of concept (POC) and see what needs to change to run it across two Availability Zones.
+In this blog, we'll take a look at how to deploy Logto Server on AWS using Amazon ECS on Fargate and Amazon RDS for PostgreSQL. We'll start with a single-zone proof of concept (POC) and see what we need to change to run Logto across two Availability Zones.
 
 <!--more-->
 
 ## AWS architecture
 
-The POC already has an internal Application Load Balancer (ALB) in two subnets in different Availability Zones. However, the only Logto task, the PostgreSQL instance and the NAT gateway are all in the same zone. If that zone goes down, where can the ALB forward the next sign-in request?
+If you check the internal Application Load Balancer (ALB) in the POC, you'll see two subnets, one in each Availability Zone. So what happens when a user clicks **Sign in** and Zone A is down?
 
-The following diagram shows the **proposed two-zone deployment**. Both Logto tasks serve requests, but only one database instance accepts application connections at a time.
+The ALB has nowhere to send the request. The only Logto task runs in Zone A, along with the PostgreSQL instance and the NAT gateway.
+
+Here's how we'd set up Logto across two zones. Notice that either Logto task can handle the sign-in request, but both tasks connect to the same PostgreSQL primary.
 
 {% image /assets/images/logto/aws-two-az.svg, width=960px, alt="Logto on AWS with a private ALB and Fargate tasks across two Availability Zones backed by Multi-AZ PostgreSQL" %}
 
-Let's follow a sign-in request:
+Let's follow the request from your browser to Logto:
 
 1. The browser resolves `login.example.com` through Route 53 and connects to CloudFront over HTTPS. AWS WAF evaluates the request at CloudFront.
 2. CloudFront uses a [VPC origin](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html) to reach the internal ALB over HTTPS. The ALB doesn't need a public IP address.
 3. The ALB checks the host name and forwards the request to port `3001` on a healthy Logto task in either zone.
-4. The task connects to the same RDS endpoint as its peer. If the user chooses a social login provider, Logto can also make outbound HTTPS requests through the NAT gateway in its own zone.
+4. Whichever task gets the request, it uses the same RDS endpoint. If you choose social sign-in, Logto can also contact the provider over HTTPS through the NAT gateway in the task's own zone.
 
-The NAT gateways are for **outbound** connections. A browser request doesn't go through a NAT gateway to reach Logto.
+You can see where the NAT gateway comes in here. Logto uses it to reach the social sign-in provider. Your browser doesn't go through it to reach Logto.
 
 ## 1. Prepare the VPC and PostgreSQL
 
-Choose an AWS Region that supports CloudFront VPC origins. Attach an internet gateway to the VPC and reserve a free IPv4 address in the private origin subnet for CloudFront. The internet gateway is a prerequisite for the VPC origin, but CloudFront uses a private connection to the ALB.
+First, check whether your AWS Region supports CloudFront VPC origins. You'll need to attach an internet gateway to your virtual private cloud (VPC) and leave an IPv4 address available for CloudFront in the private origin subnet.
 
-Here is an example subnet layout for a `10.0.0.0/16` VPC:
+You may be wondering why we need an internet gateway when the ALB is internal. CloudFront requires the VPC to have one, but it still connects to the ALB privately.
+
+For example, if your VPC uses `10.0.0.0/16`, you can split the subnets as follows:
 
 | Subnet | Zone A | Zone B | Usage |
 | --- | --- | --- | --- |
@@ -42,15 +46,17 @@ Here is an example subnet layout for a `10.0.0.0/16` VPC:
 | Private application | `10.0.10.0/24` | `10.0.11.0/24` | Internal ALB and Fargate tasks |
 | Private database | `10.0.20.0/24` | `10.0.21.0/24` | RDS DB subnet group |
 
-Route `0.0.0.0/0` from each application subnet to its [local NAT gateway](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html), and from each public subnet to the internet gateway. Otherwise, a task in Zone B might still depend on Zone A to pull the Logto image. If a provider requires an IP allowlist, include both NAT Elastic IP addresses.
+Now take a look at the route table for the application subnet in Zone B. If `0.0.0.0/0` points to the NAT gateway in Zone A, a new task in Zone B still depends on Zone A to pull the Logto image.
 
-Create an RDS for PostgreSQL **Multi-AZ DB instance** with both database subnets in its subnet group. In Pulumi Python, the important change on `aws.rds.Instance` is `multi_az=True`. Adding a second subnet alone doesn't create a standby.
+Point that route to the [NAT gateway in the same zone](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html) for each application subnet. In both public subnets, point `0.0.0.0/0` to the internet gateway. If your social sign-in provider asks you to allowlist outbound IP addresses, remember to include both NAT Elastic IP addresses.
 
-RDS [synchronously replicates changes to a standby](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html) in the other zone. This standby isn't a read replica. Use the RDS DNS endpoint instead of a fixed IP address, and allow PostgreSQL traffic on port `5432` only from the application and migration task security groups.
+For PostgreSQL, add both database subnets to the RDS DB subnet group. There's one more setting to check. Adding the second subnet doesn't give you a standby. If you're using Pulumi with Python, set `multi_az=True` on `aws.rds.Instance` to create a **Multi-AZ DB instance**.
+
+RDS [synchronously replicates changes to a standby](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html) in the other zone. You can't use this standby as a read replica. Connect both tasks to the RDS DNS endpoint rather than a fixed IP address, and allow traffic on port `5432` only from the application and migration task security groups.
 
 ## 2. Configure the Logto container
 
-Pin a tested release of `ghcr.io/logto-io/logto` in the ECS task definition. Expose two container ports and use the same [Logto configuration](https://docs.logto.io/logto-oss/deployment-and-configuration) for both tasks:
+In your ECS task definition, pin the `ghcr.io/logto-io/logto` image to a release you've tested. We'll expose two ports on each container and use the same [Logto configuration](https://docs.logto.io/logto-oss/deployment-and-configuration) for both tasks:
 
 ```bash
 PORT=3001
@@ -60,27 +66,35 @@ ADMIN_ENDPOINT=https://admin.example.com
 TRUST_PROXY_HEADER=1
 ```
 
-Why do we need two URLs? `ENDPOINT` is the address your applications use for authentication. `ADMIN_ENDPOINT` is for the Logto Admin Console, where you configure applications and sign-in methods. Setting the second variable doesn't publish the console.
+When a user clicks **Sign in**, your app sends them to `login.example.com`. That's the URL we set in `ENDPOINT`.
 
-`TRUST_PROXY_HEADER=1` lets Logto use the forwarded request information. Only allow connections to the container ports from the ALB security group, so clients can't bypass the proxy.
+When you want to add a sign-in method or configure an application, you use the Logto Admin Console at `admin.example.com`. Setting `ADMIN_ENDPOINT` tells Logto which URL to use. It doesn't make the console publicly accessible.
 
-Create a dedicated PostgreSQL database and user for Logto. Supply the PostgreSQL connection string as `DB_URL` at runtime. For example, store the complete connection string in AWS Secrets Manager and reference its ARN in the ECS container definition's `secrets` section. Grant the task execution role permission to read that secret. Don't put the password in the image or the Pulumi source code.
+Since the request comes through a proxy, we set `TRUST_PROXY_HEADER=1` so Logto can use the forwarded headers. To keep clients from bypassing the proxy, allow connections to the container ports only from the ALB security group.
+
+You'll notice that `DB_URL` is missing from the example. Create a dedicated PostgreSQL database and user for Logto, then pass the connection string to the container at runtime.
+
+For example, you can save the complete connection string in AWS Secrets Manager, reference the secret's ARN in the `secrets` section of the ECS container definition and give the task execution role permission to read it. This way, you don't have to put the password in your image or Pulumi code.
 
 ### Initialize the database once
 
-The POC runs the database setup commands when the container starts. With two tasks, both containers could try to update the same schema during a deployment.
+In the POC, the container sets up the database when it starts. Now imagine starting both tasks at the same time. Both containers could try to update the same database schema.
 
-Instead, run a standalone Fargate task with the same image, database settings and network access. For the Logto image used in the POC, the setup command is:
+Let's move that step to a standalone Fargate task. Give it the same image, database settings and network access as the service. For the Logto image in the POC, we'd run:
 
 ```bash
 npm run cli db seed -- --swe && npm run alteration deploy latest
 ```
 
-Use the seed step for the initial database setup. For upgrades, check the release's migration instructions and compatibility with the running version first. Wait for the setup container to exit with code `0` and check its CloudWatch logs before starting the service. The long-running containers only need to run `npm start`.
+The seed step is for the initial setup. If you're upgrading Logto, check the migration instructions for that release first, including whether the changes are compatible with the version you're running.
+
+Before you start the service, check the setup task's CloudWatch logs and make sure the container exited with code `0`. Now both service containers only need to run `npm start`.
 
 ## 3. Route requests to the Logto service
 
-Create an internal ALB in the two application subnets. Add an HTTPS listener on port `443` with a regional AWS Certificate Manager (ACM) certificate covering the host names you forward. Use `ip` target groups because Fargate registers the task network interfaces by IP address.
+Remember the two URLs we configured earlier? We can use the host name to decide which port on the Logto container should receive the request.
+
+Create an internal ALB in the two application subnets and add an HTTPS listener on port `443`. Choose a regional AWS Certificate Manager (ACM) certificate that covers the host names you'll forward. For the target groups, choose `ip` since Fargate registers each task's network interface by IP address.
 
 | Host header | Target | When to enable |
 | --- | --- | --- |
@@ -88,9 +102,9 @@ Create an internal ALB in the two application subnets. Add an HTTPS listener on 
 | `admin.example.com` | HTTP `3002` | Only with restricted administrator access |
 | Any other host | Fixed `404` response | Default listener action |
 
-For the login target group, set the health check path to `/api/status` and include `204` in the success codes. A check that accepts only `200` can mark a working Logto task as unhealthy.
+One detail that's easy to miss is the health check. Logto can return `204` for `/api/status`. If the login target group only accepts `200`, the ALB can mark a healthy task as unhealthy. Set the health check path to `/api/status` and include `204` in the success codes.
 
-The POC selects one application subnet for ECS. Here is how the relevant Pulumi Python service configuration changes when both subnets are available. The example assumes the cluster, task definition, login listener rule and target group have already been created.
+The POC gives ECS just one application subnet. Let's add the second subnet and ask ECS to run two tasks. In this Pulumi Python example, we've already defined the cluster, task definition, login listener rule and target group.
 
 ```python
 import pulumi
@@ -117,26 +131,28 @@ service = aws.ecs.Service(
 )
 ```
 
-Match `container_name` to the name in your task definition. If you enable the console, also register the `3002` target group with the service and add its listener rule to the dependencies.
+Make sure `container_name` matches the name in your task definition. If you enable the Admin Console, register the `3002` target group with the service as well and add its listener rule to the dependencies.
 
-`desired_count=2` tells ECS how many tasks to maintain. It doesn't pin one task to each zone. Check [ECS Availability Zone rebalancing](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html) and verify the actual placement in the ECS console.
+Does `desired_count=2` mean you'll always have one task in each zone? It only tells ECS how many tasks to keep running. Check [ECS Availability Zone rebalancing](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html), then open the ECS console to see where the two tasks are running.
 
 ## 4. Configure CloudFront and Route 53
 
-Create a CloudFront VPC origin for the internal ALB and select HTTPS only. Restrict the ALB's inbound HTTPS traffic to CloudFront using the VPC origin service-managed security group once the origin is available.
+Now that the ALB knows where to send the request, let's connect CloudFront to it. Create a VPC origin for the internal ALB and select **HTTPS only**. Once the origin is available, use its service-managed security group to allow inbound HTTPS traffic to the ALB only from CloudFront.
 
-Configure the distribution as follows:
+Here are the settings to check when you create the distribution:
 
 - **Certificate**: Request the [CloudFront viewer certificate in `us-east-1`](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html). This is separate from the regional ALB certificate.
-- **Cache policy**: Select `CachingDisabled`. Sign-in redirects and responses can depend on the current user.
-- **Origin request policy**: Select `AllViewer` to forward the original host, cookies and query strings. Without the original host, the request can fall through to the ALB's default `404` action.
-- **HTTP methods**: Allow all seven supported methods. A sign-in form needs `POST`, even if the initial page loads with `GET`.
+- **Cache policy**: Choose `CachingDisabled`. Two users visiting the same sign-in URL may get different redirects and responses.
+- **Origin request policy**: Choose `AllViewer` to forward the original host, cookies and query strings. If the ALB doesn't see `login.example.com`, the request may hit the default rule and return `404`.
+- **HTTP methods**: Allow all seven supported methods. You can load the sign-in page with `GET`, but you'll need `POST` to submit the form.
 
-Associate the AWS WAF web ACL with CloudFront and create a Route 53 alias for `login.example.com` pointing to the distribution. Leave the admin listener rule and DNS record disabled by default. If you need the console, restrict the admin host to trusted administrator networks before enabling the route, especially for the initial account setup. Omitting a DNS record alone isn't access control.
+Associate the AWS WAF web ACL with CloudFront. In Route 53, create an alias for `login.example.com` that points to the distribution.
+
+For `admin.example.com`, leave both the listener rule and the DNS record disabled by default. If you need the console, restrict access to trusted administrator networks before you enable the route, especially when setting up the first account. Leaving out the DNS record alone won't prevent access.
 
 ## 5. Verify the deployment
 
-Replace the example domain with your own and run the following commands:
+Let's check what your application sees when it connects to Logto. Replace `login.example.com` with your own domain and run these two commands:
 
 ```bash
 base=https://login.example.com
@@ -144,19 +160,23 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$base/api/status"
 curl -fsS "$base/oidc/.well-known/openid-configuration" | jq -r '.issuer'
 ```
 
-For the configuration above, the expected output is:
+With the URLs in our example, you should see:
 
 ```text
 204
 https://login.example.com/oidc
 ```
 
-The first check tells you that a request reached Logto. The second tells you which issuer your application will see. If the issuer contains an internal load balancer name, check `ENDPOINT` and the forwarded host before troubleshooting the application SDK.
+There's the `204` we added to the ALB health check. It tells us the request reached Logto. The second line shows the OIDC issuer your app will see. If you see the internal ALB name here, check `ENDPOINT` and the forwarded host before you start debugging your application's SDK.
 
-Neither check proves that both zones are serving traffic. In the ALB target group, verify that two healthy IP addresses belong to different zones. Then, in a test environment, stop one task and repeat a complete sign-in from your application, including the redirect back to the registered callback URL. Check that ECS replaces the stopped task.
+You could get exactly the same output with just one task running. Open the ALB target group and check that you have two healthy IP addresses in different zones.
 
-Test RDS failover separately. Existing database connections can drop while the standby takes over. Watch the application logs and confirm that new sign-ins recover through the same RDS endpoint without editing `DB_URL`.
+Next, stop one task in a test environment and click **Sign in** in your app again. Follow the whole process until Logto redirects you back to the registered callback URL. Then check whether ECS has replaced the task you stopped.
+
+Try an RDS failover separately. Existing connections can drop while the standby takes over. Watch the application logs and check that you can sign in again using the same RDS endpoint without changing `DB_URL`.
 
 ## Summary
 
-The interesting part of this deployment is that the ALB already spanned two zones. Adding a second Logto task helps only if it can pull its image, reach external providers and connect to PostgreSQL when the first zone is unavailable. A second NAT gateway and an RDS standby add cost, so a single-zone POC can still make sense. For a shared sign-in service, test those dependencies before relying on the second zone.
+For a POC, running Logto in one zone can save you the cost of a second NAT gateway and an RDS standby.
+
+When your web and mobile apps share the same sign-in service, it's worth checking more than the two subnets on the ALB. Those were already there in the POC. Before you rely on Zone B, check that a new task there can pull the Logto image, reach the social sign-in provider and connect to PostgreSQL without depending on Zone A.

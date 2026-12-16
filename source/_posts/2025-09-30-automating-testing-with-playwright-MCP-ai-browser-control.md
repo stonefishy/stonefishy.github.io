@@ -3,7 +3,7 @@ title: Automation Testing with Playwright MCP AI Browser Control
 date: 2025-09-30 16:03:15
 categories: AI
 tags: [AI, MCP, Playwright, Automation Testing, GitHub Copilot, Goose]
-swiperImg: "/medias/bg-images/v2-b44931ea513e5f7b3b06f2703f79653c_1440w.webp"
+swiperImg: "/medias/bg-images/rice-terraces-01.webp"
 ---
 
 Automation testing has evolved significantly with the introduction of AI-powered tools. Today, we can leverage the power of `Playwright` framework combined with Model Context Protocol (MCP) to create intelligent testing workflows that understand natural language test scenarios and execute them automatically. In this blog, we'll explore how to use Playwright MCP with AI assistants like GitHub Copilot to streamline your testing process.

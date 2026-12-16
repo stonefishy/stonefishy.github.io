@@ -5,7 +5,7 @@ categories: AI
 tags: [AI, OpenAI, Python, FAISS, Langchain, Chainlit Chatbot, RAG]
 top: true
 swiper: true
-swiperImg: "/medias/bg-images/v2-83ea273b88e119d9615aed0d89aad4ab_1440w.webp"
+swiperImg: "/medias/bg-images/wind-tree-01.webp"
 ---
 
 In previous blog, we have converting the PDF documents into the `FAISS` vector index, and saved in the local. Now, we will build a RAG chatbot using the `LangChain`, `Chainlit` and `OpenAI` base on previous `FAISS` index.

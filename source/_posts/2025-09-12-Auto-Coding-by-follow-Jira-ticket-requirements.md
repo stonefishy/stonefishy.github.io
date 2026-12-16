@@ -4,7 +4,7 @@ date: 2025-09-12 16:03:15
 categories: AI
 tags: [AI, MCP, Github Copilot]
 swiper: true
-swiperImg: "/medias/bg-images/v2-b44931ea513e5f7b3b06f2703f79653c_1440w.webp"
+swiperImg: "/medias/bg-images/rice-terraces-01.webp"
 ---
 
 Have you ever imagined if AI can help you write code based on Jira ticket requirements? The AI technology is advancing rapidly, and there are now tools available that can assist developers in generating code snippets, functions, or even entire modules by interpreting the requirements specified in Jira tickets.

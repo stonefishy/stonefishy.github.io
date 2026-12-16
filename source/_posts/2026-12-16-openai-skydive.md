@@ -1,50 +1,58 @@
 ---
 title: How OpenAI Skydive Controls Your Mac in Real Time
-date: 2026-12-16 14:23:22
+date: 2026-12-15 14:23:22
 categories: AI
 tags: [AI, OpenAI]
 ---
 
-Your browser test report shows three failures. You start copying them into a bug report, then notice that two of them passed on retry. Wouldn't it be handy to say, "Skip the retries that passed," while ChatGPT is still going through the results?
+You open a test report in your browser and see three failed tests. As you copy the error messages into a bug report, you notice that two of the tests passed on retry. How many tests should you include in the bug report?
 
-OpenAI [introduced Skydive](https://openai.com/index/meet-skydive/) on **December 14, 2026**. It lets you type or speak instructions, watch ChatGPT operate your Mac and change the instructions as you go. Let's use a test report to see how that interaction works and why the way Skydive reads the screen makes a difference.
+OpenAI introduced [Skydive](https://openai.com/index/meet-skydive/) on **December 14, 2026**. With Skydive, you can ask ChatGPT to go through the report on your Mac. While it's copying the errors, you can say or type, "Skip the ones that passed on retry."
+
+In this blog, we'll use these three test cases to see how you can guide Skydive as it works and how it keeps track of what's happening on your screen.
 
 <!--more-->
 
-In [OpenAI's Skydive demo on Vimeo](https://player.vimeo.com/video/1255049710?h=7dc4f241f3), watch how Skydive starts working while the user is still speaking.
+Let's take a look at [OpenAI's Skydive demo on Vimeo](https://player.vimeo.com/video/1255049710?h=7dc4f241f3). Notice that Skydive starts working before the user finishes speaking.
 
 <iframe title="OpenAI Skydive demo" src="https://player.vimeo.com/video/1255049710?h=7dc4f241f3" style="display:block;width:100%;aspect-ratio:16/9;border:0" loading="lazy" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>
 
-## Which operating systems does Skydive support?
+## Which Operating Systems Does Skydive Support?
 
-As of December 16, 2026, Skydive is available **only in the ChatGPT desktop app for macOS 26 or later**. OpenAI says Windows support is planned but hasn't announced a release date. There is no Skydive client for Linux, iOS or Android, and you can't start it from ChatGPT in a browser.
+As of December 16, 2026, you'll need the **ChatGPT desktop app for macOS 26 or later** to use Skydive. You can ask it to work with a report in your browser, but you can't start it from the web version of ChatGPT.
 
-If you are on a Mac but don't see Skydive, check your plan before troubleshooting permissions. According to the [OpenAI Help Center](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac), the rollout covers:
+OpenAI plans to support Windows but hasn't announced a release date yet. Skydive isn't available on Linux, iOS or Android either.
+
+If you're using a Mac and can't find Skydive in the sidebar, check your plan first. According to the [OpenAI Help Center](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac), you can use Skydive with the following plans:
 
 - **Pro 100, 200 and 500** outside the European Economic Area, the United Kingdom and Switzerland.
 - **ChatGPT Business Premium seats** wherever ChatGPT is available, including those regions.
 
-Plus and Business Standard seats don't include Skydive. If you're eligible, update and reopen the Mac app, then select **Skydive** next to your profile at the bottom of the sidebar.
+ChatGPT Plus and Business Standard seats don't include Skydive. If your plan includes it, update the ChatGPT app and reopen it. You'll find **Skydive** next to your profile at the bottom of the sidebar.
 
-## From a failed test to a draft bug report
+## Preparing a Bug Report with Skydive
 
-During setup, macOS asks for **Screen Recording** so Skydive can see the desktop. To let it click and type, follow the separate prompt for **Accessibility** or **Device Control and Data Access**. Microphone access is optional. After setup, the default shortcut is `Control + Space`.
+The first time you open Skydive, macOS will ask you to allow **Screen Recording**. This lets Skydive see your desktop. To let it click and type for you, you'll need to grant a separate permission under **Accessibility** or **Device Control and Data Access**.
 
-For a first try, open a sample test report in your browser and a blank local note. Start with a request that leaves the mouse in your hands:
+If you prefer typing, you can skip the microphone setup. Once you've finished the setup, you can open Skydive with `Control + Space`, the default keyboard shortcut.
+
+Let's go back to our test report. Open a sample report in your browser and create a blank note on your Mac. If you're using this reporting tool for the first time, you may not know where to find the results of each retry. Try the following prompt:
 
 ```text
 Show me where to check the final result of each test.
 Point to the retry information without clicking anything.
 ```
 
-Skydive can draw on an overlay above the app. This is handy when you want to learn where a control is so you can use it yourself next time. Once you've found the retry history, ask Skydive to do the copying:
+Here we just want Skydive to show us where to click. It can draw a circle around the control on a layer above the application. The next time you open the report, you'll know where to look.
+
+Now let's ask Skydive to copy the error messages for us:
 
 ```text
 Open the failed tests in this report. Copy each test name and
 its last error into the blank note. Don't submit or share anything.
 ```
 
-Suppose the first test opens and you see a green check mark on its second attempt. You can change the selection rule right there:
+Let's say Skydive opens the `login` test. You see a red cross next to the first attempt and a green check mark next to the second one. You don't have to wait for Skydive to finish copying all the errors. You can tell it right away:
 
 ```text
 Keep only tests whose final attempt failed.
@@ -53,7 +61,7 @@ Remove any recovered tests you already copied into the note.
 
 {% image /assets/images/skydive/interaction.svg, width=760px, alt="Skydive follows a correction while reading a test report and keeps only the final failure in a local note" %}
 
-The diagram shows an illustrative session. To check the result, compare the note with the **last attempt** of each test, not the number of red rows in the report. For the three tests below, the note should contain only `checkout` and its last error.
+The diagram illustrates how the conversation might go. Let's check what we should see in the note for the following three test cases:
 
 | Test | First attempt | Retry | Include in the note? |
 | --- | --- | --- | --- |
@@ -61,34 +69,43 @@ The diagram shows an illustrative session. To check the result, compare the note
 | `checkout` | Failed | Failed | Yes |
 | `search` | Failed | Passed | No |
 
-The second sentence in the correction matters. A new instruction can change what Skydive does next, but you may also need to tell it what to do with work it has already finished.
+All three tests failed the first time. If you check the **last attempt** of each test, you'll see that only `checkout` failed again. So the note should contain just `checkout` and its last error.
 
-## How does Skydive react while it is working?
+Why did we add the second line to the prompt? By the time you notice that `login` passed on retry, Skydive may have already copied its error message. We want it to remove `login` from the note and skip `search` later on.
 
-Think about what happens after you click a test name. The details panel opens, a loading indicator appears and the retry history arrives a little later. A screenshot taken just after the click might contain nothing but the loading indicator.
+## How Skydive Works
 
-In [OpenAI's earlier computer use implementation](https://openai.com/index/meet-skydive/#how-we-built-this), the model requested a screenshot, inspected it, performed an action and requested another screenshot to see the result. In our example, it would need another look to find out whether the retry history had loaded.
+When you click `login`, how long does it take to display the retry history? The details panel may open right away, but if you take a screenshot at that moment, all you'll see is a loading indicator.
 
-Skydive changes how information travels between the Mac and the model:
+With [OpenAI's earlier computer use implementation](https://openai.com/index/meet-skydive/#how-we-built-this), the model would request a screenshot, locate `login` and click it. It would then request another screenshot to check the result. If the page was still loading, the model would have to request yet another screenshot to see the retry history.
 
-- **Screen to model:** The desktop app streams live video of the entire desktop. The model continues receiving frames while an action is running, so it can see the loading indicator disappear without requesting another screenshot.
-- **Voice to model:** When you speak, the model receives a stream of audio tokens, small units representing the sound. It can start the first step before you finish describing the task. You can also switch to typing in the same session.
-- **Model to desktop:** Skydive can move its pointer, click and type, or use the overlay to point something out. The resulting screen changes feed back into the video stream.
+How does Skydive handle the same situation?
 
-OpenAI also optimized the inference software that processes these inputs and rebuilt the software connecting the model to the desktop. Streaming removes the wait for a separate screenshot request. It can't make the test server return results any sooner.
+- **Screen:** The ChatGPT app streams live video of your entire desktop to the model. Even while Skydive is clicking, the model keeps receiving video frames. It can see the loading indicator disappear and the test results show up without asking for another screenshot.
+- **Voice:** As you speak, the model receives a stream of audio tokens, small units that represent sound. That's why Skydive can get started while you're still describing the task. You can switch to typing at any time during the same session.
+- **Mouse and keyboard:** Skydive can move its pointer, click and type for you, or simply point out where to click using the overlay. When it types an error message into your note, the model can see the updated note in the video stream.
 
-## What changes for developers?
+OpenAI also optimized the inference software that processes the video and audio and rebuilt the software that connects the model to your Mac. In our example, Skydive saves the time it would take to request another screenshot. It still has to wait for the test server to return the results, just as you do.
 
-**You can correct a decision while it is still cheap to change.** In this example, seeing the first recovered test tells you the original filter was too broad. You can refine it before Skydive copies another hundred entries. If you're learning an unfamiliar reporting tool, you can switch between asking where to click and asking Skydive to click for you.
+## Using Skydive in Your Daily Work
 
-How much time does that save? [OpenAI's launch benchmarks](https://openai.com/index/meet-skydive/#a-new-era-of-computing) measure two different things. In a test of how quickly the model could click in response to new visual information, OpenAI reported a 17x speedup on Default and 26x on Fastest over existing ChatGPT computer use with GPT-6.1 Terra on the Fast tier. On the OSWorld 2.1 desktop benchmark, **whole tasks took about 2 minutes instead of 11**, with similar accuracy. Neither result measures the test report example above.
+With only three tests, it's easy to go through the results yourself. What if you have another hundred to check? As soon as you see that `login` passed on retry, you can ask Skydive to change the way it selects the tests. If you're still getting familiar with the reporting tool, you can ask Skydive to show you where to click first and then let it do the rest.
 
-For a one-off investigation, working directly in the browser saves you from writing a parser before you know which results you need. For every build in a continuous integration pipeline, use the test runner's structured output instead. You can put the final-attempt rule in code and use the three rows above as a regression test.
+How much faster is Skydive? [OpenAI shared two sets of results](https://openai.com/index/meet-skydive/#a-new-era-of-computing) when it introduced Skydive:
 
-## Before you share your desktop
+- **Time to click:** Once something new appeared on the screen, how quickly could the model respond with a click? OpenAI reported a 17x speedup on Default and 26x on Fastest compared with the existing ChatGPT computer use feature running GPT-6.1 Terra on the Fast tier.
+- **Time to finish a task:** On the OSWorld 2.1 desktop benchmark, Skydive took about **2 minutes per task instead of 11 minutes**, with similar accuracy.
 
-Close unrelated windows and hide sensitive notifications first. OpenAI says it doesn't retain screen images, video or microphone audio from Skydive. If a safety check flags a concern, it may retain a transcript, a text summary of the screen and a record of actions. That distinction matters when a test failure contains customer data.
+Neither benchmark measured how long it takes to prepare our bug report. A faster click won't help much if you spend most of the time waiting for the report to load.
 
-Use **Stop** to end the task. Moving the mouse can pause Skydive, but it may resume when you let go. The `X` only minimizes it, and background listening still counts toward usage. The [Mac guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) explains how to mute the microphone or quit from the Dock.
+For a one-time investigation, you can use the browser to figure out which results you need without writing a parser. If you need the same report after every build, use the test runner's structured output in your continuous integration pipeline instead.
 
-For a first session, keep the result local and easy to check. Once you can describe exactly which failures belong in the note, you've also got a useful starting point for automating the report in your build.
+## Before You Share Your Desktop
+
+Does the error message in your test report contain customer data? Keep in mind that Skydive can see your entire desktop. Close any windows you don't need and hide sensitive notifications before you start.
+
+OpenAI says it doesn't store screen images, video or microphone audio from Skydive. However, if a safety check flags a concern, OpenAI may keep a transcript, a text summary of what was on the screen and a record of the actions Skydive took.
+
+When you're done, click **Stop** to end the task. Moving your mouse may pause Skydive, but it can start working again when you stop moving it. Clicking `X` only minimizes Skydive, and listening in the background still counts toward your usage. The [Mac guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) shows you how to mute the microphone or quit Skydive from the Dock.
+
+For your first try, keep the draft on your Mac and check that only `checkout` and its last error appear in the note. If you decide to automate the report later, you can put the same rule in code and use the three rows above as a regression test.

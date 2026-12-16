@@ -5,7 +5,7 @@ categories: AI
 tags: [AI, MCP, Python, Docker, AWS, Cloud, Github Copilot, Goose]
 top: true
 swiper: true
-swiperImg: "/medias/bg-images/v2-63bbdb5b76b8d349ad35ff4281efbd37_1440w.webp"
+swiperImg: "/medias/bg-images/shooting-star-01.webp"
 ---
 
 ## Background: The Challenge of Manual Simulator Management

@@ -5,7 +5,7 @@ categories: AI
 tags: [AI, AI Agents, GitHub Copilot, MCP, React, Typescript, Javascript]
 swiper: true
 top: true
-swiperImg: "/medias/bg-images/v2-154228684029ae0c2183f65a9568c310_1440w.webp"
+swiperImg: "/medias/bg-images/sky-whale-01.webp"
 ---
 
 Have you ever dreamed of an AI assistant that can automatically create feature branches and implement code based on Jira ticket requirements? With the power of GitHub Copilot's Custom Chat Modes, this dream becomes reality. In this blog, I'll show you how I built a specialized AI agent called "onecloud-developer" that streamlines the entire development workflow from Jira ticket to code implementation.
