@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="824" viewBox="0 0 960 824" role="img" aria-labelledby="title desc">
+  <title id="title">Logto Server on AWS across two Availability Zones</title>
+  <desc id="desc">Route 53 directs users to CloudFront with WAF. A VPC origin connects to one internal ALB serving two Fargate tasks. Each task has a local NAT gateway and uses the shared RDS endpoint. PostgreSQL replicates synchronously to a standby.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path fill="#35566d" d="M0 0 10 5 0 10Z"/></marker>
+    <style>
+      text{font:17px Arial,sans-serif;text-anchor:middle;fill:#17364c}
+      .head{font-weight:bold;font-size:20px}.small{font-size:15px}
+      .flow{stroke:#35566d;stroke-width:2;fill:none;marker-end:url(#tip)}
+      .edge{fill:#eeeaff;stroke:#8270c3}.task{fill:#ffefd4;stroke:#cc821b}
+      .db{fill:#e1edff;stroke:#4077bb}.net{fill:#def6ee;stroke:#26836f}
+    </style>
+  </defs>
+  <rect width="960" height="824" rx="18" fill="#fff"/>
+  <text x="480" y="33" class="head">Browser / app  ·  login.example.com</text>
+  <path class="flow" d="M480 43V77"/>
+  <rect class="edge" x="262" y="78" width="436" height="68" rx="10"/>
+  <text x="480" y="106" class="head">CloudFront + AWS WAF</text>
+  <text x="480" y="130">HTTPS · caching disabled</text>
+  <rect class="edge" x="28" y="78" width="180" height="68" rx="10"/>
+  <text x="118" y="106" class="head">Route 53</text><text x="118" y="130">DNS alias</text>
+  <path class="flow" d="M208 112H260"/>
+  <rect class="edge" x="752" y="78" width="180" height="68" rx="10"/>
+  <text x="842" y="106" class="head">ACM</text><text x="842" y="130">Viewer certificate</text>
+  <path class="flow" d="M752 112H700"/>
+  <rect x="16" y="191" width="928" height="549" rx="16" fill="#f7fbfd" stroke="#35566d" stroke-width="2"/>
+  <text x="92" y="220" class="head">AWS VPC</text>
+  <path class="flow" d="M480 146V236"/>
+  <text x="615" y="174">VPC origin · HTTPS 443</text>
+  <rect x="35" y="285" width="431" height="435" rx="12" fill="#edf5fa" stroke="#648da8" stroke-dasharray="6 4"/>
+  <rect x="494" y="285" width="431" height="435" rx="12" fill="#edf5fa" stroke="#648da8" stroke-dasharray="6 4"/>
+  <rect class="edge" x="159" y="237" width="642" height="68" rx="10"/>
+  <text x="480" y="264" class="head">Internal Application Load Balancer · regional ACM</text>
+  <text x="480" y="289">Host rules: login → 3001  /  admin → 3002 (optional)</text>
+  <text x="167" y="342" class="head">Availability Zone A</text>
+  <text x="793" y="342" class="head">Availability Zone B</text>
+  <path class="flow" d="M330 305V371"/><path class="flow" d="M630 305V371"/>
+  <rect class="task" x="216" y="372" width="228" height="90" rx="10"/>
+  <rect class="task" x="516" y="372" width="228" height="90" rx="10"/>
+  <g id="tasks">
+    <text x="330" y="399" class="head">Logto A</text><text x="630" y="399" class="head">Logto B</text>
+    <text x="330" y="424">ECS Fargate</text><text x="630" y="424">ECS Fargate</text>
+    <text x="330" y="446" class="small">Private app subnet</text><text x="630" y="446" class="small">Private app subnet</text>
+  </g>
+  <rect class="net" x="49" y="379" width="133" height="76" rx="10"/>
+  <rect class="net" x="778" y="379" width="133" height="76" rx="10"/>
+  <text x="116" y="410" class="head">NAT A</text><text x="844" y="410" class="head">NAT B</text>
+  <text x="116" y="435" class="small">Public subnet</text><text x="844" y="435" class="small">Public subnet</text>
+  <path class="flow" d="M216 417H184"/><path class="flow" d="M744 417H776"/>
+  <path class="flow" d="M116 455V488"/><path class="flow" d="M844 455V488"/>
+  <text x="116" y="509">Via IGW</text><text x="844" y="509">Via IGW</text>
+  <text x="116" y="531" class="small">Registry / APIs</text><text x="844" y="531" class="small">Registry / APIs</text>
+  <path class="flow" d="M330 462V499"/><path class="flow" d="M630 462V499"/>
+  <rect class="db" x="240" y="500" width="480" height="52" rx="10"/>
+  <text x="480" y="532" class="head">Shared RDS DNS endpoint · TCP 5432</text>
+  <path class="flow" d="M265 552V596"/>
+  <rect class="db" x="72" y="597" width="340" height="91" rx="10"/>
+  <rect class="db" x="548" y="597" width="340" height="91" rx="10"/>
+  <text x="242" y="628" class="head">PostgreSQL primary</text><text x="718" y="628" class="head">PostgreSQL standby</text>
+  <text x="242" y="659">Private DB subnet A</text><text x="718" y="659">Private DB subnet B</text>
+  <path class="flow" d="M412 643H546"/>
+  <text x="480" y="631" class="small">Synchronous</text><text x="480" y="666" class="small">replication</text>
+  <rect x="16" y="756" width="928" height="52" rx="10" fill="#17364c"/>
+  <text x="480" y="788" style="fill:white">Secrets Manager → ECS task configuration    |    Container logs → CloudWatch Logs</text>
+</svg>
