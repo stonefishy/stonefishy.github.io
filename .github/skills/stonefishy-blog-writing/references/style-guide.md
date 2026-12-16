@@ -1,5 +1,13 @@
 # Blog writing style
 
+## Voice reference
+
+Use [Exploring GPT-6.3 Astra](../../../../source/_posts/2026-12-16-exploring-gpt-6-3-astra.md)
+as the primary example of the author's preferred English. Notice how a
+disappearing success message introduces video understanding, then a CSV export
+request ties together coding, layout, performance testing and requirements.
+Borrow the way the examples develop, not the topic or the exact sentences.
+
 ## Reference set
 
 These are the ten most recent posts by front matter `date` when this guide was
@@ -24,12 +32,20 @@ Paths below are relative to this reference file.
 
 ## Voice and pacing
 
+- Start close to the reader's work. A question works when the next sentence
+  makes the problem concrete. An error message or a small task can work just
+  as well. Skip broad claims about how quickly technology is changing.
 - Address a developer as a peer: explain what a tool does, why it is useful,
   and how to try it. Expand unfamiliar acronyms when first needed.
 - Prefer short paragraphs around substantive examples. Use lists for features,
   prerequisites, or takeaways; use prose to explain relationships and trade-offs.
-- Use natural transitions from the problem to the example and from each action
-  to its result. The Azure and Java posts provide especially clear examples.
+- Use contractions and everyday verbs: "you'll see", "try", "check", "add".
+  Use "Let's take a look at..." to introduce a result, "For example, let's
+  say..." to set up a situation, or "This comes in handy when..." to explain
+  a benefit. If the connection is obvious, go straight to the next point.
+  Don't repeat these phrases mechanically or require a question in every section.
+- Prefer a heading like **Frontend Design** to **Frontend Design: Unlocking
+  Seamless Experiences Across Devices**. Give the space to the example instead.
 - Use backticks for identifiers and commands, and bold sparingly for key terms
   or labeled points. Treat occasional emoji and theme callouts as optional,
   not a defining house style.
@@ -37,12 +53,36 @@ Paths below are relative to this reference file.
   that perspective only with supplied facts; otherwise address the reader or
   describe an explicitly hypothetical scenario.
 
+## Wording in practice
+
+**Opening**
+
+Avoid: "In today's rapidly evolving AI landscape, multimodal capabilities are
+revolutionizing the debugging experience."
+
+Prefer: "Have you ever tried to report a UI issue with a screenshot? By the
+time you press Print Screen, the error message is gone."
+
+**Explaining a capability**
+
+Avoid: "The model seamlessly leverages context to deliver accurate results."
+
+Prefer: "You have 20 invoices on the current page and 85 matching your filter.
+Click **Export all**. How many rows should you get?" Then point to the ticket
+comment that settles the question and explain why the answer is 85.
+
+**Closing**
+
+Avoid recapping every heading or predicting the future. Return to the opening
+problem with one useful next step: "Next time the message disappears, record
+the screen and compare the timestamp with the API response in the Network tab."
+
 ## Structures to borrow, not templates to enforce
 
 | Article type | Natural progression | Start with these references |
 | --- | --- | --- |
 | Hands-on tutorial | Problem and scope; essential concepts/prerequisites; setup; one end-to-end example; result and caveats; summary. | Azure Policy, Airbyte, simulator MCP |
-| Feature tour | Why the release matters; selected features; a small example and interpretation per feature; adoption takeaways. | Java 21 |
+| Feature tour | What changed; how the changes affect familiar tasks; a short demo or comparison where useful; practical takeaway. | GPT-6.3 Astra, Java 21 |
 | Tool comparison | Reader's decision; consistent criteria; per-option strengths, limitations, and usage where relevant; recommendation or table. | LLM comparison, PDF conversion |
 | Troubleshooting | Symptom/error; cause; appropriate fix; alternatives and risks; prevention. | Git large-file error |
 | AI workflow demonstration | Repetitive task; components and configuration; example prompt; explained actions and observed result; limitations. | Playwright MCP, Jira agent, Jira-assisted coding |
