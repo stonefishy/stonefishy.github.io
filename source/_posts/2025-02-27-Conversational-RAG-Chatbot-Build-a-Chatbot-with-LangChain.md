@@ -3,6 +3,8 @@ title: Conversational RAG Chatbot - Build a Chatbot with LangChain and Chainlit
 date: 2025-02-27 15:33:13
 categories: AI
 tags: [AI, OpenAI, Python, FAISS, Langchain, Chainlit Chatbot, RAG]
+series: Conversational RAG Chatbot
+seriesOrder: 2
 top: true
 swiper: true
 swiperImg: "/medias/bg-images/wind-tree-01.webp"

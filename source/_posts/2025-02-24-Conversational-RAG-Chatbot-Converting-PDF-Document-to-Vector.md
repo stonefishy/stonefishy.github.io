@@ -3,6 +3,8 @@ title: Conversational RAG Chatbot - Converting PDF Document to Vector
 date: 2025-02-24 16:27:50
 categories: AI
 tags: [AI, OpenAI, Python, FAISS, Langchain, Chatbot, RAG]
+series: Conversational RAG Chatbot
+seriesOrder: 1
 ---
 
 ## Introduction

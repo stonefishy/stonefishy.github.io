@@ -8,9 +8,24 @@
     <div class="meta"><%= date(page.date, 'MMM D, YYYY') %> &middot; <%= Math.max(1, min2read(page.content)) %> min read</div>
     <div class="prose"><%- page.content %></div>
     <% if (in_topic(page)) { %><%- partial('_partial/chips', {items: page.tags}) %><% } %>
+    <% const series = series_posts(page);
+       const index = series.findIndex(item => item.path === page.path);
+       const prev = index >= 0 ? series[index - 1] : page.prev && in_topic(page.prev) && page.prev;
+       const next = index >= 0 ? series[index + 1] : page.next && in_topic(page.next) && page.next;
+       const label = index >= 0 ? ' in series' : ''; %>
+    <% if (index >= 0) { %>
+      <nav class="series" aria-label="Series">
+        <h2>Series: <%= page.series %></h2>
+        <ol>
+          <% series.forEach((item, i) => { %>
+            <li><% if (i === index) { %><span aria-current="page"><span class="title"><%= item.title %></span> <small>You are here</small></span><% } else { %><a href="<%= url_for(item.path) %>"><%= item.title %></a><% } %></li>
+          <% }) %>
+        </ol>
+      </nav>
+    <% } %>
     <div class="neighbors">
-      <% if (page.prev && in_topic(page.prev)) { %><a href="<%= url_for(page.prev.path) %>">&larr; <%= page.prev.title %></a><% } %>
-      <% if (page.next && in_topic(page.next)) { %><a href="<%= url_for(page.next.path) %>"><%= page.next.title %> &rarr;</a><% } %>
+      <% if (prev) { %><a href="<%= url_for(prev.path) %>"><small>&larr; Previous<%= label %></small><br><%= prev.title %></a><% } %>
+      <% if (next) { %><a href="<%= url_for(next.path) %>"><small>Next<%= label %> &rarr;</small><br><%= next.title %></a><% } %>
     </div>
   </article>
   <% const outline = toc(page.content, {list_number: false, max_depth: 3}); if (outline) { %>

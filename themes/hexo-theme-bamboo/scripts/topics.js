@@ -8,6 +8,17 @@ hexo.extend.helper.register('topic_name', topicName);
 hexo.extend.helper.register('in_topic', inTopic);
 hexo.extend.helper.register('topic_tags', topicTags);
 hexo.extend.helper.register('post_topic', postTopic);
+hexo.extend.helper.register('start_posts', function (category) {
+  return (hexo.theme.config.topics[category]?.start || []).map(slug => {
+    const post = this.site.posts.findOne({ slug });
+    if (!post) throw new Error(`Start here post not found: ${slug}`);
+    return post;
+  });
+});
+hexo.extend.helper.register('series_posts', function (post) {
+  if (!post.series) return [];
+  return this.site.posts.filter(item => item.series === post.series).sort('seriesOrder').toArray();
+});
 hexo.extend.helper.register('featured_posts', function () {
   return this.site.posts.filter(post => post.featured === true && inTopic(post)).sort('-date');
 });
