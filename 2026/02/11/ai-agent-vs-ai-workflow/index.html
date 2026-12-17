@@ -1,0 +1,211 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Agent vs. AI Workflow: What to Build and When | Andrewsy&#39;s Space</title>
+  <meta name="description" content="A customer writes to your support team: “My order says delivered, but I never received it.” Some tickets like this are easy. The order exists, the carrier says “Delivered”, and you send the standard r">
+<meta property="og:type" content="article">
+<meta property="og:title" content="AI Agent vs. AI Workflow: What to Build and When">
+<meta property="og:url" content="https://stonefishy.github.io/2026/02/11/ai-agent-vs-ai-workflow/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="A customer writes to your support team: “My order says delivered, but I never received it.” Some tickets like this are easy. The order exists, the carrier says “Delivered”, and you send the standard r">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/ai-agent/ai-workflow.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/ai-agent/ai-agent-loop.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/ai-agent/workflow-with-agent.svg">
+<meta property="article:published_time" content="2026-02-11T16:32:41.000Z">
+<meta property="article:modified_time" content="2026-12-17T10:47:54.601Z">
+<meta property="article:author" content="Andrewsy">
+<meta property="article:tag" content="AI">
+<meta property="article:tag" content="AI Agents">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/ai-agent/ai-workflow.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" aria-current="true">Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    <a href="/archives/">Blog</a>
+    
+      / <a href="/categories/AI/">AI</a>
+    
+    <h1>AI Agent vs. AI Workflow: What to Build and When</h1>
+    <div class="meta">Feb 11, 2026 &middot; 8 min read</div>
+    <div class="prose"><p>A customer writes to your support team: <strong>“My order says delivered, but I never received it.”</strong></p>
+<p>Some tickets like this are easy. The order exists, the carrier says “Delivered”, and you send the standard reply. Others are not. The order says one thing, the carrier says another, and nobody knows which record to trust.</p>
+<p>You can use an LLM for both tickets, but you don’t have to design them the same way. In this blog, we’ll follow this one ticket to look at <strong>AI workflows</strong> and <strong>AI agents</strong>, where each one fits, and how you can combine them.</p>
+<span id="more"></span>
+
+<h2 id="Workflow-vs-Agent"><a href="#Workflow-vs-Agent" class="headerlink" title="Workflow vs. Agent"></a>Workflow vs. Agent</h2><p>Both can call APIs, search a knowledge base or read a database. Using tools is not what separates them.</p>
+<p>The difference is <strong>who decides what happens next</strong>. <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/building-effective-agents">Anthropic’s guide to building effective agents</a> puts it this way:</p>
+<ul>
+<li><strong>Workflows</strong> are systems where LLMs and tools are orchestrated through predefined code paths.</li>
+<li><strong>Agents</strong> are systems where LLMs dynamically direct their own processes and tool usage.</li>
+</ul>
+<p>In a workflow, your code owns the route. In an agent, the model picks the route, within the tools and limits you give it.</p>
+<h2 id="AI-Workflow"><a href="#AI-Workflow" class="headerlink" title="AI Workflow"></a>AI Workflow</h2><p>Let’s start with the routine ticket. A support rep reads the message, checks whether it’s about a delivery, looks up the order and writes a reply. Anything else goes to another queue. We can turn the same process into a workflow:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/ai-agent/ai-workflow.svg" alt="AI workflow with a fixed path and one branch" style="width:860px;"/></div><span class="image-caption">AI workflow with a fixed path and one branch</span></div>
+
+<p>The model does the language work: it classifies the message and drafts the reply. The application decides that the order lookup comes after the classification and what happens on each branch. A workflow doesn’t have to be a straight line. It can branch, run steps in parallel or retry a step. What makes it a workflow is that every possible path is written in your code.</p>
+<p>Here’s a sketch in Python. <code>classify_ticket</code>, <code>route_to_queue</code>, <code>get_order</code> and <code>draft_reply</code> are placeholders for your own LLM calls and APIs:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">handle_ticket</span>(<span class="params">ticket</span>):</span><br><span class="line">    category = classify_ticket(ticket.text)   <span class="comment"># LLM call</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span> category != <span class="string">&quot;delivery_issue&quot;</span>:</span><br><span class="line">        <span class="keyword">return</span> route_to_queue(ticket, category)</span><br><span class="line"></span><br><span class="line">    order = get_order(ticket.order_id)        <span class="comment"># normal API call</span></span><br><span class="line">    <span class="keyword">return</span> draft_reply(ticket.text, order)    <span class="comment"># LLM call</span></span><br></pre></td></tr></table></figure>
+
+<p>The model can’t decide to skip <code>get_order</code> or call some other API here. If a reply looks wrong, you can check which step produced it: the classification, the order lookup or the draft.</p>
+<h3 id="When-It-Fits"><a href="#When-It-Fits" class="headerlink" title="When It Fits"></a>When It Fits</h3><p>A workflow comes in handy when you can write the steps down before you start and you want the same process every time. For example, let’s say your team receives invoices as PDFs. Each one needs to be read, the fields extracted, the totals validated and the result written to your accounting system. The steps never change, so there’s no reason to let a model improvise. Ticket routing and a weekly report that collects data, summarizes it and sends an email work the same way.</p>
+<p>Because the paths are fixed, you can test each step and each branch, and you can estimate how many model calls a request will need.</p>
+<h2 id="AI-Agent"><a href="#AI-Agent" class="headerlink" title="AI Agent"></a>AI Agent</h2><p>Now let’s look at the harder ticket. The order says <em>delivered</em>, but the customer says the package never arrived. We can’t write the whole path in advance, because what we do next depends on what we find.</p>
+<p>Instead of a fixed route, we give an agent a goal, some tools and limits:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">Goal: Investigate the missing delivery and draft a reply that cites</span><br><span class="line">the evidence you found.</span><br><span class="line"></span><br><span class="line">Tools: get_order, get_tracking_history, search_policy,</span><br><span class="line">       ask_customer (send a question to the customer)</span><br><span class="line"></span><br><span class="line">Limits: Read-only tools, except ask_customer. Maximum 8 steps.</span><br><span class="line">If the evidence is not conclusive, escalate to a human with a summary.</span><br></pre></td></tr></table></figure>
+
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/ai-agent/ai-agent-loop.svg" alt="AI agent loop: choose an action" style="width:860px;"/></div><span class="image-caption">AI agent loop: choose an action</span></div>
+
+<p>The agent works in a loop. It chooses an action, calls a tool, reads the result and decides again. Anthropic describes agents as typically just <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/building-effective-agents">LLMs using tools based on environmental feedback in a loop</a>.</p>
+<p>Let’s take a look at two illustrative paths. The tool results below are made up to show the idea. They are not output from a real system.</p>
+<p><strong>Path A: the records disagree</strong></p>
+<ol>
+<li>The agent calls <code>get_order</code> and sees the status is <em>delivered</em>.</li>
+<li>It calls <code>get_tracking_history</code> and finds that the last scan is <em>out for delivery</em> two days earlier, with no delivery scan.</li>
+<li>It uses <code>search_policy</code> to check what to do when there’s no delivery scan.</li>
+<li>It drafts a reply and flags the ticket for a human to decide on a replacement.</li>
+</ol>
+<p><strong>Path B: the order number is missing</strong></p>
+<ol>
+<li>The agent tries <code>get_order</code>, but the ticket has no order number.</li>
+<li>Instead of guessing, it uses <code>ask_customer</code> to request the number.</li>
+<li>It stops and waits for the reply.</li>
+</ol>
+<p>The goal and the tools are the same, but the paths are different. Each result changed the next action. With a workflow, you’d have to write both branches, and every other branch you can think of, yourself.</p>
+<h3 id="When-It-Fits-1"><a href="#When-It-Fits-1" class="headerlink" title="When It Fits"></a>When It Fits</h3><p>An agent fits open-ended problems where you can’t predict the number of steps or which sources you’ll need. A missing package with conflicting records is one. A coding task is another: the agent changes a few files, runs the tests and uses the failures to decide what to change next. A research question works the same way, because each search result suggests the next query.</p>
+<p>The trade-off is predictability. Anthropic notes that the autonomous nature of agents <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/building-effective-agents">means higher costs and the potential for compounding errors</a>, and recommends testing in sandboxed environments with guardrails. Decide the limits before launch: which tools the agent can use, how many steps it can take and when it must stop and ask a human.</p>
+<h2 id="Combining-Both"><a href="#Combining-Both" class="headerlink" title="Combining Both"></a>Combining Both</h2><p>You don’t have to choose one for the whole system. Most of your tickets may be routine, and only a few need an investigation. So let a workflow handle the routine path, and hand the exception to a bounded agent:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/ai-agent/workflow-with-agent.svg" alt="A workflow that hands conflicting records to an agent and then to a human" style="width:860px;"/></div><span class="image-caption">A workflow that hands conflicting records to an agent and then to a human</span></div>
+
+<p>The workflow classifies the ticket and looks up the order and tracking data. If the records agree, it drafts the standard reply. If they conflict, it passes the ticket to a read-only investigation agent, which returns its findings. In both cases a support rep reviews the draft before it goes out, and refunds or replacements are decided by a person, not by the agent.</p>
+<p>The routine part stays cheap and easy to test. The flexible part stays small, and the risky actions stay behind a person.</p>
+<h2 id="Which-One-to-Build"><a href="#Which-One-to-Build" class="headerlink" title="Which One to Build"></a>Which One to Build</h2><p>Here’s a quick comparison:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>AI Workflow</th>
+<th>AI Agent</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Who decides the next step</td>
+<td>Your code</td>
+<td>The model, within the tools and limits you set</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Known steps, repeatable tasks</td>
+<td>Open-ended tasks where the path depends on what’s found</td>
+</tr>
+<tr>
+<td>Predictability</td>
+<td>High</td>
+<td>Lower</td>
+</tr>
+<tr>
+<td>Cost and latency</td>
+<td>Easier to estimate</td>
+<td>Varies with the number of steps</td>
+</tr>
+<tr>
+<td>Testing</td>
+<td>Test each step and branch</td>
+<td>Test goals, tool use and stop conditions with many scenarios</td>
+</tr>
+<tr>
+<td>Approvals</td>
+<td>Add a fixed approval step</td>
+<td>Restrict tools and require approval for risky actions</td>
+</tr>
+</tbody></table>
+<p>A quick way to decide is to try drawing the steps on a whiteboard. If you can, build a workflow. If you get stuck at “it depends on what we find”, that step may be a good place for an agent. And if a wrong action could cost money or affect a customer, put a human approval in front of it.</p>
+<p>Anthropic’s advice is to <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/building-effective-agents">find the simplest solution possible and only increase complexity when needed</a>, which may mean not building an agentic system at all. For many applications, a single LLM call with retrieval and examples is enough.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Back to our ticket. The routine “delivered” question is a good fit for a workflow. The missing package with conflicting records is where an agent can help, because the next step depends on what it finds.</p>
+<p>Next time you design an AI feature, start by writing down the steps. Build a workflow for the ones you can name, and give an agent read-only tools for the ones you can’t.</p>
+</div>
+    <div class="chips">
+  
+    <a href="/tags/AI/">AI</a>
+  
+    <a href="/tags/AI-Agents/">AI Agents</a>
+  
+</div>
+
+    
+    
+    <div class="neighbors">
+      <a href="/2026/08/13/hyperframes-html-to-video-with-ai-agent-skills/"><small>&larr; Previous</small><br>HyperFrames: Turning HTML into Video with AI Agent Skills</a>
+      <a href="/2026/01/18/a-comparative-analysis-of-international-ai-large-language-models/"><small>Next &rarr;</small><br>A Comparative Analysis of International AI Large Language Models</a>
+    </div>
+  </article>
+  
+    <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Workflow-vs-Agent"><span class="toc-text">Workflow vs. Agent</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#AI-Workflow"><span class="toc-text">AI Workflow</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#When-It-Fits"><span class="toc-text">When It Fits</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#AI-Agent"><span class="toc-text">AI Agent</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#When-It-Fits-1"><span class="toc-text">When It Fits</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Combining-Both"><span class="toc-text">Combining Both</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-to-Build"><span class="toc-text">Which One to Build</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>
