@@ -2,10 +2,17 @@
 
 ## Voice reference
 
-Use [Exploring GPT-6.3 Astra](../../../../source/_posts/2026-12-16-exploring-gpt-6-3-astra.md)
-as the primary example of the author's preferred English. Notice how a
-disappearing success message introduces video understanding, then a CSV export
-request ties together coding, layout, performance testing and requirements.
+Use these two posts as the primary examples of the author's preferred English:
+
+- [Exploring GPT-6.3 Astra](../../../../source/_posts/2026-12-16-exploring-gpt-6-3-astra.md)
+  for feature tours. Notice how a disappearing success message introduces video
+  understanding, then a CSV export request ties together coding, layout,
+  performance testing and requirements.
+- [Deploying Logto Server on AWS](../../../../source/_posts/2026-12-05-deploying-logto-server-on-aws.md)
+  for hands-on tutorials. Notice how a shared sign-in scenario drives the whole
+  walkthrough, how the reader's likely doubts are raised and answered right
+  away, and how later steps point back to settings configured earlier.
+
 Borrow the way the examples develop, not the topic or the exact sentences.
 
 ## Reference set
@@ -44,10 +51,20 @@ Paths below are relative to this reference file.
   say..." to set up a situation, or "This comes in handy when..." to explain
   a benefit. If the connection is obvious, go straight to the next point.
   Don't repeat these phrases mechanically or require a question in every section.
+- Anticipate the reader's doubt and answer it immediately: "You may be
+  wondering why we need an internet gateway when the ALB is internal." or a
+  direct question such as "Does `desired_count=2` mean you'll always have one
+  task in each zone?" followed by the answer in the next sentence.
+- Point back to earlier steps instead of re-explaining them: "Remember the two
+  URLs we configured earlier?" or "There's the `204` we added to the health check."
+- Flag easy-to-miss details plainly: "One detail that's easy to miss is...",
+  "There's one more setting to check.", "Notice that..." or "You'll notice
+  that...". Use "Now imagine..." to set up a problem before the fix.
 - Prefer a heading like **Frontend Design** to **Frontend Design: Unlocking
   Seamless Experiences Across Devices**. Give the space to the example instead.
-- Use backticks for identifiers and commands, and bold sparingly for key terms
-  or labeled points. Treat occasional emoji and theme callouts as optional,
+- Use backticks for identifiers and commands. Use bold mainly for UI labels the
+  reader clicks or selects, such as **Sign in** or **HTTPS only**, and for
+  labeled list points; otherwise use it sparingly. Treat occasional emoji and theme callouts as optional,
   not a defining house style.
 - Personal discovery and team scenarios appear in several posts. Reproduce
   that perspective only with supplied facts; otherwise address the reader or
@@ -81,7 +98,7 @@ the screen and compare the timestamp with the API response in the Network tab."
 
 | Article type | Natural progression | Start with these references |
 | --- | --- | --- |
-| Hands-on tutorial | Problem and scope; essential concepts/prerequisites; setup; one end-to-end example; result and caveats; summary. | Azure Policy, Airbyte, simulator MCP |
+| Hands-on tutorial | Problem and scope; essential concepts/prerequisites; setup; one end-to-end example; result and caveats; summary. | Logto on AWS, Azure Policy, Airbyte, simulator MCP |
 | Feature tour | What changed; how the changes affect familiar tasks; a short demo or comparison where useful; practical takeaway. | GPT-6.3 Astra, Java 21 |
 | Tool comparison | Reader's decision; consistent criteria; per-option strengths, limitations, and usage where relevant; recommendation or table. | LLM comparison, PDF conversion |
 | Troubleshooting | Symptom/error; cause; appropriate fix; alternatives and risks; prevention. | Git large-file error |
