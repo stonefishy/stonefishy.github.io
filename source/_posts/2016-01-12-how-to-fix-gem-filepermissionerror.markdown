@@ -3,7 +3,7 @@
 title: "How to fix Gem FilePermissionError"
 date: 2016-01-12 23:31:35 +0800
 comments: true
-categories: Backend
+categories: Tools
 tags: [Ruby, Tool]
 ---
 

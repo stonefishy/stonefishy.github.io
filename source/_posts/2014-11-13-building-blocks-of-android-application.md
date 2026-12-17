@@ -2,7 +2,7 @@
 
 title: "Building blocks of Android Application"
 date: 2014-11-13 15:02
-categories: Mobile
+categories: Frontend
 tags: [Android]
 ---
 

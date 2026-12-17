@@ -2,7 +2,7 @@
 
 title: "The lifecycle of Android Activity"
 date: 2014-11-17 15:02
-categories: Mobile
+categories: Frontend
 tags: [Android]
 ---
 

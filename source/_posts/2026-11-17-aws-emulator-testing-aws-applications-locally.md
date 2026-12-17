@@ -1,7 +1,7 @@
 ---
 title: 'AWS Emulator - Testing AWS Applications Locally Without a Cloud Account'
 date: 2026-11-17 10:48:23
-categories: Tools
+categories: Testing
 tags: [AWS, Cloud, Docker, Python]
 ---
 

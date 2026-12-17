@@ -3,7 +3,7 @@
 title: "Using Nginx in Mac OS X"
 date: 2015-12-05 11:51:04 +0800
 comments: true
-categories: Tools
+categories: Backend
 tags: [Nginx, MacOS]
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: Apache Flink 的架构原理、关键特性与应用场景深度解析
 date: 2019-04-26 11:00:14
-categories: [Big Data]
+categories: Backend
 tags: [Flink, Big Data]
 ---
 

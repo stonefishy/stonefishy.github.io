@@ -3,7 +3,7 @@
 title: "最短子数组之和"
 date: 2016-03-01 17:18:50 +0800
 comments: true
-categories: 算法
+categories: Backend
 tags: [算法,数据结构]
 ---
 

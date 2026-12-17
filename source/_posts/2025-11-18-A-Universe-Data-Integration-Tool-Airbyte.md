@@ -1,7 +1,7 @@
 ---
 title: A Universe Data Integration Tool - Airbyte
 date: 2025-11-18 15:02:15
-categories: Big Data
+categories: Tools
 tags: [ETL, Airbyte, Sentry, GCP, AWS, BigQuery]
 ---
 

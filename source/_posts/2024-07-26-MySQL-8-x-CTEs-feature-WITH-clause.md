@@ -2,7 +2,7 @@
 title: MySQL 8.x CTEs feature - WITH clause
 date: 2024-07-26 09:19:59
 tags: [MySQL]
-categories: Database
+categories: Backend
 swiper: true
 swiperImg: "/medias/bg-images/rainy-street-01.webp"
 ---

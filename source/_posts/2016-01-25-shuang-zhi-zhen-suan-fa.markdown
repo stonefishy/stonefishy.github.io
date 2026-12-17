@@ -3,7 +3,7 @@
 title: "双指针算法"
 date: 2016-01-25 09:09:24 +0800
 comments: true
-categories: 算法
+categories: Backend
 tags: [算法,数据结构]
 ---
 

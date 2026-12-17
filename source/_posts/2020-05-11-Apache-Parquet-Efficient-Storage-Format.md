@@ -1,7 +1,7 @@
 ---
 title: Apache Parquet 高效的数据存储格式
 date: 2020-05-11 10:17:20
-categories: [Big Data]
+categories: Backend
 tags: [Parquet, Big Data]
 ---
 

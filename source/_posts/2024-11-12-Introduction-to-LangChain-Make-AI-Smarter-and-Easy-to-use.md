@@ -1,6 +1,7 @@
 ---
 title: 'Introduction to LangChain: Make AI Smarter and Easier to use'
 date: 2024-11-12 13:49:12
+categories: AI
 tags: [AI, LangChain]
 ---
 

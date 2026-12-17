@@ -1,7 +1,7 @@
 ---
 title: Metrics API not available in Kubernetes minikube
 date: 2021-05-03 16:57:20
-categories: [DevOps]
+categories: Cloud Native
 tags: [Kubernetes, Cloud Native]
 ---
 

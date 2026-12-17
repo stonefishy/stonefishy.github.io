@@ -1,7 +1,9 @@
 ---
 title: Automation Testing with Playwright MCP AI Browser Control
 date: 2025-09-30 16:03:15
-categories: AI
+categories: Testing
+featured: true
+featuredTitle: Testing with Playwright MCP
 tags: [AI, MCP, Playwright, Automation Testing, GitHub Copilot, Goose]
 swiperImg: "/medias/bg-images/rice-terraces-01.webp"
 ---
@@ -88,11 +90,11 @@ The official website link: https://github.com/microsoft/playwright-mcp
 
 ## Demo: Automated Testing with AI and Playwright MCP
 
-Let's demonstrate the power of Playwright MCP by executing real test scenarios using natural language instructions. We'll test the JBL Fit Checker website with two comprehensive test cases. You also can see the playwright auto open the browser window to execute the test cases.
+Let's demonstrate how Playwright MCP runs two browser tests from natural language instructions. The original site and product details are redacted; `example.com` and `Example App` are placeholders. To try the prompts, substitute a site you control and its expected page text.
 
 ### Test Case 1: Landing Page Content Verification
 
-**Test Scenario**: Verify that the JBL Fit Checker landing page contains the expected branding text.
+**Test Scenario**: Verify that the landing page contains the expected branding text.
 
 **Natural Language Instruction**:
 ```
@@ -100,8 +102,8 @@ Please using Playwright tool to execute below test scenarios and summarize the t
 
 TC01 - The landing page should contains specific text
 
-Open website https://fitchecker.jbl.com
-Check the landing page whether contains "JBL Fit Checker" text
+Open website https://example.com
+Check whether the landing page contains "Example App"
 Test case failed if it is not contains above text, Otherwise success.
 ```
 
@@ -123,7 +125,7 @@ When you provide this instruction to your AI assistant (GitHub Copilot or Goose)
 Test Case: TC01 - Landing Page Content Verification
 
 Test Execution Summary
-Website Tested: https://fitchecker.jbl.com
+Website Tested: [redacted]
 Test Date: September 30, 2025
 Testing Tool: Playwright Browser Automation
 Total Test Cases: 1
@@ -142,7 +144,7 @@ Pass Rate: 100%
 ```
 TC02 - The landing page able to switch to Chinese locale language.
 
-Open AWS website https://fitchecker.jbl.com
+Open website https://example.com
 The page should show the language as "EN"
 Click the dropdown list to choose "简体中文" language
 Test case passed if the current page language is show as "ZH-CN", Otherwise failed.
@@ -167,7 +169,7 @@ The Playwright MCP will handle this more complex scenario by:
 Test Case: TC02 - Language Switching Functionality
 
 Test Execution Summary
-Website Tested: https://fitchecker.jbl.com
+Website Tested: [redacted]
 Test Date: September 30, 2025
 Testing Tool: Playwright Browser Automation
 Total Test Cases: 1
@@ -186,7 +188,7 @@ The Playwright MCP can handle more complex testing scenarios with minimal instru
 
 **Responsive Design Testing**:
 ```
-Test the JBL website responsiveness:
+Test the website's responsiveness:
 - Desktop view (1920x1080)
 - Tablet view (768x1024)  
 - Mobile view (375x667)
@@ -195,7 +197,7 @@ Verify all elements are properly displayed in each viewport.
 
 **Performance Testing**:
 ```
-Measure the JBL website performance:
+Measure the website's performance:
 - Page load time
 - Time to interactive
 - Largest contentful paint
@@ -204,7 +206,7 @@ Measure the JBL website performance:
 
 **Accessibility Testing**:
 ```
-Check JBL website accessibility:
+Check the website's accessibility:
 - Verify ARIA labels
 - Test keyboard navigation
 - Check color contrast ratios

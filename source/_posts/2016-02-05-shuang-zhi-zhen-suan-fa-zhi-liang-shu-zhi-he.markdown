@@ -3,7 +3,7 @@
 title: "双指针算法之两数之和"
 date: 2016-02-05 09:51:39 +0800
 comments: true
-categories: 算法
+categories: Backend
 tags: [算法,数据结构]
 ---
 

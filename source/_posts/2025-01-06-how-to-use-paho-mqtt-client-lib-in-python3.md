@@ -1,6 +1,7 @@
 ---
 title: How to use Paho MQTT Client Lib in Python3
 date: 2025-01-06 14:57:57
+categories: Backend
 tags: [MQTT, IoT, Python]
 ---
 

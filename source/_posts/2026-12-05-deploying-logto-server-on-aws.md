@@ -3,6 +3,8 @@ title: Deploying Logto Server on AWS Across Two Availability Zones
 date: 2026-12-05 10:47:51
 categories: Cloud Native
 tags: [Cloud, AWS, Pulumi, Python, Logto]
+featured: true
+featuredTitle: Deploying Logto on AWS
 ---
 
 Let's say you've just added social sign-in to your web application. Now you need to support it in your mobile app as well. Since both apps share the same users, do you need to do the work twice?

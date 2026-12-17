@@ -2,7 +2,7 @@
 title: 谈谈Docker与虚拟机
 date: 2018-02-17 09:26:59
 tags: [Docker, Virtual Machine]
-categories: [DevOps]
+categories: Cloud Native
 ---
 
 在当今的计算机科技迅速发展的时代，`Docker` 和`虚拟机（Virtual Machine, VM）`作为两种重要的技术，各自发挥着不可或缺的作用。它们在软件开发、测试以及生产环境中都得到了广泛应用。我们将详细探讨 Docker 和虚拟机的工作原理，并比较它们之间的区别。

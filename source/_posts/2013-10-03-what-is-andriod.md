@@ -1,7 +1,7 @@
 ---
 title: "What is Andriod"
 date: 2013-10-03 22:06
-categories: Mobile
+categories: Frontend
 tags: [Android]
 ---
 

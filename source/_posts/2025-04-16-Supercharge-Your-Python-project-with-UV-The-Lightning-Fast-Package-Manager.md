@@ -1,7 +1,7 @@
 ---
 title: 'Supercharge Your Python project with UV: The Lightning-Fast Package Manager'
 date: 2025-04-16 14:00:23
-categories: Backend
+categories: Tools
 tags: [Python, UV]
 ---
 

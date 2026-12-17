@@ -2,7 +2,7 @@
 title: 浅谈IaC工具Terraform vs Pulumi
 date: 2021-07-13 17:20:13
 tags: [Pulumi, Terraform]
-categories: [DevOps]
+categories: Cloud Native
 ---
 
 `基础架构即代码（Infrastructure as Code, IaC）`是一种管理和提供计算基础架构的方式, 它使得基础架构的创建、修改和管理变得更加高效。`Terraform`和`Pulumi`是两个流行的IaC工具, 各自具有独特的工作原理和优势。

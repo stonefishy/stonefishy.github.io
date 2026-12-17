@@ -3,7 +3,7 @@
 title: "代码审查之Pull Request"
 date: 2015-11-22 13:54:34 +0800
 comments: true
-categories: Others
+categories: Tools
 tags: [Git, Collaboration]
 ---
 

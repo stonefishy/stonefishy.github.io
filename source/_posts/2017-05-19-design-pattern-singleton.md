@@ -2,7 +2,7 @@
 title: 设计模式之单例模式详解与应用
 date: 2017-05-19 20:31:18
 tags: [单例模式]
-categories: 设计模式
+categories: Backend
 ---
 
 ### 引言

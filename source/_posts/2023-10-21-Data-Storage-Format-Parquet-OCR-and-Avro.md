@@ -1,7 +1,7 @@
 ---
 title: 大数据存储格式之 Parquet, ORC, Avro
 date: 2023-10-21 16:52:17
-categories: [Big Data]
+categories: Backend
 tags: [Apache Parquet, Apache ORC, Apache Avro]
 ---
 

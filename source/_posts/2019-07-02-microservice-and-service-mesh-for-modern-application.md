@@ -1,7 +1,7 @@
 ---
 title: 微服务与服务网格 - 现代应用架构的进化
 date: 2019-07-02 15:39:02
-categories: [Microservice]
+categories: Backend
 tags: [Microservice, Service Mesh]
 ---
 

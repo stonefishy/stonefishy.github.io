@@ -2,7 +2,7 @@
 title: SOLID原则：构建稳健软件的五大支柱
 date: 2017-04-30 20:19:17
 tags: [SOLID]
-categories: 设计模式
+categories: Backend
 ---
 
 在软件开发领域，`SOLID原则`是一组设计原则，旨在提高代码的可维护性、可读性和可扩展性。

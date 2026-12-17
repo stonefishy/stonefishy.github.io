@@ -3,7 +3,7 @@
 title: "Using TSD to improve javascript intellisense of IDE"
 date: 2015-07-30 23:27:10 +0800
 comments: true
-categories: Frontend
+categories: Tools
 tags: [JavaScript, TypeScript, VSCode, Tool]
 ---
 

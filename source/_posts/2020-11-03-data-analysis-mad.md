@@ -2,7 +2,7 @@
 title: 数据分析中的中位数绝对偏差（MAD）
 date: 2020-11-03 09:52:13
 tags: [Data Analysis, Math, Python]
-categories: Data Analysis
+categories: AI
 ---
 
 

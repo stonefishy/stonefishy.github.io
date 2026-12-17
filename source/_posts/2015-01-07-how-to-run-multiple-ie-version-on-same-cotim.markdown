@@ -3,7 +3,7 @@
 title: "How to run multiple IE version on same computer"
 date: 2015-01-07 16:31:17 +0800
 comments: true
-categories: Frontend
+categories: Testing
 tags: [IETester, IE, Tool]
 ---
 

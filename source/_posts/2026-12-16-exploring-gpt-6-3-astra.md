@@ -3,6 +3,8 @@ title: "Exploring GPT-6.3 Astra: What's New and What It Can Actually Do"
 date: 2026-12-16 16:38:58
 categories: AI
 tags: [AI, OpenAI]
+featured: true
+featuredTitle: Exploring GPT-6.3 Astra
 top: true
 swiper: true
 swiperImg: "/medias/bg-images/ai-studio-01.webp"

@@ -2,7 +2,7 @@
 title: 理解数据分析中的四分位数 (Quartile Method)
 date: 2020-10-09 10:30:31
 tags: [Data Analysis, Math, Python]
-categories: Data Analysis
+categories: AI
 ---
 
 在数据分析中，理解数据的分布特征至关重要。`四分位法（Quartile Method）`是分析数据分布的一种基础方法，它通过将数据集划分为四个相等的部分，帮助我们揭示数据的集中趋势和离散程度。四分位法特别适合处理异常值和非对称分布的数据集。

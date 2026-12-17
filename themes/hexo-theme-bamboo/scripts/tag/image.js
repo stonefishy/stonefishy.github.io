@@ -33,7 +33,7 @@ hexo.extend.tag.register('image', function(args) {
   }
   function img(url, alt, style) {
     let img = '';
-    img += '<img class="img" src="' + url + '"';
+    img += '<img class="img" loading="lazy" src="' + url + '"';
     if (alt.length > 0) {
       img += ' alt="' + alt + '"';
     }

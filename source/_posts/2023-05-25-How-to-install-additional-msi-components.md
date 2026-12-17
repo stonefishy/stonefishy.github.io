@@ -1,7 +1,7 @@
 ---
 title: How to install additional msi components.
 date: 2023-05-25 17:35:28
-Category: Installer
+categories: Tools
 tags: [Msi, Wix, Installer]
 ---
 

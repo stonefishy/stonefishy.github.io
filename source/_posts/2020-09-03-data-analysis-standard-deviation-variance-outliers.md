@@ -2,7 +2,7 @@
 title: 详解数据分析中的方差，标准差和异常值的使用
 date: 2020-09-03 11:22:27
 tags: [Data Analysis, Math, Python]
-categories: Data Analysis
+categories: AI
 ---
 
 在数据分析中，`方差（Variance）`、`标准差（Standard Deviation）`和`异常值（Outliers）`是分析数据分布和变异性的重要统计工具。理解这些概念，并能够有效地应用它们，对于`数据清洗`、探索性数据分析（EDA）以及`构建准确的预测模型`至关重要。

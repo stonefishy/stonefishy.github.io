@@ -3,7 +3,7 @@
 title: "一个免费高质量的图片分享平台"
 date: 2017-02-23 18:02:19 +0800
 comments: true
-categories: Resources
+categories: Tools
 tags: [高清图片,资源]
 ---
 
