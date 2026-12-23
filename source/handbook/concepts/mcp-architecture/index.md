@@ -3,7 +3,7 @@ title: MCP Architecture
 layout: sheet
 area: AI
 technologies: [AI, MCP, AI Agents]
-updated: 2025-02-15
+updated: 2026-10-20
 diagram: mcp
 diagramAlt: One host manages separate MCP clients for a documentation server and an issue server.
 diagramSection: How It Works

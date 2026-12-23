@@ -3,7 +3,7 @@ title: AI Agent vs AI Workflow
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, MCP]
-updated: 2025-11-30
+updated: 2026-12-14
 diagram: agent
 diagramAlt: Workflow steps are defined in code. An agent can choose the next action based on observations.
 diagramSection: How It Works

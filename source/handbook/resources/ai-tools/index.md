@@ -3,7 +3,7 @@ title: AI Tools
 layout: sheet
 area: AI
 technologies: [AI, LLM, GitHub Copilot, Ollama]
-updated: 2026-12-19
+updated: 2026-10-11
 description: A curated list of AI coding assistants, terminal agents, local model runners and model libraries, with what each one is best at.
 ---
 

@@ -3,7 +3,7 @@ title: Microservices Design Principles
 layout: sheet
 area: Architecture
 technologies: [Microservices, Distributed Systems, APIs]
-updated: 2026-09-26
+updated: 2026-02-09
 description: Eight principles for microservices that stay correct under timeouts, duplicate messages and rolling deployments, from service boundaries and data ownership to outboxes and reconciliation.
 ---
 

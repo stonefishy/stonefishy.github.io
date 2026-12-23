@@ -4,7 +4,7 @@ layout: sheet
 technologies: [Kubernetes]
 legacy: true
 area: Containers
-updated: 2025-09-07
+updated: 2026-07-09
 description: Check kubectl context, trace a Service to Pods and diagnose failed rollouts.
 ---
 

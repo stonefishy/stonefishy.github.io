@@ -4,7 +4,7 @@ expansion: Model Context Protocol
 layout: sheet
 area: AI
 technologies: [AI, MCP, AI Agents]
-updated: 2026-04-25
+updated: 2026-12-17
 description: Learn how MCP connects an AI application to tools and data through a shared protocol.
 ---
 

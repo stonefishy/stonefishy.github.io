@@ -4,7 +4,7 @@ layout: sheet
 area: Infrastructure
 technologies: [AWS, AWS CLI, IAM Identity Center]
 flow: ['Set up dev', 'Reuse SSO for prod', 'Sign in once', 'Check both roles']
-updated: 2026-10-28
+updated: 2026-07-24
 description: Share an IAM Identity Center session across two AWS CLI profiles and verify the selected role before use.
 ---
 

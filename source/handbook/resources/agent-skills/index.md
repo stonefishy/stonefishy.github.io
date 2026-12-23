@@ -3,7 +3,7 @@ title: Agent Skills
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, Agent Skills, Markdown]
-updated: 2025-08-10
+updated: 2026-08-21
 description: A curated list of specifications, client guides and example collections for writing and reusing Agent Skills.
 ---
 

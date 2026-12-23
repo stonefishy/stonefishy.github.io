@@ -4,7 +4,7 @@ expansion: Service Level Objective
 layout: sheet
 area: Reliability
 technologies: [SRE, Monitoring, SLO]
-updated: 2026-07-14
+updated: 2025-02-19
 description: Learn how an SLO sets a measurable reliability target for a user journey over a defined window.
 ---
 

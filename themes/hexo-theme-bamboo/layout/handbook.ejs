@@ -15,10 +15,14 @@ function filterValues(item) {
 const available = new Set(entries.flatMap(({item}) => filterValues(item)));
 const choices = glossary ? [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] : [...available].sort();
 const compact = !current && choices.length > 10;
+let visibleChoices = choices.length;
 if (compact) {
   const frequency = new Map(choices.map(name => [name, 0]));
   entries.forEach(({item}) => item.technologies.forEach(name => frequency.set(name, frequency.get(name) + 1)));
-  choices.sort((a, b) => frequency.get(b) - frequency.get(a));
+  const featured = ((theme.handbook || {}).featured_technologies || []).filter(name => available.has(name));
+  const rest = choices.filter(name => !featured.includes(name)).sort((a, b) => frequency.get(b) - frequency.get(a));
+  choices.splice(0, choices.length, ...featured, ...rest);
+  visibleChoices = Math.max(8, featured.length);
 }
 %>
 <section class="handbook">
@@ -62,7 +66,7 @@ if (compact) {
     <div id="book-filters" class="areas<%= glossary ? ' alphabet' : '' %><%= compact ? ' compact' : '' %>" aria-label="Filter by <%= filterLabel %>" role="group">
       <button data-value="" aria-pressed="true">All</button>
       <% choices.forEach((choice, i) => { %>
-        <button data-value="<%= choice %>" aria-pressed="false" <%= available.has(choice) ? '' : 'disabled' %> <%= compact && i >= 8 ? 'data-extra' : '' %>><%= choice %></button>
+        <button data-value="<%= choice %>" aria-pressed="false" <%= available.has(choice) ? '' : 'disabled' %> <%= i >= visibleChoices ? 'data-extra' : '' %>><%= choice %></button>
       <% }) %>
       <% if (compact) { %>
         <button class="expand-tags" aria-expanded="false" aria-controls="book-filters">Show all <%= choices.length %></button>

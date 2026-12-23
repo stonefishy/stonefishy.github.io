@@ -5,7 +5,7 @@ area: Programming
 technologies: [Java, Spring Boot, Spring MVC]
 language: Java
 flow: ['GET /orders/7', 'OrderMissing', '404 · ORDER_NOT_FOUND']
-updated: 2026-10-12
+updated: 2025-05-12
 description: Convert a missing order into a structured HTTP 404 response with Spring MVC controller advice.
 ---
 

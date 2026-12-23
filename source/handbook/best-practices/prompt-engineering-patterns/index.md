@@ -3,7 +3,7 @@ title: Prompt Engineering Patterns
 layout: sheet
 area: AI
 technologies: [AI, Prompt Engineering, Testing]
-updated: 2026-12-02
+updated: 2024-12-07
 description: Eight patterns for prompts that an application can rely on, covering output contracts, untrusted input, abstention, contrasting examples, structured output, evidence, code checks and evaluation.
 ---
 

@@ -3,7 +3,7 @@ title: AI Agent vs AI Workflow
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, Testing]
-updated: 2026-05-09
+updated: 2026-08-27
 choices: ['AI Agent', 'AI Workflow']
 criteria: ['Evidence paths vary', 'Known decision rules']
 diagramSection: Which One Should You Choose?

@@ -3,7 +3,7 @@ title: OAuth 2.0 vs OpenID Connect
 layout: sheet
 area: Identity
 technologies: [OAuth 2.0, OIDC, JWT]
-updated: 2026-07-15
+updated: 2026-12-06
 diagram: oidc
 diagramAlt: The client uses the ID token for sign-in and presents the access token to the intended API.
 diagramSection: How It Works

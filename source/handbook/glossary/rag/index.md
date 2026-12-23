@@ -4,7 +4,7 @@ expansion: Retrieval-Augmented Generation
 layout: sheet
 area: AI
 technologies: [AI, RAG, Embeddings]
-updated: 2025-11-28
+updated: 2026-08-02
 description: Learn how RAG answers a question with evidence retrieved from a collection at request time.
 flow: ['Ask a question', 'Search permitted sources', 'Add passages to the prompt', 'Answer with citations']
 ---

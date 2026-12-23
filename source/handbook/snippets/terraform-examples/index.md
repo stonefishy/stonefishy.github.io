@@ -5,7 +5,7 @@ area: Infrastructure
 technologies: [Terraform, HCL]
 language: HCL
 flow: ['api:8080 and web:3000', '2 valid ports', 'Plan: 2 resources to add']
-updated: 2025-03-10
+updated: 2026-10-18
 description: Validate a typed service map and preview one Terraform resource per stable service name.
 ---
 

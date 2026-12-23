@@ -3,7 +3,7 @@ title: CAP Theorem
 layout: sheet
 area: Distributed Systems
 technologies: [Distributed Systems, Databases]
-updated: 2026-08-07
+updated: 2026-06-26
 diagram: cap
 diagramAlt: After the last item sells in one region, a disconnected replica still shows one item.
 diagramSection: How It Works

@@ -3,7 +3,7 @@ title: AI-Assisted Development Guidelines
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, GitHub Copilot, Testing]
-updated: 2025-05-12
+updated: 2026-12-20
 flow: ['Resolve the rule', 'Bound the task', 'Inspect the diff', 'Verify behavior']
 diagramSection: 1. Resolve the Rule Before You Prompt
 description: Eight guidelines for working with coding assistants and agents, covering clear requirements, bounded tasks, context, failing tests, data access, diff review and independent verification.

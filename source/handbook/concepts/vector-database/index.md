@@ -3,7 +3,7 @@ title: Vector Database
 layout: sheet
 area: AI
 technologies: [AI, Embeddings, PostgreSQL]
-updated: 2025-11-04
+updated: 2026-10-28
 diagram: vector
 diagramAlt: The query direction is closer to one document vector than another under cosine similarity.
 diagramSection: How It Works

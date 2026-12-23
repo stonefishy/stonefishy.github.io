@@ -4,7 +4,7 @@ layout: sheet
 technologies: [Regex, JavaScript]
 legacy: true
 area: Data & Text
-updated: 2026-08-28
+updated: 2025-09-09
 description: Match text, capture named groups and replace values with JavaScript regex.
 ---
 

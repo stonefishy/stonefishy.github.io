@@ -3,7 +3,7 @@ title: REST API Design Guidelines
 layout: sheet
 area: APIs
 technologies: [REST, HTTP, APIs]
-updated: 2026-07-30
+updated: 2025-08-23
 description: Nine rules for predictable REST APIs, covering resource naming, methods, status codes, RFC 9457 errors, pagination, safe retries, versioning and security.
 ---
 

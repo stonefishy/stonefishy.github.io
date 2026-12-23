@@ -4,7 +4,7 @@ layout: sheet
 technologies: [Terraform]
 legacy: true
 area: Infrastructure
-updated: 2025-01-04
+updated: 2026-10-30
 description: Check configuration, review a saved plan and inspect managed resources.
 ---
 

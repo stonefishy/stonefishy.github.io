@@ -4,7 +4,7 @@ layout: sheet
 technologies: [AWS]
 legacy: true
 area: Infrastructure
-updated: 2026-04-01
+updated: 2026-08-01
 description: Select a profile, confirm the account and filter AWS CLI v2 output.
 ---
 

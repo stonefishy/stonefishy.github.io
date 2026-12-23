@@ -3,7 +3,7 @@ title: Database Isolation Levels
 layout: sheet
 area: Databases
 technologies: [SQL, PostgreSQL, Databases]
-updated: 2026-11-17
+updated: 2026-05-03
 diagram: isolation
 diagramAlt: Transaction A sees 10 and then 12 because B commits between two Read Committed queries.
 diagramSection: How It Works

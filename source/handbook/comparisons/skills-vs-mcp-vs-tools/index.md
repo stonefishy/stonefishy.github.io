@@ -3,7 +3,7 @@ title: Skills vs MCP vs Tools
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, MCP, Agent Skills]
-updated: 2026-02-12
+updated: 2026-09-13
 choices: ['Skills', 'MCP', 'Tools']
 criteria: ['Reuse a procedure', 'Connect multiple hosts', 'Call one operation']
 diagramSection: Which One Should You Choose?

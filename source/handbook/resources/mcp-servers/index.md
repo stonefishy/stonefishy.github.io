@@ -3,7 +3,7 @@ title: MCP Servers
 layout: sheet
 area: AI
 technologies: [AI, MCP, GitHub, Playwright]
-updated: 2025-02-16
+updated: 2026-10-02
 description: A curated list of MCP servers and tooling for code, browsers and documentation, with the permissions to check before connecting each one.
 ---
 

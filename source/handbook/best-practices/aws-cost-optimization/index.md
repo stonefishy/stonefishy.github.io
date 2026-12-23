@@ -3,7 +3,7 @@ title: AWS Cost Optimization
 layout: sheet
 area: Cloud
 technologies: [AWS, CloudWatch, FinOps]
-updated: 2025-01-09
+updated: 2026-12-09
 description: Eight practices for lowering AWS spend without hurting reliability, from cost allocation and unit cost to right-sizing, pricing models, storage lifecycles and budget alerts.
 ---
 

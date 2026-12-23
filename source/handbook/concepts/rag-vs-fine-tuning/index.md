@@ -3,7 +3,7 @@ title: RAG vs Fine-Tuning
 layout: sheet
 area: AI
 technologies: [AI, RAG, Embeddings]
-updated: 2026-03-18
+updated: 2026-12-11
 diagram: rag
 diagramAlt: Asked whether 8 vacation days can be carried over, the model answers no from Policy v3, which allows 5, and yes from Policy v4, which allows 10.
 diagramSection: How It Works

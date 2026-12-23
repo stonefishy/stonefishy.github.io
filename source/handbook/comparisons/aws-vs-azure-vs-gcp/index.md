@@ -3,7 +3,7 @@ title: AWS vs Azure vs GCP
 layout: sheet
 area: Cloud
 technologies: [AWS, Azure, GCP]
-updated: 2026-09-02
+updated: 2026-08-25
 choices: ['AWS', 'Azure', 'GCP']
 criteria: ['Existing AWS accounts', 'Entra-based governance', 'Data already in BigQuery']
 diagramSection: Which One Should You Choose?

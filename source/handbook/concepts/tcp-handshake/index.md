@@ -3,7 +3,7 @@ title: TCP Three-Way Handshake
 layout: sheet
 area: Networking
 technologies: [TCP, Networking]
-updated: 2026-07-12
+updated: 2025-11-09
 diagram: tcp
 diagramAlt: Client sends SYN, server replies with SYN and ACK, and client acknowledges the server's SYN.
 diagramSection: How It Works

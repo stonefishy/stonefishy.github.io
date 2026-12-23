@@ -3,7 +3,7 @@ title: Terraform vs AWS CDK
 layout: sheet
 area: Cloud
 technologies: [Terraform, AWS CDK, AWS]
-updated: 2025-09-24
+updated: 2025-12-03
 choices: ['Terraform', 'AWS CDK']
 criteria: ['Cross-provider resources', 'AWS application stacks']
 diagramSection: Which One Should You Choose?

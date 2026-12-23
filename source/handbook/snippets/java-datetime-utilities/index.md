@@ -5,7 +5,7 @@ flow: ['Mar 9, 03:30 UTC', 'Mar 8, 23:30 in New York', '05:00 UTC to 04:00 UTC n
 area: Programming
 technologies: [Java, Date and Time]
 language: Java
-updated: 2026-11-12
+updated: 2026-03-03
 description: Convert an instant to a local date and calculate the exact UTC bounds of a reporting day.
 ---
 

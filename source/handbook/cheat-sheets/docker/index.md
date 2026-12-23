@@ -4,7 +4,7 @@ layout: sheet
 technologies: [Docker]
 legacy: true
 area: Containers
-updated: 2026-11-27
+updated: 2025-11-03
 description: Build images, map ports, inspect container logs and run Compose services.
 ---
 
