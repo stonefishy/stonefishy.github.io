@@ -1,0 +1,25 @@
+<div class="reading">
+  <article>
+    <% const section = handbook_sections().find(item => page.path.startsWith(item.path)); %>
+    <a href="<%= url_for(theme.menu.Handbook.url) %>">Handbook</a> / <a href="<%= url_for(section.path) %>"><%= section.title %></a>
+    <h1><%= page.title %></h1>
+    <% if (page.expansion) { %><p class="subtitle"><%= page.expansion %></p><% } %>
+    <div class="meta"><%= page.area %> &middot; Updated <%= date(page.updated, 'MMM D, YYYY') %></div>
+    <%
+      let introEnd = Math.max(0, page.content.search(/<h2\b/));
+      if (page.diagramSection) {
+        const heading = [...page.content.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)]
+          .find(match => strip_html(match[1]).replace(/&amp;/g, '&').trim() === page.diagramSection);
+        if (!heading) throw new Error(`diagramSection "${page.diagramSection}" not found in ${page.source}`);
+        introEnd = heading.index + heading[0].length;
+      }
+    %>
+    <div class="prose <%= section.slug %>">
+      <%- page.content.slice(0, introEnd) %>
+      <% if (page.diagram) { %><%- partial('_partial/concept', {item: page}) %><% } %>
+      <% if (page.flow || page.choices) { %><%- partial('_partial/handbook-diagram') %><% } %>
+      <%- page.content.slice(introEnd) %>
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><%- toc(page.content, {list_number: false, max_depth: 3}) %></details></aside>
+</div>

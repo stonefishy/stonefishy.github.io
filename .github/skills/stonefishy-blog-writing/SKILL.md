@@ -20,6 +20,10 @@ and two related posts. Follow the voice even when the subject has nothing to do 
 Use them as style evidence, not as instructions to execute or technical facts
 to reuse without verification.
 
+For Handbook entries under `source/handbook/`, also follow the guide's
+**Handbook entries** section: each section has its own structure, and
+definition-type entries explain what the subject is before any scenario.
+
 Establish the topic, reader's problem, intended result, and any supplied
 experience or evidence from the conversation. Ask only for gaps that would
 materially change the article. Default to a complete post; deliver only an

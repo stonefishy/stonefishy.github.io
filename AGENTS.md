@@ -39,6 +39,7 @@ site: do not run `hexo init` or scaffold another site inside it. A request to
 | --- | --- |
 | `source/_posts/` | Published Markdown posts; most content tasks belong here. |
 | `source/_drafts/` | Optional unpublished drafts created by `hexo new draft`. |
+| `source/handbook/` | Handbook entries (`<section>/<slug>/index.md`, `layout: sheet`); follow the blog-writing skill's Handbook rules. |
 | `source/assets/images/` | Post images, grouped by topic. |
 | `source/medias/` | Site-wide media such as avatars and backgrounds. |
 | `source/categories/`, `source/tags/` | Category and tag landing pages. |

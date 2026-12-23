@@ -1,6 +1,7 @@
 <%
 const topics = is_category() || is_tag() || ['categories', 'tags'].includes(page.layout);
-const active = topics ? 'Topics' : page.layout === 'about' ? 'About' : 'Blog';
+const handbook = ['handbook', 'sheet'].includes(page.layout);
+const active = handbook ? 'Handbook' : topics ? 'Topics' : page.layout === 'about' ? 'About' : 'Blog';
 const title = topic_name(page.category) || page.tag || (is_archive() ? 'Blog' : page.layout === 'categories' ? 'Topics' : page.title);
 %>
 <!doctype html>
@@ -42,7 +43,7 @@ const title = topic_name(page.category) || page.tag || (is_archive() ? 'Blog' : 
         </button>
       </div>
     </nav>
-    <% if (is_post()) { %><progress value="0" max="1" aria-label="Reading progress"></progress><% } %>
+    <% if (is_post() || page.layout === 'sheet') { %><progress value="0" max="1" aria-label="Reading progress"></progress><% } %>
   </header>
   <main><%- body %></main>
   <footer>&copy; <%= config.author %> <a href="<%= url_for('/atom.xml') %>">RSS</a></footer>

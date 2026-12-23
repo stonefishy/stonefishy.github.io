@@ -122,6 +122,70 @@ Close with the useful takeaway. A compact list works for a fix or feature tour;
 a decision table helps a comparison. Avoid adding several repetitive conclusion
 sections merely because some longer posts have them.
 
+## Handbook entries
+
+The Handbook (`source/handbook/<section>/<slug>/index.md`) uses the same voice
+as the blog, but each section serves a different reading purpose. Do not apply
+one structure to every section. Above all, **the content must cover what the
+title promises**: an entry called "REST API Design Guidelines" needs several
+guidelines, not one endpoint walk-through.
+
+### Rules for every section
+
+- Lead with orientation. In definition-type sections (Concepts, Glossary,
+  Comparisons, Best Practices, Resources), the reader learns *what the subject
+  is* before any scenario. A scenario illustrates a definition; it never
+  replaces it.
+- Use noun or short-phrase headings that make sense in the **On this page**
+  outline, such as `How It Works` or `3. Return Meaningful Status Codes`. Avoid
+  question headings like "Who can reserve the lamp?".
+- Let the topic decide the length. A large idea such as DDD needs 800 words or
+  more; a glossary term needs 200–400.
+- Vary the example domains across entries. Don't default to online orders,
+  desk lamps or the customers Ada, Ben and Cy. Pick a domain that suits the
+  concept: a library, clinic appointments, a ride-hailing app, a CI pipeline.
+- Keep the developer-to-developer voice: "you", "we", "Let's take a look", short
+  paragraphs, recommendations backed by reasons. Never invent personal
+  experience.
+- Use a diagram where structure or flow matters, and explain in the text what
+  the reader should notice. Set `diagramSection` in front matter to the exact
+  heading text that should host the front-matter diagram (for example
+  `diagramSection: How It Works`); otherwise it appears after the introduction.
+  Add further figures as SVG files under `source/assets/images/handbook/` with
+  the Hexo `image` tag.
+- Link related Handbook entries and existing blog posts after checking the route.
+
+### Structure by section
+
+| Section | Purpose | Structure | Length |
+| --- | --- | --- | --- |
+| Concepts | Understand an idea | Short introduction → `What Is X?` (direct definition, origin, problem it solves) → `Why Do We Need It?` → `How It Works` (core parts with a diagram) → `Example` (complete, runnable where possible, with results) → `When to Use It` (fit, misfit, pitfalls) → `Summary` | 800–1500 words |
+| Glossary | Look up a term | Opening sentence with the bold full name and a one-sentence definition → 2–3 paragraphs on the core idea → one short example → `Related` links | 200–400 words |
+| Comparisons | Choose between options | Introduction → `What Is A?` / `What Is B?` (one paragraph each) → `Key Differences` (table across consistent dimensions such as model, performance, ecosystem and operations) → `A Practical Scenario` (the same requirement solved with each option) → `Which One Should You Choose?` (decision diagram and recommendation) | 800–1300 words |
+| Best Practices | Apply a set of rules | Introduction stating scope → numbered principles (`## 1. Use Nouns for Resources`), each with the reason and a ✅ Good / ❌ Bad example → final `## Checklist` with plain `-` bullets (rendered as checkboxes) | 900–1500 words |
+| Resources | Pick something to read or use | Introduction with selection criteria → category headings → `### Item name` entries giving what it is, **Best for**, **Why I recommend it** and **Start with**; 6–12 items with primary links → `How to Choose` | 700–1200 words |
+| Cheat Sheets | Scan quickly | One or two sentences of context → tables and commands grouped by task, with short notes on pitfalls | 200–400 words |
+| Snippets | Copy working code | The problem in one or two sentences → the code → how to run it and the expected output → why it works and edge cases | 300–600 words |
+| Recipes | Solve a concrete problem | The symptom → numbered steps with commands and expected results → verification and pitfalls | 350–700 words |
+
+For a large idea that is also a glossary term (DDD, CQRS, RAG, MCP), write the
+full explanation under Concepts and keep the Glossary entry short, linking to it.
+
+### Front matter
+
+Every entry uses `layout: sheet` with `title`, `area`, an inline
+`technologies` array, `updated` and a one-sentence `description` that states
+what the reader will learn. Section-specific fields drive the theme:
+
+| Field | Used by | Effect |
+| --- | --- | --- |
+| `diagram`, `diagramAlt` | Concepts | Inline SVG drawn by `layout/_partial/concept.ejs`, also shown on the card |
+| `flow` | Recipes, Snippets, optional elsewhere | Numbered flowchart of 3–5 short, specific steps |
+| `choices`, `criteria` | Comparisons | Decision diagram pairing each requirement with an option |
+| `diagramSection` | Any | Heading text under which the front-matter diagram appears |
+| `language` | Snippets | Language filter on the section page |
+| `expansion` | Glossary | Full name shown under the acronym |
+
 ## Style evidence is not a correctness rule
 
 The sample posts vary in grammar, heading depth, code-fence labels, metadata,

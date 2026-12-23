@@ -1,0 +1,145 @@
+<%
+const sections = handbook_sections();
+const current = sections.find(section => section.slug === page.section);
+const entries = site.pages.filter(item => item.layout === 'sheet').sort('title').toArray()
+  .map(item => ({ item, section: sections.find(section => item.path.startsWith(section.path)) }))
+  .filter(entry => !current || current === entry.section);
+const glossary = page.section === 'glossary';
+const snippets = page.section === 'snippets';
+const filterLabel = !current ? 'technology' : glossary ? 'initial' : snippets ? 'language' : 'area';
+function filterValues(item) {
+  if (!current) return item.technologies;
+  if (glossary) return [item.title[0].toUpperCase()];
+  return [snippets ? item.language : item.area];
+}
+const available = new Set(entries.flatMap(({item}) => filterValues(item)));
+const choices = glossary ? [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] : [...available].sort();
+const compact = !current && choices.length > 10;
+if (compact) {
+  const frequency = new Map(choices.map(name => [name, 0]));
+  entries.forEach(({item}) => item.technologies.forEach(name => frequency.set(name, frequency.get(name) + 1)));
+  choices.sort((a, b) => frequency.get(b) - frequency.get(a));
+}
+%>
+<section class="handbook">
+  <% if (current) { %>
+    <a href="<%= url_for(theme.menu.Handbook.url) %>">Handbook</a> / <%= current.title %>
+    <h1><%= current.title %></h1>
+    <p><%= current.description %></p>
+    <nav class="book-tabs" aria-label="Handbook sections">
+      <% sections.forEach(section => { %>
+        <a href="<%= url_for(section.path) %>" <%- current === section ? 'aria-current="page"' : '' %>><%= section.title %></a>
+      <% }) %>
+    </nav>
+  <% } else { %>
+    <h1>Developer <span>Handbook</span></h1>
+    <p>Practical knowledge, quick references and reusable solutions for developers.</p>
+  <% } %>
+  <% if (!entries.length) { %>
+    <section class="start">
+      <h2>Coming Soon</h2>
+      <p>There are no entries in this section yet. <a href="<%= url_for(theme.menu.Handbook.url) %>">Browse the handbook &rarr;</a></p>
+    </section>
+  <% } else { %>
+    <input type="search" aria-label="Search <%= page.title %>" placeholder="<%= glossary ? 'Search terms and definitions' : current ? `Search ${current.title}` : 'Search all handbook entries, e.g. kubectl logs' %>">
+    <% if (!current) { %>
+      <div class="book-overview">
+        <h2>Browse by Type</h2>
+        <div class="book-types">
+          <% sections.forEach(section => {
+            const count = entries.filter(entry => entry.section === section).length; %>
+            <a href="<%= url_for(section.path) %>">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="<%= section.icon %>"/></svg>
+              <strong><%= section.title %></strong>
+              <small><%= section.description %></small>
+              <span><%= count ? `${count} ${count === 1 ? 'entry' : 'entries'}` : 'Coming Soon' %> &rarr;</span>
+            </a>
+          <% }) %>
+        </div>
+      </div>
+      <h2>Browse by Technology</h2>
+    <% } %>
+    <div id="book-filters" class="areas<%= glossary ? ' alphabet' : '' %><%= compact ? ' compact' : '' %>" aria-label="Filter by <%= filterLabel %>" role="group">
+      <button data-value="" aria-pressed="true">All</button>
+      <% choices.forEach((choice, i) => { %>
+        <button data-value="<%= choice %>" aria-pressed="false" <%= available.has(choice) ? '' : 'disabled' %> <%= compact && i >= 8 ? 'data-extra' : '' %>><%= choice %></button>
+      <% }) %>
+      <% if (compact) { %>
+        <button class="expand-tags" aria-expanded="false" aria-controls="book-filters">Show all <%= choices.length %></button>
+      <% } %>
+    </div>
+    <section class="book-results" <%= current ? '' : 'hidden' %>>
+      <div class="row">
+        <h2><%= current ? `All ${current.title}` : 'Results' %></h2>
+        <small role="status"><%= entries.length %> entries</small>
+      </div>
+      <div class="sheet-list<%= glossary ? ' terms' : '' %>">
+        <% entries.forEach(({item, section}) => { %>
+          <a href="<%= url_for(handbook_path(item)) %>" data-values="<%= JSON.stringify(filterValues(item)) %>"
+             data-text="<%= item.technologies.join(' ') %> <%= strip_html(item.content).replace(/\s+/g, ' ') %>">
+            <% if (item.diagram) { %><%- partial('_partial/concept', {item}) %><% } %>
+            <% if (section.slug === 'resources') { %>
+              <svg class="resource-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="<%= section.icon %>"/></svg>
+            <% } %>
+            <small><%= current ? (snippets ? item.language : item.area) : `${section.title} / ${item.area}` %></small>
+            <strong><%= item.title %><%= item.expansion ? ' · ' + item.expansion : '' %> &rarr;</strong>
+            <span><%= item.description %></span>
+            <% if (item.flow) { %><small class="step-count"><%= item.flow.length %> steps</small><% } %>
+          </a>
+        <% }) %>
+      </div>
+    </section>
+    <% if (!current) { %>
+      <div class="book-overview">
+        <h2>Recently Updated</h2>
+        <% entries.sort((a,b) => b.item.updated - a.item.updated).slice(0,5).forEach(({item, section}) => { %>
+          <a class="entry" href="<%= url_for(handbook_path(item)) %>">
+            <time><%= date(item.updated, 'MMM D, YYYY') %></time>
+            <strong><%= item.title %></strong><small><%= section.title %></small>
+          </a>
+        <% }) %>
+      </div>
+    <% } %>
+    <script>
+      const book = document.querySelector('.handbook');
+      const field = book.querySelector('input');
+      const overview = book.querySelectorAll('.book-overview');
+      const cards = Array.from(book.querySelectorAll('.sheet-list a'), card => ({
+        card, values: JSON.parse(card.dataset.values),
+        text: (card.textContent + ' ' + card.dataset.text).toLowerCase()
+      }));
+      function filterEntries() {
+        const value = book.querySelector('[aria-pressed=true]').dataset.value;
+        const query = field.value.toLowerCase().trim();
+        const terms = query.split(/\s+/);
+        const searching = Boolean(query || value);
+        overview.forEach(block => block.hidden = searching);
+        book.querySelector('.book-results').hidden = overview.length > 0 && !searching;
+        let count = 0;
+        for (const {card, values, text} of cards) {
+          card.hidden = (value && !values.includes(value)) || !terms.every(term => text.includes(term));
+          if (!card.hidden) count++;
+        }
+        book.querySelector('[role=status]').textContent = count ? `${count} ${count === 1 ? 'entry' : 'entries'}` : 'No matches';
+      }
+      field.addEventListener('input', filterEntries);
+      const expand = book.querySelector('.expand-tags');
+      if (expand) {
+        const initialLabel = expand.textContent;
+        expand.addEventListener('click', () => {
+          const compact = expand.parentElement.classList.toggle('compact');
+          expand.setAttribute('aria-expanded', String(!compact));
+          expand.textContent = compact ? initialLabel : 'Show fewer';
+        });
+      }
+      for (const button of book.querySelectorAll('.areas [data-value]')) {
+        button.addEventListener('click', () => {
+          book.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', 'false');
+          button.setAttribute('aria-pressed', 'true');
+          filterEntries();
+        });
+      }
+      window.addEventListener('pageshow', filterEntries);
+    </script>
+  <% } %>
+</section>

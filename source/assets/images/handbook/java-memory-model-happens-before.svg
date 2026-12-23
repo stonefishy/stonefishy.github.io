@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-labelledby="jmm-hb-title jmm-hb-desc">
+  <title id="jmm-hb-title">Happens-before chain for a configuration reload flag</title>
+  <desc id="jmm-hb-desc">In the reloader thread, writing maxConnections = 250 comes before the volatile write reloaded = true in program order. That volatile write synchronizes-with the request thread's volatile read of reloaded == true, which comes before its read of maxConnections in program order. Because happens-before is transitive, the read sees 250.</desc>
+  <defs>
+    <marker id="jmm-hb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#0053ed"/>
+    </marker>
+  </defs>
+  <rect width="640" height="400" rx="14" fill="#f1f6ff"/>
+  <g fill="white" stroke="#0053ed" stroke-width="2">
+    <rect x="40" y="60" width="220" height="56" rx="8"/>
+    <rect x="40" y="170" width="220" height="56" rx="8"/>
+    <rect x="380" y="170" width="220" height="56" rx="8"/>
+    <rect x="380" y="280" width="220" height="56" rx="8"/>
+  </g>
+  <g stroke="#0053ed" stroke-width="2" fill="none" marker-end="url(#jmm-hb-arrow)">
+    <path d="M150 118V166"/>
+    <path d="M262 198H376"/>
+    <path d="M490 228V276"/>
+  </g>
+  <g font-family="sans-serif" fill="#09142c" text-anchor="middle">
+    <text x="150" y="40" font-size="16" font-weight="bold">Reloader thread</text>
+    <text x="490" y="40" font-size="16" font-weight="bold">Request thread</text>
+    <g font-family="monospace" font-size="14">
+      <text x="150" y="93">maxConnections = 250</text>
+      <text x="150" y="194">reloaded = true</text>
+      <text x="490" y="194">reloaded == true</text>
+      <text x="490" y="304">read maxConnections</text>
+    </g>
+    <g font-size="13">
+      <text x="150" y="214">volatile write</text>
+      <text x="490" y="214">volatile read</text>
+      <text x="490" y="324">sees 250</text>
+      <text x="320" y="188">synchronizes-with</text>
+      <text x="160" y="147" text-anchor="start">program order</text>
+      <text x="500" y="257" text-anchor="start">program order</text>
+    </g>
+    <text x="320" y="376" font-size="14">Happens-before is transitive, so the read must see the write of 250.</text>
+  </g>
+</svg>
