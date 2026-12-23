@@ -1,6 +1,7 @@
 ---
 title: Java Stream Examples
 layout: sheet
+flow: ['4 orders, 1 unpaid', '3 paid orders', 'Ada: 350 + 250 = 600', '[Ada=600, Ben=600]']
 area: Programming
 technologies: [Java, Streams]
 language: Java
