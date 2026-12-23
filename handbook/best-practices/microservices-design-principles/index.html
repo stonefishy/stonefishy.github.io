@@ -1,0 +1,154 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Microservices Design Principles | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight principles for microservices that stay correct under timeouts, duplicate messages and rolling deployments, from service boundaries and data ownership to outboxes and reconciliation.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Microservices Design Principles">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/microservices-design-principles/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight principles for microservices that stay correct under timeouts, duplicate messages and rolling deployments, from service boundaries and data ownership to outboxes and reconciliation.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/microservices-hold-retry.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.120Z">
+<meta property="article:modified_time" content="2026-02-09T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/microservices-hold-retry.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Microservices Design Principles</h1>
+    
+    <div class="meta">Architecture &middot; Updated Feb 9, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>Microservices split one application into independently deployable services that talk over the network. You gain independent releases and team ownership; you also inherit partial failures, duplicate messages and versions that run side by side. This guide covers where to draw service boundaries, who owns which data, and how to design calls and events so the system stays correct when the network doesn’t cooperate.</p>
+<p>Our example is a conference ticketing platform. The <strong>Registration</strong> service handles attendees and their registrations. The <strong>Ticketing</strong> service owns how many seats remain in each ticket tier. The early-bird tier has one seat left.</p>
+
+      
+      
+      <h2 id="1-Draw-Boundaries-Around-Business-Capabilities"><a href="#1-Draw-Boundaries-Around-Business-Capabilities" class="headerlink" title="1. Draw Boundaries Around Business Capabilities"></a>1. Draw Boundaries Around Business Capabilities</h2><p>A service should own a business capability that one team can change without coordinating with others. Boundaries cut along technical layers force every feature to touch several services.</p>
+<p>✅ <strong>Good:</strong> Registration, Ticketing, Payments and Badge Printing, each with its own API, data and team.</p>
+<p>❌ <strong>Bad:</strong> a “database service”, a “validation service” and a “notification service” that every feature must change together.</p>
+<p>If two services always deploy together, they’re one service split in the wrong place. The <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries">Azure guide to microservice boundaries</a> starts from domain analysis for the same reason. If you’re not sure you need several services yet, read <a href="/handbook/comparisons/monolith-vs-microservices/">Monolith vs Microservices</a> first.</p>
+<h2 id="2-Give-Each-Business-Fact-One-Owner"><a href="#2-Give-Each-Business-Fact-One-Owner" class="headerlink" title="2. Give Each Business Fact One Owner"></a>2. Give Each Business Fact One Owner</h2><p>Each piece of data should have exactly one service that writes it. Others ask that service or listen to its events.</p>
+<p>✅ <strong>Good:</strong> only Ticketing changes <code>remaining</code> seats. Registration asks Ticketing for a hold and stores the result against the attendee’s registration.</p>
+<p>❌ <strong>Bad:</strong> Registration reads <code>remaining = 1</code> from Ticketing’s database and writes back <code>0</code>.</p>
+<p>Now imagine two attendees whose requests both read <code>1</code> before either writes. Both get a confirmation for the last early-bird seat. Shared tables also mean Ticketing can’t change its schema without breaking Registration.</p>
+<h2 id="3-Make-Commands-Idempotent"><a href="#3-Make-Commands-Idempotent" class="headerlink" title="3. Make Commands Idempotent"></a>3. Make Commands Idempotent</h2><p>Over a network, a request can succeed while its response is lost. The caller must be able to send it again without doing the work twice. Give each command a caller-chosen ID and let the owner apply it atomically.</p>
+<p>✅ <strong>Good:</strong> Registration sends a hold with a stable ID:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;hold_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;reg-81-line-1&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;tier_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;early-bird&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;quantity&quot;</span><span class="punctuation">:</span> <span class="number">1</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Ticketing decrements only if enough seats remain and records the hold in the same transaction, with a unique constraint on <code>hold_id</code>:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">UPDATE</span> ticket_tier</span><br><span class="line"><span class="keyword">SET</span> remaining <span class="operator">=</span> remaining <span class="operator">-</span> <span class="number">1</span></span><br><span class="line"><span class="keyword">WHERE</span> tier_id <span class="operator">=</span> <span class="string">&#x27;early-bird&#x27;</span> <span class="keyword">AND</span> remaining <span class="operator">&gt;=</span> <span class="number">1</span>;</span><br></pre></td></tr></table></figure>
+
+<p>If the update affects no rows, the tier is sold out. If <code>hold_id</code> already exists, Ticketing returns the recorded result instead of subtracting again. A request that reuses the ID with a different quantity is rejected as a conflict.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/microservices-hold-retry.svg" alt="Registration requests hold reg-81-line-1" style="width:640px;"/></div><span class="image-caption">Registration requests hold reg-81-line-1</span></div>
+
+<p>Notice that <code>remaining</code> stays at <code>0</code> after the retry in the picture.</p>
+<p>❌ <strong>Bad:</strong> generating a new hold ID on every retry. The second request sees zero seats and tells the attendee the tier is sold out, while their seat sits in an orphaned hold.</p>
+<h2 id="4-Bound-Timeouts-and-Retries-Across-the-Call-Chain"><a href="#4-Bound-Timeouts-and-Retries-Across-the-Call-Chain" class="headerlink" title="4. Bound Timeouts and Retries Across the Call Chain"></a>4. Bound Timeouts and Retries Across the Call Chain</h2><p>Every hop that retries on its own multiplies load during an outage. Three layers retrying three times each turn one request into 27 calls to a struggling service.</p>
+<p>✅ <strong>Good:</strong> one overall deadline for the attendee’s request, passed down to each call; one layer that retries, with exponential backoff and jitter; holds that expire after a stated time, such as 15 minutes to pay.</p>
+<p>❌ <strong>Bad:</strong> the client, the API gateway and Registration each retrying the hold with no deadline.</p>
+<p>The <a target="_blank" rel="noopener" href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Amazon Builders’ Library article on timeouts and retries</a> explains why jitter matters: without it, clients that failed together retry together.</p>
+<h2 id="5-Publish-Events-With-a-Transactional-Outbox"><a href="#5-Publish-Events-With-a-Transactional-Outbox" class="headerlink" title="5. Publish Events With a Transactional Outbox"></a>5. Publish Events With a Transactional Outbox</h2><p>When Ticketing confirms a hold, Registration needs to know. Writing to the database and then publishing to a broker are two separate operations, and the service can crash between them.</p>
+<p>✅ <strong>Good:</strong> insert the event into an <code>outbox</code> table in the same transaction as the hold. A separate relay reads the table and publishes to the broker, marking rows as sent.</p>
+<p>❌ <strong>Bad:</strong> commit the hold, then call <code>broker.publish()</code>. If the process dies in between, the hold exists and nobody is told.</p>
+<p>The relay may publish an event more than once, which leads to the next principle. See the <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">AWS transactional outbox pattern</a> for implementation options.</p>
+<h2 id="6-Make-Consumers-Tolerate-Duplicates-and-Reordering"><a href="#6-Make-Consumers-Tolerate-Duplicates-and-Reordering" class="headerlink" title="6. Make Consumers Tolerate Duplicates and Reordering"></a>6. Make Consumers Tolerate Duplicates and Reordering</h2><p>Most brokers deliver at least once, and events from different partitions can arrive out of order. A consumer must reach the same state however many copies arrive.</p>
+<p>✅ <strong>Good:</strong> Registration records each processed <code>event_id</code> with the registration update in one transaction and skips IDs it has seen. It ignores a <code>HoldConfirmed</code> for a registration that’s already cancelled.</p>
+<p>❌ <strong>Bad:</strong> incrementing <code>tickets_issued</code> on every <code>HoldConfirmed</code> message, so a redelivery issues a second badge.</p>
+<h2 id="7-Evolve-Contracts-Compatibly"><a href="#7-Evolve-Contracts-Compatibly" class="headerlink" title="7. Evolve Contracts Compatibly"></a>7. Evolve Contracts Compatibly</h2><p>During a rolling deployment, old and new versions of a service run at the same time, and consumers upgrade on their own schedules.</p>
+<p>✅ <strong>Good:</strong> add an optional <code>seat_section</code> field to <code>HoldConfirmed</code>. Deploy readers that tolerate it first, then writers that send it. Remove a field only after no consumer reads it.</p>
+<p>❌ <strong>Bad:</strong> renaming <code>quantity</code> to <code>seat_count</code> in one release. Old Registration instances read <code>null</code> and issue zero tickets until the rollout finishes.</p>
+<h2 id="8-Make-Stuck-Work-Visible-and-Recoverable"><a href="#8-Make-Stuck-Work-Visible-and-Recoverable" class="headerlink" title="8. Make Stuck Work Visible and Recoverable"></a>8. Make Stuck Work Visible and Recoverable</h2><p>Every service can pass its health check while an attendee still doesn’t know whether they have a seat. Monitor business state, not just processes.</p>
+<p>✅ <strong>Good:</strong> alert on the age of the oldest pending hold and outbox row, give support a way to look up a hold by <code>hold_id</code>, and run a reconciliation job that compares Ticketing holds with registrations and releases expired ones.</p>
+<p>❌ <strong>Bad:</strong> dashboards that show CPU and HTTP 200s, while holds stay pending forever after a broker outage.</p>
+<p>Try it in a test environment: stop the outbox relay, register an attendee, then restart it with an older Registration instance still running. The attendee should end up with exactly one ticket.</p>
+<p><a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries">Azure microservice boundaries</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html">AWS transactional outbox</a> · <a target="_blank" rel="noopener" href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries and backoff with jitter</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Align each service with a business capability owned by one team.</li>
+<li>Give every business fact exactly one writing service.</li>
+<li>Accept a caller-chosen ID on commands and return the recorded result on retries.</li>
+<li>Set one end-to-end deadline and retry in one layer with backoff and jitter.</li>
+<li>Write outgoing events to an outbox in the same transaction as the change.</li>
+<li>Deduplicate consumed events by ID and handle out-of-order delivery.</li>
+<li>Deploy tolerant readers before writers, and remove fields last.</li>
+<li>Alert on stuck business state and provide a reconciliation path.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Draw-Boundaries-Around-Business-Capabilities"><span class="toc-text">1. Draw Boundaries Around Business Capabilities</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Give-Each-Business-Fact-One-Owner"><span class="toc-text">2. Give Each Business Fact One Owner</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Make-Commands-Idempotent"><span class="toc-text">3. Make Commands Idempotent</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Bound-Timeouts-and-Retries-Across-the-Call-Chain"><span class="toc-text">4. Bound Timeouts and Retries Across the Call Chain</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Publish-Events-With-a-Transactional-Outbox"><span class="toc-text">5. Publish Events With a Transactional Outbox</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Make-Consumers-Tolerate-Duplicates-and-Reordering"><span class="toc-text">6. Make Consumers Tolerate Duplicates and Reordering</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Evolve-Contracts-Compatibly"><span class="toc-text">7. Evolve Contracts Compatibly</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Make-Stuck-Work-Visible-and-Recoverable"><span class="toc-text">8. Make Stuck Work Visible and Recoverable</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

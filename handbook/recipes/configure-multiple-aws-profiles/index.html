@@ -1,0 +1,163 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configure Multiple AWS Profiles | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Share an IAM Identity Center session across two AWS CLI profiles and verify the selected role before use.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Configure Multiple AWS Profiles">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/configure-multiple-aws-profiles/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Share an IAM Identity Center session across two AWS CLI profiles and verify the selected role before use.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/aws-sso-shared-session.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.124Z">
+<meta property="article:modified_time" content="2026-07-24T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/aws-sso-shared-session.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Recipes</a>
+    <h1>Configure Multiple AWS Profiles</h1>
+    
+    <div class="meta">Infrastructure &middot; Updated Jul 24, 2026</div>
+    
+    <div class="prose recipes">
+      <p>You want to compare the configuration of a Lambda function in development and production. Both functions have the same name, but they’re in different AWS accounts. Do you need to sign out of one account before you can check the other?</p>
+<p>If you access both accounts through the same IAM Identity Center session, you can sign in once. We’ll configure two AWS CLI profiles, <code>dev</code> and <code>prod-read</code>, and check which role each one uses.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Set up dev
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Reuse SSO for prod
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Sign in once
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Check both roles
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="1-Configure-the-first-profile"><a href="#1-Configure-the-first-profile" class="headerlink" title="1. Configure the first profile"></a>1. Configure the first profile</h2><p>You’ll need AWS CLI v2, a browser and access to both accounts through IAM Identity Center. Ask your administrator for the SSO start URL and the region where Identity Center is configured. Check the existing profile names first so you don’t overwrite one.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">aws --version</span><br><span class="line">aws configure list-profiles</span><br><span class="line">aws configure sso --profile dev</span><br></pre></td></tr></table></figure>
+
+<p>When the wizard asks for an SSO session name, enter <code>company</code>. Provide the start URL and SSO region, sign in through the browser and choose your development account and role.</p>
+<p>Why does the wizard ask you for a region again? The first region is for IAM Identity Center. For the default client region, enter the region where you deployed the development function, for example <code>us-west-2</code>.</p>
+<h2 id="2-Reuse-the-session"><a href="#2-Reuse-the-session" class="headerlink" title="2. Reuse the session"></a>2. Reuse the session</h2><p>Run the wizard again. This time, use the same session name, <code>company</code>, but select the production account and its read-only permission set.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">aws configure sso --profile prod-read</span><br><span class="line">aws configure list-profiles</span><br></pre></td></tr></table></figure>
+
+<p>You should now see both names in the profile list. Open <code>~/.aws/config</code> (Windows: <code>%UserProfile%\.aws\config</code>). Look for one <code>[sso-session company]</code> section and two profiles that refer to it. Here’s an example of the profile sections. Keep the actual IDs and role names the wizard wrote for you.</p>
+<figure class="highlight ini"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">[profile dev]</span></span><br><span class="line"><span class="attr">sso_session</span> = company</span><br><span class="line"><span class="attr">sso_account_id</span> = <span class="number">111111111111</span></span><br><span class="line"><span class="attr">sso_role_name</span> = Developer</span><br><span class="line"><span class="attr">region</span> = us-west-<span class="number">2</span></span><br><span class="line"></span><br><span class="line"><span class="section">[profile prod-read]</span></span><br><span class="line"><span class="attr">sso_session</span> = company</span><br><span class="line"><span class="attr">sso_account_id</span> = <span class="number">222222222222</span></span><br><span class="line"><span class="attr">sso_role_name</span> = ReadOnlyAccess</span><br><span class="line"><span class="attr">region</span> = us-east-<span class="number">1</span></span><br></pre></td></tr></table></figure>
+
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/aws-sso-shared-session.svg" alt="The dev and prod-read profiles both point to the company sso-session" style="width:640px;"/></div><span class="image-caption">The dev and prod-read profiles both point to the company sso-session</span></div>
+
+<p>Each profile holds its own account, role and region. Neither holds a sign-in. When you pass <code>--profile prod-read</code>, the CLI follows <code>sso_session = company</code> to find the token. That’s why signing in through one profile also works for the other.</p>
+<h2 id="3-Confirm-both-identities"><a href="#3-Confirm-both-identities" class="headerlink" title="3. Confirm both identities"></a>3. Confirm both identities</h2><p>The next time you start work, sign in with <code>dev</code>. Now try asking AWS who you are, once with each profile:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">aws sso login --profile dev</span><br><span class="line">aws sts get-caller-identity --profile dev --query <span class="string">&#x27;[Account,Arn]&#x27;</span></span><br><span class="line">aws sts get-caller-identity --profile prod-read --query <span class="string">&#x27;[Account,Arn]&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>The first call returns something like this. The values are illustrative; your role name gets a generated suffix and the session name is usually your user name:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">[</span></span><br><span class="line">    <span class="string">&quot;111111111111&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="string">&quot;arn:aws:sts::111111111111:assumed-role/AWSReservedSSO_Developer_0123456789abcdef/alex&quot;</span></span><br><span class="line"><span class="punctuation">]</span></span><br></pre></td></tr></table></figure>
+
+<p>Notice that we didn’t run a second <code>aws sso login</code> for <code>prod-read</code>. With the example above, the first result should show account <code>111111111111</code> and the second <code>222222222222</code>. Check the assumed role in each ARN as well. If either doesn’t match your assignment, stop and correct the profile. Calling a profile <code>prod-read</code> doesn’t make it read-only. The permission set determines what you can do.</p>
+<p>Now you can run the same Lambda command with <code>--profile dev</code> and <code>--profile prod-read</code>. If you rely on the regions we configured earlier, leave off <code>--region</code> so each profile uses its own default. When the shared session expires, sign in again rather than copying cached tokens between machines.</p>
+<p><a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html">AWS CLI: Configure IAM Identity Center</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html">GetCallerIdentity</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Configure-the-first-profile"><span class="toc-text">1. Configure the first profile</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Reuse-the-session"><span class="toc-text">2. Reuse the session</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Confirm-both-identities"><span class="toc-text">3. Confirm both identities</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

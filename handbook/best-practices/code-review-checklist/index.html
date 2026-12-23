@@ -1,0 +1,220 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code Review Checklist | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, rollout safety and comment severity.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Code Review Checklist">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/code-review-checklist/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, rollout safety and comment severity.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-23T03:13:21.120Z">
+<meta property="article:modified_time" content="2025-05-16T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Code Review Checklist</h1>
+    
+    <div class="meta">Programming &middot; Updated May 16, 2025</div>
+    
+    <div class="prose best-practices">
+      <p>A code review is a second developer checking that a change does what it claims, doesn’t break anything else and leaves the code easier to work with. Style matters less than behavior: a linter can catch formatting, but it can’t tell you that two requests can race. This guide covers what to look at in a pull request and how to write feedback the author can act on.</p>
+<p>We’ll use one pull request throughout, titled “Prevent duplicate invitations”. It’s for a team workspace app where administrators invite colleagues by email.</p>
+<h2 id="1-Start-With-the-Intent"><a href="#1-Start-With-the-Intent" class="headerlink" title="1. Start With the Intent"></a>1. Start With the Intent</h2>
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Read the intent
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Trace a failure
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Check the tests
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Label each comment
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <p>You can’t judge whether a change is correct until you know what it’s supposed to do. Read the description and the linked issue before the diff, then look for changes that fall outside that scope.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">Why: Admins can send the same colleague two invitations.</span><br><span class="line">What: Reject a second active invitation per workspace and email.</span><br><span class="line">How to test: Invite someone twice; the second attempt shows</span><br><span class="line">&quot;Already invited&quot;. Revoke, then invite again; it succeeds.</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> “Fix invites” with no description, plus an unrelated change to the billing page in the same pull request.</p>
+<p>If the description is missing, ask for it before you review the code.</p>
+<h2 id="2-Keep-Changes-Small-Enough-to-Review"><a href="#2-Keep-Changes-Small-Enough-to-Review" class="headerlink" title="2. Keep Changes Small Enough to Review"></a>2. Keep Changes Small Enough to Review</h2><p>You can hold a 200-line change in your head. A 2,000-line change gets skimmed. Google’s guide on <a target="_blank" rel="noopener" href="https://google.github.io/eng-practices/review/developer/small-cls.html">small changes</a> makes the same point: small changes are reviewed more quickly and more thoroughly.</p>
+<p>✅ <strong>Good:</strong> the database constraint, the API change and a rename of <code>InviteService</code> arrive as three pull requests.</p>
+<p>❌ <strong>Bad:</strong> all three in one pull request, with the rename touching 60 files and hiding the five lines that matter.</p>
+<p>As a reviewer, it’s fine to ask for a split. Suggest where to cut.</p>
+<h2 id="3-Trace-a-Failure-Path-Not-Just-the-Happy-Path"><a href="#3-Trace-a-Failure-Path-Not-Just-the-Happy-Path" class="headerlink" title="3. Trace a Failure Path, Not Just the Happy Path"></a>3. Trace a Failure Path, Not Just the Happy Path</h2><p>Most tests cover the path the author had in mind. Pick one failure and follow it through every side effect: concurrent requests, a timeout, a retry or a missing permission.</p>
+<p>Let’s say the patch calls <code>findActiveInvite()</code> before sending the email. Now open two browsers as two administrators and invite the same colleague at the same moment:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Administrator A</th>
+<th>Administrator B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Finds no active invitation</td>
+<td></td>
+</tr>
+<tr>
+<td>2</td>
+<td></td>
+<td>Finds no active invitation</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Sends the email, saves the invitation</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td></td>
+<td>Sends the email, saves another invitation</td>
+</tr>
+</tbody></table>
+<p>✅ <strong>Good:</strong> “Both admins can pass this lookup before either saves.”</p>
+<p>❌ <strong>Bad:</strong> “Clicked Send twice locally, got ‘Already invited’. LGTM.”</p>
+<h2 id="4-Enforce-Invariants-Where-They-Can’t-Be-Bypassed"><a href="#4-Enforce-Invariants-Where-They-Can’t-Be-Bypassed" class="headerlink" title="4. Enforce Invariants Where They Can’t Be Bypassed"></a>4. Enforce Invariants Where They Can’t Be Bypassed</h2><p>A check in application code can be raced or skipped by another code path. If a rule must always hold, ask for it in the database. In PostgreSQL, a partial unique index only counts invitations that haven’t been revoked:</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">UNIQUE</span> INDEX invitation_one_active</span><br><span class="line">  <span class="keyword">ON</span> invitation (workspace_id, <span class="built_in">lower</span>(email))</span><br><span class="line">  <span class="keyword">WHERE</span> revoked_at <span class="keyword">IS</span> <span class="keyword">NULL</span>;</span><br></pre></td></tr></table></figure>
+
+<p>Now the second insert fails however close together the clicks are, and a revoked invitation doesn’t block a new one. Would the index alone fix it? Not quite: the colleague already has two emails. Save the invitation and a notification record in the same transaction, and let a worker send the email afterwards. Only the request that created the invitation queues one.</p>
+<p>❌ <strong>Bad:</strong> relying on <code>findActiveInvite()</code> alone, or sending the email before the insert succeeds.</p>
+<h2 id="5-Require-a-Test-That-Fails-Without-the-Change"><a href="#5-Require-a-Test-That-Fails-Without-the-Change" class="headerlink" title="5. Require a Test That Fails Without the Change"></a>5. Require a Test That Fails Without the Change</h2><p>A regression test proves the bug existed and stays fixed. If the test passes on the old code too, it doesn’t test the fix.</p>
+<p>✅ <strong>Good:</strong> a test that holds both requests at a barrier until both have checked for an invitation, then lets them continue. It asserts one success, one “Already invited” response, one active row and one queued notification. A second case sends the same email to a different workspace and expects both to succeed.</p>
+<p>❌ <strong>Bad:</strong> two sequential calls in a test, which pass with or without the fix.</p>
+<p>Ask the author to run the new test against the old code, or check it yourself.</p>
+<h2 id="6-Check-Security-and-Data-Exposure"><a href="#6-Check-Security-and-Data-Exposure" class="headerlink" title="6. Check Security and Data Exposure"></a>6. Check Security and Data Exposure</h2><p>Every change to an endpoint is a chance to lose an authorization check or leak data. Look at who can call the code, what input it trusts and what it writes to logs.</p>
+<p>✅ <strong>Good:</strong> the handler checks that the caller administers the workspace in the URL, and the log line records the invitation ID.</p>
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">log.info(&quot;Invite sent to &quot; + email + &quot; with token &quot; + inviteToken)</span><br></pre></td></tr></table></figure>
+
+<p>That line puts a working sign-up link in your logs. Also check new dependencies, SQL built from strings and secrets committed in configuration.</p>
+<h2 id="7-Check-Compatibility-During-Deployment"><a href="#7-Check-Compatibility-During-Deployment" class="headerlink" title="7. Check Compatibility During Deployment"></a>7. Check Compatibility During Deployment</h2><p>During a rolling deployment, old and new versions run side by side. A database migration runs before or alongside the new code. Ask what happens in between.</p>
+<p>✅ <strong>Good:</strong> the unique index is created first with <code>CREATE UNIQUE INDEX CONCURRENTLY</code>, after a query confirms there are no existing duplicates. The old mail worker ignores the new notification table until it’s upgraded.</p>
+<p>❌ <strong>Bad:</strong> a migration that fails on existing duplicate rows halfway through the deployment, or a new message field that the old worker rejects.</p>
+<h2 id="8-Write-Specific-Comments-and-Label-Their-Severity"><a href="#8-Write-Specific-Comments-and-Label-Their-Severity" class="headerlink" title="8. Write Specific Comments and Label Their Severity"></a>8. Write Specific Comments and Label Their Severity</h2><p>“This looks racy” leaves the author guessing. Point to the line, explain the consequence and suggest a direction. Mark which comments block approval and which are optional, as Google’s <a target="_blank" rel="noopener" href="https://google.github.io/eng-practices/review/reviewer/comments.html">review comments guide</a> recommends with prefixes such as <code>Nit:</code>.</p>
+<p>✅ <strong>Good</strong></p>
+<blockquote>
+<p><strong>Blocking:</strong> both administrators can pass this lookup before either saves the invitation, so the colleague gets two emails. Could we add a partial unique index and queue the email in the same transaction? A test with two overlapping requests would catch it.</p>
+<p><strong>Nit:</strong> <code>inv</code> → <code>invitation</code> would read better here.</p>
+</blockquote>
+<p>❌ <strong>Bad:</strong> “This looks racy.” or ten naming comments and one buried security issue, all phrased the same way.</p>
+<p>When the fix comes back, recheck the final revision, not just the lines you commented on, and resolve your threads. For the database side of this example, see <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://google.github.io/eng-practices/review/reviewer/looking-for.html">Google: What to look for in a code review</a> · <a target="_blank" rel="noopener" href="https://google.github.io/eng-practices/review/developer/small-cls.html">Google: Small CLs</a> · <a target="_blank" rel="noopener" href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews">GitHub pull request reviews</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/indexes-partial.html">PostgreSQL partial indexes</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Read the description and issue before the diff, and flag out-of-scope changes.</li>
+<li>Ask for a split when a pull request is too large to review carefully.</li>
+<li>Trace at least one failure path through every side effect.</li>
+<li>Enforce must-hold rules with database constraints, not only lookups.</li>
+<li>Confirm the regression test fails without the change.</li>
+<li>Check authorization, trusted input, logged data and new dependencies.</li>
+<li>Ask how old and new versions behave together during deployment.</li>
+<li>Label each comment as blocking or optional and explain the consequence.</li>
+<li>Recheck the final revision before approving.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Start-With-the-Intent"><span class="toc-text">1. Start With the Intent</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Keep-Changes-Small-Enough-to-Review"><span class="toc-text">2. Keep Changes Small Enough to Review</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Trace-a-Failure-Path-Not-Just-the-Happy-Path"><span class="toc-text">3. Trace a Failure Path, Not Just the Happy Path</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Enforce-Invariants-Where-They-Can%E2%80%99t-Be-Bypassed"><span class="toc-text">4. Enforce Invariants Where They Can’t Be Bypassed</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Require-a-Test-That-Fails-Without-the-Change"><span class="toc-text">5. Require a Test That Fails Without the Change</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Check-Security-and-Data-Exposure"><span class="toc-text">6. Check Security and Data Exposure</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Check-Compatibility-During-Deployment"><span class="toc-text">7. Check Compatibility During Deployment</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Write-Specific-Comments-and-Label-Their-Severity"><span class="toc-text">8. Write Specific Comments and Label Their Severity</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

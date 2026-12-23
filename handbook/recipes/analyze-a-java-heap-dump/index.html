@@ -1,0 +1,162 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analyze a Java Heap Dump | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Trace retained Java objects to their owners with jcmd and the Eclipse Memory Analyzer dominator tree.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Analyze a Java Heap Dump">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/analyze-a-java-heap-dump/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Trace retained Java objects to their owners with jcmd and the Eclipse Memory Analyzer dominator tree.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/java-retained-heap.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.124Z">
+<meta property="article:modified_time" content="2025-07-03T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/java-retained-heap.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Recipes</a>
+    <h1>Analyze a Java Heap Dump</h1>
+    
+    <div class="meta">Programming &middot; Updated Jul 3, 2025</div>
+    
+    <div class="prose recipes">
+      <p>Let’s say you run a batch of requests against an order API. All the requests have finished, but the JVM is still using most of its heap. You open the class histogram and find millions of <code>byte[]</code> objects. Where would you start looking in your Java code?</p>
+<p>We could be looking at orders in a cache, or the application might still be processing a queue of requests. Let’s use Eclipse Memory Analyzer (MAT) to find out what’s keeping those arrays in memory.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Dump the heap
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Rank by retained heap
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Trace GC roots
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Compare two dumps
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="1-Capture-a-representative-snapshot"><a href="#1-Capture-a-representative-snapshot" class="headerlink" title="1. Capture a representative snapshot"></a>1. Capture a representative snapshot</h2><p>If you already have an HPROF file, open it in MAT and go to step 2. Otherwise, we’ll use <code>jcmd</code> from the same JDK as the application. For this example, use a local HotSpot JDK 17+ test instance you control and run the commands as the user running the JVM.</p>
+<p>Taking a dump can trigger a full garbage collection and pause the application. Allow several gigabytes if needed for the dump and MAT’s indexes. Use a restricted directory since the dump can include credentials and customer data.</p>
+<p>Run <code>jcmd -l</code> first. Find your application’s process ID in the list and use it in place of <code>12345</code> below. Choose a new absolute filename in a directory the JVM can write to.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">jcmd -l</span><br><span class="line">jcmd 12345 <span class="built_in">help</span> GC.heap_dump</span><br><span class="line">jcmd 12345 GC.heap_dump /private/diagnostics/orders-01.hprof</span><br></pre></td></tr></table></figure>
+
+<p>The <code>help</code> command shows the dump options for that JVM. Wait for <code>jcmd</code> to confirm that it created the file before opening it. The output looks something like this (illustrative values):</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">12345:</span><br><span class="line">Heap dump file created [734003200 bytes in 4.217 secs]</span><br></pre></td></tr></table></figure>
+
+<p>If it can’t attach, check the user, PID namespace and JVM attach settings.</p>
+<h2 id="2-Find-the-largest-owner"><a href="#2-Find-the-largest-owner" class="headerlink" title="2. Find the largest owner"></a>2. Find the largest owner</h2><p>In MAT, choose <strong>File → Open Heap Dump</strong>, select <code>orders-01.hprof</code> and open <strong>Dominator Tree</strong>. Sort by <strong>Retained Heap</strong> with the largest value first.</p>
+<p>Why sort by retained heap? Take a look at the two size columns for a <code>HashMap</code>:</p>
+<ul>
+<li><strong>Shallow heap</strong> measures the object itself.</li>
+<li><strong>Retained heap</strong> estimates the memory that could be reclaimed if that object became unreachable, including the objects reachable only through it.</li>
+</ul>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/java-retained-heap.svg" alt="A small HashMap retains the order arrays reachable only through it" style="width:640px;"/></div><span class="image-caption">A small HashMap retains the order arrays reachable only through it</span></div>
+
+<p>The map itself may be quite small, while its entries keep hundreds of megabytes of order data alive. Notice order 3 in the picture. A worker thread still points to it, so removing the map wouldn’t free it, and MAT leaves it out of the map’s retained heap. Expand the large branches until you recognize a class from your application. The map’s retained size already includes its children in the tree, so don’t add those numbers together.</p>
+<h2 id="3-Explain-why-the-objects-survive"><a href="#3-Explain-why-the-objects-survive" class="headerlink" title="3. Explain why the objects survive"></a>3. Explain why the objects survive</h2><p>Select one of the arrays and run <strong>Path To GC Roots</strong>, excluding weak and soft references. Suppose you find a path like <code>OrderCache → map → entry → byte[]</code>. Now we have something specific to look for in the code. What do we use as the cache key? When do we remove an order from the map?</p>
+<p>If the path leads to a worker thread instead, check whether it’s still processing an order. A response from the API doesn’t necessarily mean the background work has finished.</p>
+<p>Run the same batch again, wait for the work to finish and take another dump as <code>orders-02.hprof</code>. Compare the entry count and retained heap for the same cache. If we requested the same orders twice, would you expect twice as many keys? Check that against the cache’s eviction policy before calling it a leak. A single large dump can’t tell you whether the cache keeps growing, and a heap dump doesn’t cover all native memory.</p>
+<p><a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/jcmd.html">JDK: jcmd</a> · <a target="_blank" rel="noopener" href="https://help.eclipse.org/latest/topic/org.eclipse.mat.ui.help/concepts/dominatortree.html">Eclipse MAT: Dominator tree</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Capture-a-representative-snapshot"><span class="toc-text">1. Capture a representative snapshot</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Find-the-largest-owner"><span class="toc-text">2. Find the largest owner</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Explain-why-the-objects-survive"><span class="toc-text">3. Explain why the objects survive</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

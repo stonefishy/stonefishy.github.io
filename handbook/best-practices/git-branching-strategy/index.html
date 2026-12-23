@@ -1,0 +1,204 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Git Branching Strategy | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Nine rules for a trunk-based Git workflow with short-lived branches, feature flags, merge checks, and release branches only for versions you still support.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Git Branching Strategy">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/git-branching-strategy/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Nine rules for a trunk-based Git workflow with short-lived branches, feature flags, merge checks, and release branches only for versions you still support.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/git-trunk-release-branch.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.120Z">
+<meta property="article:modified_time" content="2025-01-17T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/git-trunk-release-branch.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Git Branching Strategy</h1>
+    
+    <div class="meta">DevOps &middot; Updated Jan 17, 2025</div>
+    
+    <div class="prose best-practices">
+      <p>A branching strategy decides where work happens, when it’s integrated and how a fix reaches each version you ship. This guide recommends a trunk-based approach: everyone merges small changes into <code>main</code> and you add release branches only when you must maintain an older version. It covers branch lifetime, naming, merge checks, feature flags, history rewriting, backports and tags.</p>
+<p>Our running example is a parking payment product. The web service deploys from <code>main</code> several times a day. The payment kiosks installed in garages run version 2.x, and some garages can’t upgrade to 3.0 yet.</p>
+<h2 id="1-Integrate-Into-One-Main-Branch"><a href="#1-Integrate-Into-One-Main-Branch" class="headerlink" title="1. Integrate Into One Main Branch"></a>1. Integrate Into One Main Branch</h2><p>Every long-lived branch is another version of the code that drifts from the others. Conflicts grow, and so does the chance that two changes merge cleanly but break each other. Make <code>main</code> the single integration branch and keep it releasable.</p>
+<p>✅ <strong>Good:</strong> feature branches start from <code>main</code> and come back to <code>main</code> within a day or two.</p>
+<p>❌ <strong>Bad:</strong> a permanent <code>develop</code> branch, a <code>staging</code> branch and a <code>feature/pay-by-plate</code> branch that all receive commits for months.</p>
+<p>You may be wondering whether Git Flow is wrong. It suits software with scheduled releases and several supported versions. If you deploy continuously, its extra branches mostly add merges. See <a target="_blank" rel="noopener" href="https://trunkbaseddevelopment.com/">Trunk Based Development</a> for the trade-offs.</p>
+<h2 id="2-Keep-Branches-Short-Lived"><a href="#2-Keep-Branches-Short-Lived" class="headerlink" title="2. Keep Branches Short-Lived"></a>2. Keep Branches Short-Lived</h2>
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Branch from main
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Open a small pull request
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Check the merge result
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Merge and delete the branch
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <p>A small branch is easier to review, easier to test and less likely to conflict. Split a feature into changes that are each safe to ship on their own.</p>
+<p>✅ <strong>Good:</strong> pay-by-licence-plate goes out as three pull requests: an optional <code>plate</code> column, the API that reads it and the kiosk screen.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">git fetch origin</span><br><span class="line">git switch -c feat/plate-column origin/main</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> one <code>feat/pay-by-plate</code> branch with the migration, API, screen and a refactor of the rate calculator, reviewed in one go after four weeks.</p>
+<p>Notice that the first pull request only adds an optional column. The current code keeps working when the column is empty, so it can merge today.</p>
+<h2 id="3-Name-Branches-by-Purpose"><a href="#3-Name-Branches-by-Purpose" class="headerlink" title="3. Name Branches by Purpose"></a>3. Name Branches by Purpose</h2><p>Consistent names make it obvious what a branch is for and let you match them in CI rules and branch protection.</p>
+<p>✅ <strong>Good:</strong> <code>feat/plate-column</code>, <code>fix/rate-rounding</code>, <code>release/2.x</code></p>
+<p>❌ <strong>Bad:</strong> <code>test2</code>, <code>johns-branch</code>, <code>final-final</code></p>
+<p>Use a short type prefix, lowercase words and hyphens. Add an issue number if your team links branches to tickets.</p>
+<h2 id="4-Check-the-Merge-Result-Before-Merging"><a href="#4-Check-the-Merge-Result-Before-Merging" class="headerlink" title="4. Check the Merge Result Before Merging"></a>4. Check the Merge Result Before Merging</h2><p>A branch can pass CI on its own and still break <code>main</code> once someone else’s change lands. Review what your branch adds, but test what the merge will produce.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">git diff --<span class="built_in">stat</span> origin/main...HEAD</span><br><span class="line">git push -u origin HEAD</span><br></pre></td></tr></table></figure>
+
+<p>Why three dots? <code>origin/main...HEAD</code> shows only your changes since the common ancestor, which is what a reviewer needs to see. For testing, GitHub Actions runs <code>pull_request</code> workflows against a merge commit of your branch and the base. Protect <code>main</code> with <a target="_blank" rel="noopener" href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches">required status checks</a>, and require branches to be up to date or use a merge queue when <code>main</code> moves quickly.</p>
+<p>❌ <strong>Bad:</strong> merging because the branch was green last Tuesday, before another developer changed the rate calculator.</p>
+<h2 id="5-Hide-Unfinished-Work-Behind-Feature-Flags"><a href="#5-Hide-Unfinished-Work-Behind-Feature-Flags" class="headerlink" title="5. Hide Unfinished Work Behind Feature Flags"></a>5. Hide Unfinished Work Behind Feature Flags</h2><p>Merging code and releasing a feature can be separate decisions. A flag lets the kiosk screen merge while it’s still switched off for drivers.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">if</span> flags.enabled(<span class="string">&quot;pay-by-plate&quot;</span>, garage_id=garage.<span class="built_in">id</span>):</span><br><span class="line">    show_plate_entry()</span><br><span class="line"><span class="keyword">else</span>:</span><br><span class="line">    show_ticket_scan()</span><br></pre></td></tr></table></figure>
+
+<p>Test both paths in CI, roll the flag out one garage at a time and assign someone to delete the flag and the old path once the rollout is complete.</p>
+<p>❌ <strong>Bad:</strong> keeping the screen on a branch until the whole feature is done, or leaving dozens of stale flags in the code.</p>
+<h2 id="6-Rebase-Your-Own-Branch-Never-Shared-History"><a href="#6-Rebase-Your-Own-Branch-Never-Shared-History" class="headerlink" title="6. Rebase Your Own Branch, Never Shared History"></a>6. Rebase Your Own Branch, Never Shared History</h2><p>Rebasing a private branch onto <code>main</code> keeps its history short and readable. Rewriting commits that someone else has pulled forces them to untangle duplicates.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">git fetch origin</span><br><span class="line">git rebase origin/main</span><br><span class="line">git push --force-with-lease</span><br></pre></td></tr></table></figure>
+
+<p><code>--force-with-lease</code> refuses to overwrite the remote branch if it has commits you haven’t fetched.</p>
+<p>❌ <strong>Bad:</strong> <code>git push --force</code> to <code>main</code> or <code>release/2.x</code>. Block force pushes on both with branch protection.</p>
+<h2 id="7-Cut-Release-Branches-Only-for-Versions-You-Support"><a href="#7-Cut-Release-Branches-Only-for-Versions-You-Support" class="headerlink" title="7. Cut Release Branches Only for Versions You Support"></a>7. Cut Release Branches Only for Versions You Support</h2><p>A release branch exists so you can ship a fix without shipping everything else on <code>main</code>. If all your users run the same deployment, you don’t need one.</p>
+<p>✅ <strong>Good:</strong> create <code>release/2.x</code> from the <code>v2.0.0</code> tag because garages still run version 2 and need fixes without the 3.0 changes.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">git switch -c release/2.x v2.0.0</span><br><span class="line">git push -u origin release/2.x</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> creating <code>release/2026-08-04</code> for every web deployment and leaving each one behind as dead weight.</p>
+<h2 id="8-Fix-on-Main-First-Then-Cherry-Pick-With-x"><a href="#8-Fix-on-Main-First-Then-Cherry-Pick-With-x" class="headerlink" title="8. Fix on Main First, Then Cherry-Pick With -x"></a>8. Fix on Main First, Then Cherry-Pick With <code>-x</code></h2><p>Now imagine the kiosks round a 1 hour 59 minute stay up to three hours instead of two. The bug affects both versions. If you fix it only on <code>release/2.x</code>, it comes back in 3.0.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/git-trunk-release-branch.svg" alt="Three short branches merge into main; a rate rounding fix on main is cherry-picked onto release/2.x and tagged v2.4.1" style="width:640px;"/></div><span class="image-caption">Three short branches merge into main; a rate rounding fix on main is cherry-picked onto release/2.x and tagged v2.4.1</span></div>
+
+<p>✅ <strong>Good:</strong> merge the fix to <code>main</code>, then apply that one commit to the release line on its own branch:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">git switch -c fix/rate-rounding-2.x origin/release/2.x</span><br><span class="line">git cherry-pick -x &lt;commit-on-main&gt;</span><br></pre></td></tr></table></figure>
+
+<p>The <code>-x</code> option appends <code>(cherry picked from commit ...)</code> to the message so you can trace the backport. Run the version 2 tests even if Git reports no conflicts. The surrounding code may have changed since 2.0.</p>
+<p>❌ <strong>Bad:</strong> merging <code>main</code> into <code>release/2.x</code> to pick up the fix, which drags the 3.0 changes along with it.</p>
+<h2 id="9-Tag-the-Exact-Commit-You-Tested"><a href="#9-Tag-the-Exact-Commit-You-Tested" class="headerlink" title="9. Tag the Exact Commit You Tested"></a>9. Tag the Exact Commit You Tested</h2><p>A tag gives each release a fixed name. Without one, nobody can say which commit is running in a garage.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">git tag -a v2.4.1 -m <span class="string">&quot;Fix hourly rate rounding&quot;</span></span><br><span class="line">git push origin v2.4.1</span><br></pre></td></tr></table></figure>
+
+<p>Create the tag on the commit your pipeline built and tested, and record which installer it produced.</p>
+<p>❌ <strong>Bad:</strong> rebuilding from the tip of <code>release/2.x</code> days later and calling it 2.4.1.</p>
+<p>For undoing mistakes, see <a href="/handbook/recipes/undo-a-git-commit/">Undo a Git Commit</a> and the <a href="/handbook/cheat-sheets/git/">Git cheat sheet</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows">Git branching workflows</a> · <a target="_blank" rel="noopener" href="https://git-scm.com/docs/git-cherry-pick">git cherry-pick</a> · <a target="_blank" rel="noopener" href="https://trunkbaseddevelopment.com/">Trunk Based Development</a> · <a target="_blank" rel="noopener" href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches">GitHub protected branches</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Use <code>main</code> as the only long-lived integration branch.</li>
+<li>Split features into pull requests that are each safe to ship.</li>
+<li>Name branches with a type prefix and a short description.</li>
+<li>Require status checks on the merge result before merging.</li>
+<li>Ship unfinished work behind a flag that’s off by default, and plan its removal.</li>
+<li>Rebase only your own branches and push with <code>--force-with-lease</code>.</li>
+<li>Create release branches only for versions you still maintain.</li>
+<li>Fix on <code>main</code> first and backport with <code>git cherry-pick -x</code>.</li>
+<li>Tag the tested commit and link it to the build artifact.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Integrate-Into-One-Main-Branch"><span class="toc-text">1. Integrate Into One Main Branch</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Keep-Branches-Short-Lived"><span class="toc-text">2. Keep Branches Short-Lived</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Name-Branches-by-Purpose"><span class="toc-text">3. Name Branches by Purpose</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Check-the-Merge-Result-Before-Merging"><span class="toc-text">4. Check the Merge Result Before Merging</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Hide-Unfinished-Work-Behind-Feature-Flags"><span class="toc-text">5. Hide Unfinished Work Behind Feature Flags</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Rebase-Your-Own-Branch-Never-Shared-History"><span class="toc-text">6. Rebase Your Own Branch, Never Shared History</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Cut-Release-Branches-Only-for-Versions-You-Support"><span class="toc-text">7. Cut Release Branches Only for Versions You Support</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Fix-on-Main-First-Then-Cherry-Pick-With-x"><span class="toc-text">8. Fix on Main First, Then Cherry-Pick With -x</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#9-Tag-the-Exact-Commit-You-Tested"><span class="toc-text">9. Tag the Exact Commit You Tested</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

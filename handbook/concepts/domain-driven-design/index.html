@@ -1,0 +1,219 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domain-Driven Design | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what DDD is, its strategic and tactical building blocks, and how to model a library&#39;s lending rules in Java.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Domain-Driven Design">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/domain-driven-design/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what DDD is, its strategic and tactical building blocks, and how to model a library&#39;s lending rules in Java.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/ddd-library-context-map.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/ddd-borrower-aggregate.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-05-11T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/ddd-library-context-map.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Domain-Driven Design</h1>
+    
+    <div class="meta">Architecture &middot; Updated May 11, 2026</div>
+    
+    <div class="prose concepts">
+      <p>If you’ve worked on a large business application, you’ve probably seen a rule like “a member can’t borrow more than three books” implemented in a controller, then again in a batch job, and a third time in a SQL query. Sooner or later, one of the copies gets out of date.</p>
+<p>Domain-Driven Design (DDD) is one way to keep rules like this in a single place and to make the code read like the business it supports. Let’s take a look at what DDD is, the main building blocks it gives us and how we’d apply them to a small library lending system.</p>
+<h2 id="What-Is-Domain-Driven-Design"><a href="#What-Is-Domain-Driven-Design" class="headerlink" title="What Is Domain-Driven Design?"></a>What Is Domain-Driven Design?</h2><p><strong>Domain-Driven Design</strong> is an approach to software design that puts the business domain at the center of the code. Instead of starting with database tables or a framework, we start by understanding how the business works, together with the people who know it best, the <em>domain experts</em>. Then we model that understanding directly in code, using the same terms they use.</p>
+<p>The approach was introduced by Eric Evans in his 2003 book <em>Domain-Driven Design: Tackling Complexity in the Heart of Software</em>. It targets one specific problem: software whose difficulty comes from complicated business rules rather than from technology.</p>
+<p>DDD works on two levels:</p>
+<ul>
+<li><strong>Strategic design</strong> helps you divide a large system into parts with clear boundaries and decide how those parts talk to each other.</li>
+<li><strong>Tactical design</strong> gives you patterns for modeling the business rules inside one of those parts.</li>
+</ul>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Without a deliberate model, business rules tend to leak into whatever code happens to need them. Here’s what that usually looks like:</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// Anemic model: data with getters and setters, rules somewhere else</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">Member</span> &#123;</span><br><span class="line">    <span class="keyword">private</span> List&lt;Loan&gt; loans = <span class="keyword">new</span> <span class="title class_">ArrayList</span>&lt;&gt;();</span><br><span class="line">    <span class="keyword">public</span> List&lt;Loan&gt; <span class="title function_">getLoans</span><span class="params">()</span> &#123; <span class="keyword">return</span> loans; &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">LoanController</span> &#123;</span><br><span class="line">    <span class="keyword">void</span> <span class="title function_">borrow</span><span class="params">(Member member, Book book)</span> &#123;</span><br><span class="line">        <span class="keyword">if</span> (member.getLoans().size() &gt;= <span class="number">3</span>) &#123;        <span class="comment">// counts returned loans as well</span></span><br><span class="line">            <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">IllegalStateException</span>(<span class="string">&quot;Too many loans&quot;</span>);</span><br><span class="line">        &#125;</span><br><span class="line">        member.getLoans().add(<span class="keyword">new</span> <span class="title class_">Loan</span>(book, LocalDate.now().plusDays(<span class="number">21</span>)));</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">SelfServiceKiosk</span> &#123;</span><br><span class="line">    <span class="keyword">void</span> <span class="title function_">borrow</span><span class="params">(Member member, Book book)</span> &#123;</span><br><span class="line">        member.getLoans().add(<span class="keyword">new</span> <span class="title class_">Loan</span>(book, LocalDate.now().plusDays(<span class="number">14</span>)));  <span class="comment">// no checks at all</span></span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Notice the problems. The limit check lives in the controller, so the kiosk skips it. The two entry points don’t even agree on the loan period. And because <code>getLoans()</code> returns the list itself, any code can add a loan.</p>
+<p>There’s a second, quieter problem: language. Ask a librarian what a “book” is and you might hear about a title with an ISBN. Ask the person at the desk and they mean the physical copy in your hand. If the code uses one <code>Book</code> class for both, it grows fields and conditions for every meaning until nobody can change it safely.</p>
+<p>DDD addresses both problems. Strategic design separates the meanings. Tactical design gives each rule one owner.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="The Catalog and Lending contexts both talk about books, but Catalog models a title with an ISBN, while Lending models a physical copy that is on loan and due back.">
+  
+    <rect x="10" y="14" width="128" height="96" rx="10" stroke-dasharray="5 4"/>
+    <rect x="182" y="14" width="128" height="96" rx="10" stroke-dasharray="5 4"/>
+    <text x="74" y="38">Catalog</text><text x="246" y="38">Lending</text>
+    <text x="74" y="70">Book</text><text x="74" y="92">title, ISBN</text>
+    <text x="246" y="70">Copy</text><text x="246" y="92">on loan, due</text>
+    <path d="M138 62h44l-6-5m6 5-6 5"/>
+    <text x="160" y="136">Same word, different model</text>
+  
+</svg>
+
+      
+      <p>Look at the two boxes above. Both contexts talk about books, but each has its own model. That’s the core idea of strategic design.</p>
+<h3 id="Strategic-Design"><a href="#Strategic-Design" class="headerlink" title="Strategic Design"></a>Strategic Design</h3><p><strong>Ubiquitous Language.</strong> The team agrees on precise terms with the domain experts and uses them everywhere: in conversations, class names, method names and tests. If librarians say a member <em>borrows</em> a <em>copy</em> and <em>returns</em> it, the code says <code>borrow()</code> and <code>giveBack()</code>, not <code>createLoanRecord()</code>.</p>
+<p><strong>Bounded Context.</strong> A ubiquitous language is only consistent within a boundary. A bounded context is that boundary: a part of the system where each term has exactly one meaning. In our library, <code>Book</code> in the Catalog context is a title with authors and an ISBN. In the Lending context we care about a <code>Copy</code> that’s on the shelf or on loan.</p>
+<p><strong>Context Map.</strong> Contexts still need to work together. A context map shows how they relate and what flows between them.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/ddd-library-context-map.svg" alt="Catalog sends copy IDs and titles to Lending. Lending publishes BookBorrowed events to Notifications." style="width:640px;"/></div><span class="image-caption">Catalog sends copy IDs and titles to Lending. Lending publishes BookBorrowed events to Notifications.</span></div>
+
+<p>Here, Catalog provides copy IDs and titles to Lending, and Lending publishes a <code>BookBorrowed</code> event that the Notifications context uses to schedule a due-date reminder. Notifications never reaches into the Lending database.</p>
+<p><strong>Subdomains.</strong> Not every part deserves the same effort. The labels under each context show the usual classification. The <strong>core</strong> subdomain is what makes the business valuable; here, the lending rules. <strong>Supporting</strong> subdomains are needed but less distinctive, like the catalog. <strong>Generic</strong> subdomains, like sending email, are often best bought or reused. Put your best modeling effort into the core.</p>
+<h3 id="Tactical-Design"><a href="#Tactical-Design" class="headerlink" title="Tactical Design"></a>Tactical Design</h3><p>Inside a bounded context, DDD offers a set of building blocks:</p>
+<table>
+<thead>
+<tr>
+<th>Building block</th>
+<th>What it is</th>
+<th>In our Lending context</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entity</td>
+<td>An object with an identity that persists while its attributes change</td>
+<td><code>Loan</code>, identified by the copy it covers</td>
+</tr>
+<tr>
+<td>Value Object</td>
+<td>An immutable object defined only by its values</td>
+<td><code>LoanPeriod</code> with a start and due date</td>
+</tr>
+<tr>
+<td>Aggregate</td>
+<td>A cluster of objects changed together as one unit, with a single entry point called the aggregate root</td>
+<td><code>Borrower</code> and its loans</td>
+</tr>
+<tr>
+<td>Domain Event</td>
+<td>A record of something meaningful that happened</td>
+<td><code>BookBorrowed</code></td>
+</tr>
+<tr>
+<td>Repository</td>
+<td>Loads and saves whole aggregates, hiding persistence details</td>
+<td><code>BorrowerRepository</code></td>
+</tr>
+<tr>
+<td>Domain Service</td>
+<td>Domain logic that doesn’t naturally belong to one entity</td>
+<td>Not needed in this example</td>
+</tr>
+<tr>
+<td>Application Service</td>
+<td>Coordinates a use case: load, call the domain, save, publish</td>
+<td><code>LendingService</code></td>
+</tr>
+</tbody></table>
+<p>The aggregate deserves a closer look. Its job is to protect <em>invariants</em>, rules that must always hold. “No more than three active loans” involves all of a member’s loans, so they belong in the same aggregate, and only the root may change them.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s apply these building blocks to the lending rules. Our librarians gave us three:</p>
+<ol>
+<li>A member may have at most three active loans.</li>
+<li>A member with an overdue loan can’t borrow anything until it’s returned.</li>
+<li>A loan lasts three weeks.</li>
+</ol>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/ddd-borrower-aggregate.svg" alt="The lending service calls only the Borrower root. The root owns Loan entities with LoanPeriod value objects. The repository saves the aggregate and a BookBorrowed event goes to Notifications." style="width:640px;"/></div><span class="image-caption">The lending service calls only the Borrower root. The root owns Loan entities with LoanPeriod value objects. The repository saves the aggregate and a BookBorrowed event goes to Notifications.</span></div>
+
+<p>The diagram shows the shape we’re aiming for. Everything outside the dashed line talks to <code>Borrower</code> only. Save the following as <code>LibraryLending.java</code> and run it with JDK 21: <code>java LibraryLending.java</code>.</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> java.time.LocalDate;</span><br><span class="line"><span class="keyword">import</span> java.util.*;</span><br><span class="line"><span class="keyword">import</span> java.util.function.Consumer;</span><br><span class="line"></span><br><span class="line"><span class="keyword">public</span> <span class="keyword">class</span> <span class="title class_">LibraryLending</span> &#123;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">MemberId</span><span class="params">(String value)</span> &#123;&#125;</span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">CopyId</span><span class="params">(String value)</span> &#123;&#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Value object: compared by value, validated on creation, never changed</span></span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">LoanPeriod</span><span class="params">(LocalDate start, LocalDate due)</span> &#123;</span><br><span class="line">        LoanPeriod &#123;</span><br><span class="line">            <span class="keyword">if</span> (!due.isAfter(start)) &#123;</span><br><span class="line">                <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">IllegalArgumentException</span>(<span class="string">&quot;Due date must be after the start date&quot;</span>);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="keyword">static</span> LoanPeriod <span class="title function_">threeWeeksFrom</span><span class="params">(LocalDate start)</span> &#123;</span><br><span class="line">            <span class="keyword">return</span> <span class="keyword">new</span> <span class="title class_">LoanPeriod</span>(start, start.plusWeeks(<span class="number">3</span>));</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="type">boolean</span> <span class="title function_">isOverdueOn</span><span class="params">(LocalDate today)</span> &#123;</span><br><span class="line">            <span class="keyword">return</span> today.isAfter(due);</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Domain event: something that happened in the Lending context</span></span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">BookBorrowed</span><span class="params">(MemberId memberId, CopyId copyId, LocalDate due)</span> &#123;&#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Entity inside the aggregate: identified by the copy it refers to</span></span><br><span class="line">    <span class="keyword">static</span> <span class="keyword">final</span> <span class="keyword">class</span> <span class="title class_">Loan</span> &#123;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> CopyId copyId;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> LoanPeriod period;</span><br><span class="line">        <span class="keyword">private</span> <span class="type">boolean</span> returned;</span><br><span class="line"></span><br><span class="line">        Loan(CopyId copyId, LoanPeriod period) &#123;</span><br><span class="line">            <span class="built_in">this</span>.copyId = copyId;</span><br><span class="line">            <span class="built_in">this</span>.period = period;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Aggregate root: the only way to change a borrower&#x27;s loans</span></span><br><span class="line">    <span class="keyword">static</span> <span class="keyword">final</span> <span class="keyword">class</span> <span class="title class_">Borrower</span> &#123;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">static</span> <span class="keyword">final</span> <span class="type">int</span> <span class="variable">LOAN_LIMIT</span> <span class="operator">=</span> <span class="number">3</span>;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> MemberId id;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> List&lt;Loan&gt; loans = <span class="keyword">new</span> <span class="title class_">ArrayList</span>&lt;&gt;();</span><br><span class="line"></span><br><span class="line">        Borrower(MemberId id) &#123;</span><br><span class="line">            <span class="built_in">this</span>.id = id;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        BookBorrowed <span class="title function_">borrow</span><span class="params">(CopyId copyId, LocalDate today)</span> &#123;</span><br><span class="line">            List&lt;Loan&gt; active = loans.stream().filter(loan -&gt; !loan.returned).toList();</span><br><span class="line">            <span class="keyword">if</span> (active.stream().anyMatch(loan -&gt; loan.period.isOverdueOn(today))) &#123;</span><br><span class="line">                <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">IllegalStateException</span>(<span class="string">&quot;Return overdue books first&quot;</span>);</span><br><span class="line">            &#125;</span><br><span class="line">            <span class="keyword">if</span> (active.size() &gt;= LOAN_LIMIT) &#123;</span><br><span class="line">                <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">IllegalStateException</span>(<span class="string">&quot;Loan limit of &quot;</span> + LOAN_LIMIT + <span class="string">&quot; reached&quot;</span>);</span><br><span class="line">            &#125;</span><br><span class="line">            <span class="type">LoanPeriod</span> <span class="variable">period</span> <span class="operator">=</span> LoanPeriod.threeWeeksFrom(today);</span><br><span class="line">            loans.add(<span class="keyword">new</span> <span class="title class_">Loan</span>(copyId, period));</span><br><span class="line">            <span class="keyword">return</span> <span class="keyword">new</span> <span class="title class_">BookBorrowed</span>(id, copyId, period.due());</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="keyword">void</span> <span class="title function_">giveBack</span><span class="params">(CopyId copyId)</span> &#123;</span><br><span class="line">            loans.stream()</span><br><span class="line">                .filter(loan -&gt; !loan.returned &amp;&amp; loan.copyId.equals(copyId))</span><br><span class="line">                .findFirst()</span><br><span class="line">                .orElseThrow(() -&gt; <span class="keyword">new</span> <span class="title class_">IllegalStateException</span>(<span class="string">&quot;No active loan for &quot;</span> + copyId.value()))</span><br><span class="line">                .returned = <span class="literal">true</span>;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">interface</span> <span class="title class_">BorrowerRepository</span> &#123;</span><br><span class="line">        Borrower <span class="title function_">get</span><span class="params">(MemberId id)</span>;</span><br><span class="line">        <span class="keyword">void</span> <span class="title function_">save</span><span class="params">(Borrower borrower)</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">static</span> <span class="keyword">final</span> <span class="keyword">class</span> <span class="title class_">InMemoryBorrowers</span> <span class="keyword">implements</span> <span class="title class_">BorrowerRepository</span> &#123;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> Map&lt;MemberId, Borrower&gt; store = <span class="keyword">new</span> <span class="title class_">HashMap</span>&lt;&gt;();</span><br><span class="line">        <span class="keyword">public</span> Borrower <span class="title function_">get</span><span class="params">(MemberId id)</span> &#123; <span class="keyword">return</span> store.get(id); &#125;</span><br><span class="line">        <span class="keyword">public</span> <span class="keyword">void</span> <span class="title function_">save</span><span class="params">(Borrower borrower)</span> &#123; store.put(borrower.id, borrower); &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Application service: loads the aggregate, calls it, saves it and publishes the event</span></span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">LendingService</span><span class="params">(BorrowerRepository borrowers, Consumer&lt;Object&gt; publisher)</span> &#123;</span><br><span class="line">        <span class="keyword">void</span> <span class="title function_">borrow</span><span class="params">(String memberId, String copyId, LocalDate today)</span> &#123;</span><br><span class="line">            <span class="type">Borrower</span> <span class="variable">borrower</span> <span class="operator">=</span> borrowers.get(<span class="keyword">new</span> <span class="title class_">MemberId</span>(memberId));</span><br><span class="line">            <span class="type">BookBorrowed</span> <span class="variable">event</span> <span class="operator">=</span> borrower.borrow(<span class="keyword">new</span> <span class="title class_">CopyId</span>(copyId), today);</span><br><span class="line">            borrowers.save(borrower);</span><br><span class="line">            publisher.accept(event);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="keyword">void</span> <span class="title function_">giveBack</span><span class="params">(String memberId, String copyId)</span> &#123;</span><br><span class="line">            <span class="type">Borrower</span> <span class="variable">borrower</span> <span class="operator">=</span> borrowers.get(<span class="keyword">new</span> <span class="title class_">MemberId</span>(memberId));</span><br><span class="line">            borrower.giveBack(<span class="keyword">new</span> <span class="title class_">CopyId</span>(copyId));</span><br><span class="line">            borrowers.save(borrower);</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">public</span> <span class="keyword">static</span> <span class="keyword">void</span> <span class="title function_">main</span><span class="params">(String[] args)</span> &#123;</span><br><span class="line">        <span class="type">var</span> <span class="variable">borrowers</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">InMemoryBorrowers</span>();</span><br><span class="line">        borrowers.save(<span class="keyword">new</span> <span class="title class_">Borrower</span>(<span class="keyword">new</span> <span class="title class_">MemberId</span>(<span class="string">&quot;M-17&quot;</span>)));</span><br><span class="line">        <span class="type">var</span> <span class="variable">lending</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">LendingService</span>(borrowers, event -&gt; System.out.println(<span class="string">&quot;Published: &quot;</span> + event));</span><br><span class="line">        <span class="type">LocalDate</span> <span class="variable">today</span> <span class="operator">=</span> LocalDate.of(<span class="number">2026</span>, <span class="number">3</span>, <span class="number">2</span>);</span><br><span class="line"></span><br><span class="line">        <span class="keyword">for</span> (String copy : List.of(<span class="string">&quot;C-101&quot;</span>, <span class="string">&quot;C-102&quot;</span>, <span class="string">&quot;C-103&quot;</span>, <span class="string">&quot;C-104&quot;</span>)) &#123;</span><br><span class="line">            <span class="keyword">try</span> &#123;</span><br><span class="line">                lending.borrow(<span class="string">&quot;M-17&quot;</span>, copy, today);</span><br><span class="line">            &#125; <span class="keyword">catch</span> (IllegalStateException e) &#123;</span><br><span class="line">                System.out.println(<span class="string">&quot;Rejected &quot;</span> + copy + <span class="string">&quot;: &quot;</span> + e.getMessage());</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        lending.giveBack(<span class="string">&quot;M-17&quot;</span>, <span class="string">&quot;C-101&quot;</span>);</span><br><span class="line">        <span class="keyword">try</span> &#123;</span><br><span class="line">            lending.borrow(<span class="string">&quot;M-17&quot;</span>, <span class="string">&quot;C-104&quot;</span>, today.plusWeeks(<span class="number">4</span>));</span><br><span class="line">        &#125; <span class="keyword">catch</span> (IllegalStateException e) &#123;</span><br><span class="line">            System.out.println(<span class="string">&quot;Rejected C-104 on &quot;</span> + today.plusWeeks(<span class="number">4</span>) + <span class="string">&quot;: &quot;</span> + e.getMessage());</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Here’s the output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">Published: BookBorrowed[memberId=MemberId[value=M-17], copyId=CopyId[value=C-101], due=2026-03-23]</span><br><span class="line">Published: BookBorrowed[memberId=MemberId[value=M-17], copyId=CopyId[value=C-102], due=2026-03-23]</span><br><span class="line">Published: BookBorrowed[memberId=MemberId[value=M-17], copyId=CopyId[value=C-103], due=2026-03-23]</span><br><span class="line">Rejected C-104: Loan limit of 3 reached</span><br><span class="line">Rejected C-104 on 2026-03-30: Return overdue books first</span><br></pre></td></tr></table></figure>
+
+<p>Let’s walk through what’s going on.</p>
+<ul>
+<li><strong>All three rules live in <code>Borrower.borrow()</code>.</strong> A kiosk, a web page or a batch import all go through the same method, so none of them can skip a check. There’s no public setter or list to modify.</li>
+<li><strong><code>LoanPeriod</code> validates itself.</strong> You can’t create a period whose due date comes before its start. Once created, it never changes, so it’s safe to share.</li>
+<li><strong>The loan limit counts only active loans.</strong> After <code>C-101</code> is returned, the member has two active loans. On March 30 those two are a week overdue, so rule 2 rejects the request even though rule 1 would allow it.</li>
+<li><strong>The event tells other contexts what happened.</strong> <code>LendingService</code> publishes <code>BookBorrowed</code> after saving. In a real system you’d write the event to an outbox table in the same transaction as the aggregate, so a crash can’t save the loan and lose the reminder.</li>
+<li><strong>The application service holds no rules.</strong> It loads, calls, saves and publishes. If you find an <code>if</code> about loan limits in there, it belongs in the aggregate.</li>
+</ul>
+<p>Try adding a renewal rule: a loan can be renewed once, for another three weeks, unless it’s overdue. You’ll find there’s exactly one obvious place to put it.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>DDD pays off when the domain is genuinely complex: insurance claims, logistics, banking, healthcare scheduling, or a library with holds, renewals, fines and inter-branch transfers. It also helps when several teams work on one system and need clear boundaries between their parts.</p>
+<p>It’s usually overkill for simple CRUD applications. If an admin screen just stores and displays records with a few validations, a straightforward layered design is easier to build and maintain.</p>
+<p>A few pitfalls to watch out for:</p>
+<ul>
+<li><strong>Patterns without the language.</strong> Creating <code>Entity</code> and <code>Repository</code> classes without talking to domain experts gives you the ceremony of DDD without the benefit.</li>
+<li><strong>Aggregates that are too large.</strong> If <code>Library</code> contains every member, copy and loan, every borrow request locks the whole library. Keep aggregates around one invariant and refer to other aggregates by ID, as <code>Loan</code> does with <code>CopyId</code>.</li>
+<li><strong>One model for everything.</strong> A shared <code>Book</code> class used across contexts brings back the confusion that bounded contexts are meant to remove.</li>
+<li><strong>Treating bounded contexts as microservices.</strong> A bounded context is a model boundary. You can implement several of them as modules inside one application and split them later if you need to.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Domain-Driven Design keeps complex business software understandable by modeling it in the language of the business. Strategic design divides the system into bounded contexts and maps how they interact. Tactical design gives each context entities, value objects, aggregates, domain events and repositories, so each rule has one owner.</p>
+<p>Start small: pick the core subdomain, agree on its terms with the people who know it and move its rules into an aggregate like <code>Borrower</code>. If you’d like to separate how that context handles changes from how it serves reads, <a href="/handbook/concepts/cqrs/">CQRS</a> is a natural next step.</p>
+<p><a target="_blank" rel="noopener" href="https://www.domainlanguage.com/ddd/reference/">Eric Evans: Domain-Driven Design Reference</a> · <a target="_blank" rel="noopener" href="https://martinfowler.com/bliki/BoundedContext.html">Martin Fowler: Bounded Context</a> · <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis">Microsoft: Domain analysis for microservices</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Domain-Driven-Design"><span class="toc-text">What Is Domain-Driven Design?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Strategic-Design"><span class="toc-text">Strategic Design</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Tactical-Design"><span class="toc-text">Tactical Design</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

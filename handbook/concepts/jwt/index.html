@@ -1,0 +1,177 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JWT Explained | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what a JSON Web Token contains, why anyone can read a signed one, and which checks an API gateway and a backend service must run before trusting it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="JWT Explained">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/jwt/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what a JSON Web Token contains, why anyone can read a signed one, and which checks an API gateway and a backend service must run before trusting it.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/jwt-gateway-checks.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-02-20T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/jwt-gateway-checks.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>JWT Explained</h1>
+    
+    <div class="meta">Identity &middot; Updated Feb 20, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Have you noticed the two dots in a signed JSON Web Token (JWT)? If you split the string at those dots and Base64URL-decode the middle part, you can usually read the JSON without providing a key.</p>
+<p>So, if anyone who has the token can read it, what does the signature do? Let’s see what a JWT is, how its three parts fit together, and what an API gateway has to check before it lets a request through to a billing service.</p>
+<h2 id="What-Is-a-JWT"><a href="#What-Is-a-JWT" class="headerlink" title="What Is a JWT?"></a>What Is a JWT?</h2><p>A JSON Web Token is a compact, URL-safe string that carries a set of <em>claims</em>: statements such as “this token was issued by <code>identity.example.org</code> for user <code>user-42</code>“. It’s defined in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7519">RFC 7519</a>, published in 2015.</p>
+<p>Most JWTs you’ll meet are signed using JSON Web Signature (JWS). The compact form has three Base64URL-encoded parts joined by dots:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">&lt;header&gt;.&lt;payload&gt;.&lt;signature&gt;</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li>The <strong>header</strong> names the signing algorithm, such as <code>HS256</code> or <code>RS256</code>, and often a key ID (<code>kid</code>).</li>
+<li>The <strong>payload</strong> holds the claims, for example <code>iss</code> (issuer), <code>sub</code> (subject), <code>aud</code> (audience) and <code>exp</code> (expiry, in seconds since the Unix epoch).</li>
+<li>The <strong>signature</strong> covers the first two parts, so any change to them makes verification fail.</li>
+</ul>
+<p>A JWT can also be encrypted using JSON Web Encryption (JWE), but that’s far less common. When people say “JWT”, they almost always mean a signed, readable token.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Without a self-contained token, every API that receives a request has to ask the identity provider “is this token valid, and whose is it?”. That’s a network call per request, and the provider becomes a bottleneck.</p>
+<p>A signed JWT lets the API answer that question locally. It checks the signature with the issuer’s key and reads the claims directly. That’s why JWTs are popular for OAuth 2.0 access tokens and are mandatory for OpenID Connect ID tokens. See <a href="/handbook/concepts/oauth2-vs-oidc/">OAuth 2.0 vs OpenID Connect</a> for where each token goes.</p>
+<p>The trade-off is that a JWT stays valid until it expires. The API doesn’t ask anyone, so it won’t notice if the user signed out a minute ago. Short lifetimes keep that window small.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A compact signed JWT contains a header, a payload and a signature. Its contents are readable.">
+  
+    <text x="160" y="29">Signed JWT</text>
+    
+      <rect x="10" y="54" width="92" height="40" rx="6"/>
+      <text x="56" y="79">Header</text>
+    
+      <rect x="114" y="54" width="92" height="40" rx="6"/>
+      <text x="160" y="79">Payload</text>
+    
+      <rect x="218" y="54" width="92" height="40" rx="6"/>
+      <text x="264" y="79">Signature</text>
+    
+    <path d="M108 81h1m103 0h1" stroke-width="4"/>
+    <text x="160" y="124">Signed does not mean private</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the three parts. Notice the caption: signed doesn’t mean private. Signing gives the recipient <em>integrity</em> (nobody changed the claims) and <em>authenticity</em> (the expected issuer produced them). It doesn’t hide anything.</p>
+<p>In a typical setup, the token passes two checkpoints before any data is returned:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/jwt-gateway-checks.svg" alt="The API gateway verifies signature" style="width:640px;"/></div><span class="image-caption">The API gateway verifies signature</span></div>
+
+<ol>
+<li><strong>The API gateway</strong> verifies the signature against a trusted key, usually fetched from the issuer’s JSON Web Key Set (JWKS) endpoint. It also checks the issuer (<code>iss</code>), the audience (<code>aud</code>) and the time claims (<code>exp</code>, and <code>nbf</code> if present). If any of these fail, it answers <code>401 Unauthorized</code>.</li>
+<li><strong>The service behind it</strong>, <code>billing-api</code> here, decides what the caller may do. Does the <code>scope</code> include <code>invoices:read</code>? Does this user own the invoice being requested? If not, it answers <code>403 Forbidden</code>.</li>
+</ol>
+<p>The gateway can prove the token is genuine, but it can’t know your business rules. That’s why the second checkpoint lives in the service.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s build a token, read it without a key, and then run the gateway checks against a few modified copies. This script uses only Node.js built-ins (Node 16 or later). Save it as <code>jwt-gateway.js</code> and run <code>node jwt-gateway.js</code>.</p>
+<figure class="highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> &#123; createHmac, timingSafeEqual &#125; = <span class="built_in">require</span>(<span class="string">&#x27;node:crypto&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> <span class="variable constant_">SECRET</span> = <span class="string">&#x27;demo-only-secret&#x27;</span>;           <span class="comment">// the gateway and issuer share it in this demo</span></span><br><span class="line"><span class="keyword">const</span> <span class="variable constant_">ISSUER</span> = <span class="string">&#x27;https://identity.example.org&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> <span class="title function_">encode</span> = (<span class="params">obj</span>) =&gt; <span class="title class_">Buffer</span>.<span class="title function_">from</span>(<span class="title class_">JSON</span>.<span class="title function_">stringify</span>(obj)).<span class="title function_">toString</span>(<span class="string">&#x27;base64url&#x27;</span>);</span><br><span class="line"><span class="keyword">const</span> <span class="title function_">decode</span> = (<span class="params">part</span>) =&gt; <span class="title class_">JSON</span>.<span class="title function_">parse</span>(<span class="title class_">Buffer</span>.<span class="title function_">from</span>(part, <span class="string">&#x27;base64url&#x27;</span>).<span class="title function_">toString</span>());</span><br><span class="line"><span class="keyword">const</span> <span class="title function_">mac</span> = (<span class="params">data</span>) =&gt; <span class="title function_">createHmac</span>(<span class="string">&#x27;sha256&#x27;</span>, <span class="variable constant_">SECRET</span>).<span class="title function_">update</span>(data).<span class="title function_">digest</span>();</span><br><span class="line"></span><br><span class="line"><span class="keyword">function</span> <span class="title function_">sign</span>(<span class="params">claims</span>) &#123;</span><br><span class="line">  <span class="keyword">const</span> head = <span class="title function_">encode</span>(&#123; <span class="attr">alg</span>: <span class="string">&#x27;HS256&#x27;</span>, <span class="attr">typ</span>: <span class="string">&#x27;JWT&#x27;</span> &#125;);</span><br><span class="line">  <span class="keyword">const</span> body = <span class="title function_">encode</span>(claims);</span><br><span class="line">  <span class="keyword">return</span> <span class="string">`<span class="subst">$&#123;head&#125;</span>.<span class="subst">$&#123;body&#125;</span>.<span class="subst">$&#123;mac(<span class="string">`<span class="subst">$&#123;head&#125;</span>.<span class="subst">$&#123;body&#125;</span>`</span>).toString(<span class="string">&#x27;base64url&#x27;</span>)&#125;</span>`</span>;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">function</span> <span class="title function_">verifyAtGateway</span>(<span class="params">token, &#123; audience, now &#125;</span>) &#123;</span><br><span class="line">  <span class="keyword">const</span> [head, body, signature] = token.<span class="title function_">split</span>(<span class="string">&#x27;.&#x27;</span>);</span><br><span class="line">  <span class="keyword">if</span> (<span class="title function_">decode</span>(head).<span class="property">alg</span> !== <span class="string">&#x27;HS256&#x27;</span>) <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">Error</span>(<span class="string">&#x27;unexpected algorithm&#x27;</span>);</span><br><span class="line">  <span class="keyword">const</span> expected = <span class="title function_">mac</span>(<span class="string">`<span class="subst">$&#123;head&#125;</span>.<span class="subst">$&#123;body&#125;</span>`</span>);</span><br><span class="line">  <span class="keyword">const</span> actual = <span class="title class_">Buffer</span>.<span class="title function_">from</span>(signature, <span class="string">&#x27;base64url&#x27;</span>);</span><br><span class="line">  <span class="keyword">if</span> (actual.<span class="property">length</span> !== expected.<span class="property">length</span> || !<span class="title function_">timingSafeEqual</span>(actual, expected)) &#123;</span><br><span class="line">    <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">Error</span>(<span class="string">&#x27;bad signature&#x27;</span>);</span><br><span class="line">  &#125;</span><br><span class="line">  <span class="keyword">const</span> claims = <span class="title function_">decode</span>(body);</span><br><span class="line">  <span class="keyword">if</span> (claims.<span class="property">iss</span> !== <span class="variable constant_">ISSUER</span>) <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">Error</span>(<span class="string">&#x27;unknown issuer&#x27;</span>);</span><br><span class="line">  <span class="keyword">if</span> (claims.<span class="property">aud</span> !== audience) <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">Error</span>(<span class="string">`token is not for <span class="subst">$&#123;audience&#125;</span>`</span>);</span><br><span class="line">  <span class="keyword">if</span> (now &gt;= claims.<span class="property">exp</span>) <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">Error</span>(<span class="string">&#x27;token expired&#x27;</span>);</span><br><span class="line">  <span class="keyword">return</span> claims;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> token = <span class="title function_">sign</span>(&#123;</span><br><span class="line">  <span class="attr">iss</span>: <span class="variable constant_">ISSUER</span>, <span class="attr">sub</span>: <span class="string">&#x27;user-42&#x27;</span>, <span class="attr">aud</span>: <span class="string">&#x27;billing-api&#x27;</span>,</span><br><span class="line">  <span class="attr">scope</span>: <span class="string">&#x27;invoices:read&#x27;</span>, <span class="attr">iat</span>: <span class="number">1900000000</span>, <span class="attr">exp</span>: <span class="number">1900000300</span>,</span><br><span class="line">&#125;);</span><br><span class="line"></span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;Anyone can read it:&#x27;</span>, <span class="title function_">decode</span>(token.<span class="title function_">split</span>(<span class="string">&#x27;.&#x27;</span>)[<span class="number">1</span>]));</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> <span class="title function_">tryVerify</span> = (<span class="params">label, jwt, options</span>) =&gt; &#123;</span><br><span class="line">  <span class="keyword">try</span> &#123;</span><br><span class="line">    <span class="keyword">const</span> &#123; sub, scope &#125; = <span class="title function_">verifyAtGateway</span>(jwt, options);</span><br><span class="line">    <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`<span class="subst">$&#123;label&#125;</span>: accepted for <span class="subst">$&#123;sub&#125;</span> (<span class="subst">$&#123;scope&#125;</span>)`</span>);</span><br><span class="line">  &#125; <span class="keyword">catch</span> (error) &#123;</span><br><span class="line">    <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`<span class="subst">$&#123;label&#125;</span>: rejected - <span class="subst">$&#123;error.message&#125;</span>`</span>);</span><br><span class="line">  &#125;</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> now = <span class="number">1900000100</span>;</span><br><span class="line"><span class="title function_">tryVerify</span>(<span class="string">&#x27;Original token&#x27;</span>, token, &#123; <span class="attr">audience</span>: <span class="string">&#x27;billing-api&#x27;</span>, now &#125;);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> [head, , signature] = token.<span class="title function_">split</span>(<span class="string">&#x27;.&#x27;</span>);</span><br><span class="line"><span class="keyword">const</span> edited = <span class="title function_">encode</span>(&#123; ...<span class="title function_">decode</span>(token.<span class="title function_">split</span>(<span class="string">&#x27;.&#x27;</span>)[<span class="number">1</span>]), <span class="attr">scope</span>: <span class="string">&#x27;invoices:write&#x27;</span> &#125;);</span><br><span class="line"><span class="title function_">tryVerify</span>(<span class="string">&#x27;Edited scope&#x27;</span>, <span class="string">`<span class="subst">$&#123;head&#125;</span>.<span class="subst">$&#123;edited&#125;</span>.<span class="subst">$&#123;signature&#125;</span>`</span>, &#123; <span class="attr">audience</span>: <span class="string">&#x27;billing-api&#x27;</span>, now &#125;);</span><br><span class="line"><span class="title function_">tryVerify</span>(<span class="string">&#x27;Sent to reports-api&#x27;</span>, token, &#123; <span class="attr">audience</span>: <span class="string">&#x27;reports-api&#x27;</span>, now &#125;);</span><br><span class="line"><span class="title function_">tryVerify</span>(<span class="string">&#x27;Six minutes later&#x27;</span>, token, &#123; <span class="attr">audience</span>: <span class="string">&#x27;billing-api&#x27;</span>, <span class="attr">now</span>: <span class="number">1900000400</span> &#125;);</span><br></pre></td></tr></table></figure>
+
+<p>You should see:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line">Anyone can read it: &#123;</span><br><span class="line">  iss: &#x27;https://identity.example.org&#x27;,</span><br><span class="line">  sub: &#x27;user-42&#x27;,</span><br><span class="line">  aud: &#x27;billing-api&#x27;,</span><br><span class="line">  scope: &#x27;invoices:read&#x27;,</span><br><span class="line">  iat: 1900000000,</span><br><span class="line">  exp: 1900000300</span><br><span class="line">&#125;</span><br><span class="line">Original token: accepted for user-42 (invoices:read)</span><br><span class="line">Edited scope: rejected - bad signature</span><br><span class="line">Sent to reports-api: rejected - token is not for reports-api</span><br><span class="line">Six minutes later: rejected - token expired</span><br></pre></td></tr></table></figure>
+
+<p>Let’s take a look at what each line shows:</p>
+<ul>
+<li>The first block needed no key. Anyone holding the token can read the scope and user ID.</li>
+<li>Changing <code>invoices:read</code> to <code>invoices:write</code> is easy, but the old signature no longer matches the payload.</li>
+<li>A genuine token is still rejected by the wrong service, because <code>aud</code> says it’s for <code>billing-api</code> only.</li>
+<li>The time is fixed in the script so the output is repeatable. Real code uses the current time and allows a small clock skew.</li>
+</ul>
+<p>The pass at the top still isn’t the end. <code>billing-api</code> would now check that <code>invoices:read</code> covers the request and that <code>user-42</code> may see the invoice.</p>
+<p>This demo uses <code>HS256</code> with a shared secret so it runs without key files. Gateways usually verify <code>RS256</code> or <code>ES256</code> tokens with public keys from the issuer’s JWKS endpoint, so services never hold a signing secret. In production, use a maintained library rather than hand-written verification.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>JWTs fit well when:</p>
+<ul>
+<li>Several services need to verify the same caller without calling the identity provider each time.</li>
+<li>Tokens are short-lived, such as access tokens that expire in minutes.</li>
+<li>You follow a standard that requires them, such as OIDC ID tokens.</li>
+</ul>
+<p>They’re a poor fit when you need instant revocation, such as for a browser session that must end the moment the user signs out. A server-side session or an opaque token checked through token introspection handles that better.</p>
+<p>Watch out for these pitfalls, many of which are covered in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8725">JWT Best Current Practices</a>:</p>
+<ul>
+<li><strong>Trusting the header’s <code>alg</code>.</strong> Configure the allowed algorithms on the server. Never accept <code>none</code>, and don’t let an attacker switch an <code>RS256</code> key into an <code>HS256</code> secret.</li>
+<li><strong>Skipping <code>aud</code>.</strong> Without it, a token for one API works against every API that trusts the same issuer.</li>
+<li><strong>Decoding instead of verifying.</strong> In many libraries, such as <code>jsonwebtoken</code> for Node.js, <code>decode()</code> doesn’t check anything. Use the verify function.</li>
+<li><strong>Putting secrets in the payload.</strong> Anyone can read it. Keep personal data minimal and real tokens out of logs, screenshots and online decoders.</li>
+<li><strong>Converting <code>exp</code> incorrectly.</strong> <code>exp</code> is in seconds. In JavaScript, <code>new Date(exp * 1000)</code> gives the right date.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A JWT is a signed, readable set of claims. The signature proves who issued it and that nobody changed it, but it doesn’t hide the contents. A gateway verifies the signature, issuer, audience and expiry; the service behind it still decides what the caller may do.</p>
+<p>Next time you paste a token into a decoder to debug a <code>401</code>, check <code>aud</code> and <code>exp</code> first. And if it’s a production token, decode it locally with the <code>decode</code> helper from our example instead.</p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7519">RFC 7519</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8725">JWT Best Current Practices</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-JWT"><span class="toc-text">What Is a JWT?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

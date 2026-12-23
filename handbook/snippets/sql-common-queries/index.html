@@ -1,0 +1,182 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQL Common Queries | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Keep customers with no purchases in a summary and select a single latest order per customer.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SQL Common Queries">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/snippets/sql-common-queries/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Keep customers with no purchases in a summary and select a single latest order per customer.">
+<meta property="og:locale">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/sql-left-join-on-vs-where.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.125Z">
+<meta property="article:modified_time" content="2026-06-27T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/sql-left-join-on-vs-where.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/snippets/">Snippets</a>
+    <h1>SQL Common Queries</h1>
+    
+    <div class="meta">Databases &middot; Updated Jun 27, 2026</div>
+    
+    <div class="prose snippets">
+      <p>These two SQL queries summarize paid sales per customer while keeping customers who have no paid orders, then pick each customer’s latest order with <code>ROW_NUMBER()</code>. The first one fixes a common <code>LEFT JOIN</code> mistake: filtering on the joined table in <code>WHERE</code> silently drops the customers you meant to keep.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Ada, Ben and Cy
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>2 paid orders for Ada
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>No paid orders for Ben or Cy
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Totals: 750, 0, 0 cents
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Sample-Data"><a href="#Sample-Data" class="headerlink" title="Sample Data"></a>Sample Data</h2><p>Open a fresh SQLite 3.25+ or PostgreSQL session and run the following. Keep the session open for both queries, since temporary tables disappear when you disconnect.</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> TEMP <span class="keyword">TABLE</span> customers (id <span class="type">INTEGER</span> <span class="keyword">PRIMARY</span> KEY, name TEXT);</span><br><span class="line"><span class="keyword">CREATE</span> TEMP <span class="keyword">TABLE</span> orders (</span><br><span class="line">    id <span class="type">INTEGER</span> <span class="keyword">PRIMARY</span> KEY, customer_id <span class="type">INTEGER</span>,</span><br><span class="line">    placed TEXT, cents <span class="type">INTEGER</span>, status TEXT</span><br><span class="line">);</span><br><span class="line"><span class="keyword">INSERT</span> <span class="keyword">INTO</span> customers <span class="keyword">VALUES</span> (<span class="number">1</span>, <span class="string">&#x27;Ada&#x27;</span>), (<span class="number">2</span>, <span class="string">&#x27;Ben&#x27;</span>), (<span class="number">3</span>, <span class="string">&#x27;Cy&#x27;</span>);</span><br><span class="line"><span class="keyword">INSERT</span> <span class="keyword">INTO</span> orders <span class="keyword">VALUES</span></span><br><span class="line">    (<span class="number">10</span>, <span class="number">1</span>, <span class="string">&#x27;2026-06-01&#x27;</span>, <span class="number">300</span>, <span class="string">&#x27;paid&#x27;</span>),</span><br><span class="line">    (<span class="number">11</span>, <span class="number">1</span>, <span class="string">&#x27;2026-06-01&#x27;</span>, <span class="number">450</span>, <span class="string">&#x27;paid&#x27;</span>),</span><br><span class="line">    (<span class="number">12</span>, <span class="number">2</span>, <span class="string">&#x27;2026-06-02&#x27;</span>, <span class="number">900</span>, <span class="string">&#x27;pending&#x27;</span>);</span><br></pre></td></tr></table></figure>
+
+<p>Ben has one pending order and Cy has none.</p>
+<h2 id="Paid-Totals-for-Every-Customer"><a href="#Paid-Totals-for-Every-Customer" class="headerlink" title="Paid Totals for Every Customer"></a>Paid Totals for Every Customer</h2><p>Put both conditions for matching an order in the <code>ON</code> clause:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> c.name, <span class="built_in">COUNT</span>(o.id) <span class="keyword">AS</span> purchases, <span class="built_in">COALESCE</span>(<span class="built_in">SUM</span>(o.cents), <span class="number">0</span>) <span class="keyword">AS</span> cents</span><br><span class="line"><span class="keyword">FROM</span> customers <span class="keyword">AS</span> c</span><br><span class="line"><span class="keyword">LEFT</span> <span class="keyword">JOIN</span> orders <span class="keyword">AS</span> o <span class="keyword">ON</span> o.customer_id <span class="operator">=</span> c.id <span class="keyword">AND</span> o.status <span class="operator">=</span> <span class="string">&#x27;paid&#x27;</span></span><br><span class="line"><span class="keyword">GROUP</span> <span class="keyword">BY</span> c.id, c.name</span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> c.id;</span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>name</th>
+<th align="right">purchases</th>
+<th align="right">cents</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ada</td>
+<td align="right">2</td>
+<td align="right">750</td>
+</tr>
+<tr>
+<td>Ben</td>
+<td align="right">0</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>Cy</td>
+<td align="right">0</td>
+<td align="right">0</td>
+</tr>
+</tbody></table>
+<p>Ben’s pending order doesn’t match the <code>ON</code> condition, so the <code>LEFT JOIN</code> returns a row for Ben with <code>NULL</code> in the order columns, just as it does for Cy. <code>COUNT(o.id)</code> skips the null ID, and <code>COALESCE</code> turns the missing sum into zero. With <code>COUNT(*)</code> instead, you’d see one purchase for each of them.</p>
+<p>Now move <code>o.status = &#39;paid&#39;</code> to a <code>WHERE</code> clause before <code>GROUP BY</code>, leaving only the customer ID comparison in <code>ON</code>. Ben’s row has status <code>pending</code> and Cy’s has <code>NULL</code>. Neither passes the filter, so only Ada is left.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/sql-left-join-on-vs-where.svg" alt="With the status check in ON" style="width:640px;"/></div><span class="image-caption">With the status check in ON</span></div>
+
+<p>Compare the third and fourth rows on each side: <code>ON</code> keeps them as <code>NULL</code> rows, while <code>WHERE</code> discards them before <code>GROUP BY</code> sees them.</p>
+<h2 id="Latest-Order-per-Customer"><a href="#Latest-Order-per-Customer" class="headerlink" title="Latest Order per Customer"></a>Latest Order per Customer</h2><p>To show whether a customer has any order at all, look at the history before filtering by status. <code>ROW_NUMBER()</code> numbers each customer’s orders from one, most recent first.</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">WITH</span> ranked <span class="keyword">AS</span> (</span><br><span class="line">    <span class="keyword">SELECT</span> customer_id, id, status,</span><br><span class="line">           <span class="built_in">ROW_NUMBER</span>() <span class="keyword">OVER</span> (</span><br><span class="line">               <span class="keyword">PARTITION</span> <span class="keyword">BY</span> customer_id <span class="keyword">ORDER</span> <span class="keyword">BY</span> placed <span class="keyword">DESC</span>, id <span class="keyword">DESC</span></span><br><span class="line">           ) <span class="keyword">AS</span> position_in_history</span><br><span class="line">    <span class="keyword">FROM</span> orders</span><br><span class="line">)</span><br><span class="line"><span class="keyword">SELECT</span> customer_id, id, status</span><br><span class="line"><span class="keyword">FROM</span> ranked</span><br><span class="line"><span class="keyword">WHERE</span> position_in_history <span class="operator">=</span> <span class="number">1</span></span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> customer_id;</span><br></pre></td></tr></table></figure>
+
+<p>You’ll get <code>(1, 11, paid)</code> for Ada and <code>(2, 12, pending)</code> for Ben. Cy has no order to rank. To keep Cy in a combined report, join the totals to <code>ranked</code> with another <code>LEFT JOIN</code> and put <code>position_in_history = 1</code> in <code>ON</code>, as we did with the payment status.</p>
+<p>Ada gets order <code>11</code> rather than <code>10</code> because both share a date and <code>id DESC</code> breaks the tie. The dates sort correctly as text because they all use <code>YYYY-MM-DD</code>. If you need to know which order actually came in later that day, store the time as well.</p>
+<p>For a comparison with the previous order, see <a href="/2024/08/15/what-is-lag-in-sql/">how to use <code>LAG()</code> in SQL</a> (in Chinese).</p>
+<p><a target="_blank" rel="noopener" href="https://www.sqlite.org/lang_select.html">SQLite: SELECT processing</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/tutorial-window.html">PostgreSQL: Window functions</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Sample-Data"><span class="toc-text">Sample Data</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Paid-Totals-for-Every-Customer"><span class="toc-text">Paid Totals for Every Customer</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Latest-Order-per-Customer"><span class="toc-text">Latest Order per Customer</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,180 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OAuth 2.0 vs OpenID Connect | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how OAuth 2.0 grants access to an API, how OpenID Connect adds sign-in on top, and which token a calendar app should send where.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OAuth 2.0 vs OpenID Connect">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/oauth2-vs-oidc/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how OAuth 2.0 grants access to an API, how OpenID Connect adds sign-in on top, and which token a calendar app should send where.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/oauth2-vs-oidc-code-flow.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-12-06T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/oauth2-vs-oidc-code-flow.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>OAuth 2.0 vs OpenID Connect</h1>
+    
+    <div class="meta">Identity &middot; Updated Dec 6, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Let’s say you’ve added <strong>Sign in with Google</strong> to your web application. Now you’d like to display the user’s upcoming meetings on the home page as well.</p>
+<p>If you request access to Google Calendar along with the <code>openid</code> scope, you’ll notice two tokens in the token response: <code>id_token</code> and <code>access_token</code>. We already know who signed in. So why do we need another token to retrieve the meetings? Let’s see what OAuth 2.0 and OpenID Connect each do, and follow both tokens through a calendar app.</p>
+<h2 id="What-Are-OAuth-2-0-and-OpenID-Connect"><a href="#What-Are-OAuth-2-0-and-OpenID-Connect" class="headerlink" title="What Are OAuth 2.0 and OpenID Connect?"></a>What Are OAuth 2.0 and OpenID Connect?</h2><p><strong>OAuth 2.0</strong> is an authorization framework, published as <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6749">RFC 6749</a> in 2012. It lets a user grant an application limited access to a resource, such as their calendar, without giving the application their password. The result is an <em>access token</em> that the application presents to an API.</p>
+<p><strong>OpenID Connect (OIDC)</strong> is an identity layer built on top of OAuth 2.0, published by the OpenID Foundation in 2014. It uses the same flows, but when the application requests the <code>openid</code> scope, the provider also returns an <em>ID token</em>. That’s a signed <a href="/handbook/concepts/jwt/">JWT</a> that tells the application who the user is and how they signed in.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Mechanism</th>
+<th>Token</th>
+<th>Consumer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Who signed in to this app?</td>
+<td>OpenID Connect</td>
+<td>ID token</td>
+<td>The client application</td>
+</tr>
+<tr>
+<td>May this request read events?</td>
+<td>OAuth 2.0</td>
+<td>Access token</td>
+<td>The calendar API (resource server)</td>
+</tr>
+</tbody></table>
+<p>In short: OAuth 2.0 answers “what may this app do?”, and OIDC answers “who is the user?”.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Before OIDC, many applications used OAuth 2.0 alone for sign-in. They’d get an access token and call a profile API to find out who the user was. That worked, but every provider did it differently, and an access token issued to one app could sometimes be replayed to sign in to another. An access token says nothing about which client it was meant for.</p>
+<p>OIDC fixes that by standardizing the ID token. Its <code>aud</code> claim names your client, its <code>nonce</code> ties it to your sign-in request, and its <code>iss</code> and <code>sub</code> identify the user in a stable way. With OIDC you can support several providers using one library.</p>
+<p>You still need OAuth 2.0 to call APIs. The <code>openid</code> scope doesn’t grant permission to read a single calendar event. You have to request a calendar scope too, and the user has to consent to it.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="The client uses the ID token for sign-in and presents the access token to the intended API.">
+  
+    <rect x="100" y="10" width="120" height="35" rx="8"/>
+    <text x="160" y="32">Provider</text>
+    <path d="M160 45v12H76v12m84-12h84v12M76 91v16l-5-5m5 5 5-5M244 91v16l-5-5m5 5 5-5"/>
+    <text x="76" y="84">ID token</text><text x="244" y="84">Access token</text>
+    <text x="76" y="129">Client app</text><text x="244" y="129">API via client</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows where the two tokens go. Your application receives both, but only the access token leaves for the API.</p>
+<p>Both arrive through the <em>authorization code flow with PKCE</em> (Proof Key for Code Exchange, <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7636">RFC 7636</a>). Here’s the full sequence:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/oauth2-vs-oidc-code-flow.svg" alt="The calendar app signs in with PKCE" style="width:640px;"/></div><span class="image-caption">The calendar app signs in with PKCE</span></div>
+
+<ol>
+<li>The app generates a random <code>code_verifier</code>, hashes it into a <code>code_challenge</code>, and sends the browser to Google’s authorization endpoint with the challenge, the requested scopes, a <code>state</code> and a <code>nonce</code>.</li>
+<li>Google signs the user in, asks for consent, and redirects back to <code>/callback</code> with a short-lived authorization code.</li>
+<li>The app’s back end sends the code and the original <code>code_verifier</code> to the token endpoint. A stolen code is useless without the verifier.</li>
+<li>The token endpoint returns an ID token and an access token (and possibly a refresh token).</li>
+<li>The app validates the ID token: signature, <code>iss</code>, <code>aud</code> equal to its client ID, <code>exp</code> and <code>nonce</code>. Then it creates its own session.</li>
+<li>To load meetings, the app sends the access token in an <code>Authorization: Bearer</code> header to the Calendar API.</li>
+<li>The API checks that the token allows reading events and returns them.</li>
+</ol>
+<p>Notice that steps 1 to 4 are the same OAuth 2.0 flow you’d use without sign-in. Step 5 exists only because of OIDC, and the green arrows at the bottom are pure OAuth 2.0: the access token goes to the API, the ID token never does.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s build the request from step 1. This Node.js 18+ script uses only the built-in <code>crypto</code> module. Save it as <code>pkce-url.mjs</code> and run <code>node pkce-url.mjs</code>.</p>
+<figure class="highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> &#123; createHash, randomBytes &#125; <span class="keyword">from</span> <span class="string">&#x27;node:crypto&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> verifier = <span class="title function_">randomBytes</span>(<span class="number">32</span>).<span class="title function_">toString</span>(<span class="string">&#x27;base64url&#x27;</span>);</span><br><span class="line"><span class="keyword">const</span> challenge = <span class="title function_">createHash</span>(<span class="string">&#x27;sha256&#x27;</span>).<span class="title function_">update</span>(verifier).<span class="title function_">digest</span>(<span class="string">&#x27;base64url&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> url = <span class="keyword">new</span> <span class="title function_">URL</span>(<span class="string">&#x27;https://accounts.google.com/o/oauth2/v2/auth&#x27;</span>);</span><br><span class="line">url.<span class="property">search</span> = <span class="keyword">new</span> <span class="title class_">URLSearchParams</span>(&#123;</span><br><span class="line">  <span class="attr">client_id</span>: <span class="string">&#x27;YOUR_CLIENT_ID.apps.googleusercontent.com&#x27;</span>,</span><br><span class="line">  <span class="attr">redirect_uri</span>: <span class="string">&#x27;http://localhost:3000/callback&#x27;</span>,</span><br><span class="line">  <span class="attr">response_type</span>: <span class="string">&#x27;code&#x27;</span>,</span><br><span class="line">  <span class="attr">scope</span>: <span class="string">&#x27;openid email https://www.googleapis.com/auth/calendar.events.readonly&#x27;</span>,</span><br><span class="line">  <span class="attr">code_challenge</span>: challenge,</span><br><span class="line">  <span class="attr">code_challenge_method</span>: <span class="string">&#x27;S256&#x27;</span>,</span><br><span class="line">  <span class="attr">state</span>: <span class="title function_">randomBytes</span>(<span class="number">16</span>).<span class="title function_">toString</span>(<span class="string">&#x27;base64url&#x27;</span>),</span><br><span class="line">  <span class="attr">nonce</span>: <span class="title function_">randomBytes</span>(<span class="number">16</span>).<span class="title function_">toString</span>(<span class="string">&#x27;base64url&#x27;</span>),</span><br><span class="line">&#125;);</span><br><span class="line"></span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;Keep on the server:&#x27;</span>, &#123; verifier &#125;);</span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;Send the browser to:\n&#x27;</span> + url);</span><br></pre></td></tr></table></figure>
+
+<p>The output looks like this. The random values change on every run.</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">Keep on the server: &#123; verifier: &#x27;nXBLamdphnG_dLqbE-vBAryD13ZF56_R2C5yY8c2oq4&#x27; &#125;</span><br><span class="line">Send the browser to:</span><br><span class="line">https://accounts.google.com/o/oauth2/v2/auth?client_id=YOUR_CLIENT_ID.apps.googleusercontent.com&amp;redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcallback&amp;response_type=code&amp;scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.events.readonly&amp;code_challenge=IbizriwCrbnXoNP-05AZRitk6Rla3d0KSOgzSIYW_p8&amp;code_challenge_method=S256&amp;state=Hopv4lVorz1OV986Sh7w1Q&amp;nonce=FtovLr8TM_SPKlJLBTUunQ</span><br></pre></td></tr></table></figure>
+
+<p>Look at the <code>scope</code> parameter. <code>openid email</code> is the OIDC part. <code>calendar.events.readonly</code> is the OAuth 2.0 part, one of the <a target="_blank" rel="noopener" href="https://developers.google.com/workspace/calendar/api/auth">Calendar API scopes</a>. To finish the flow, you’d register a client in Google Cloud, replace the placeholder client ID, and handle <code>/callback</code>. In practice, let a certified OIDC library do steps 2 to 5 for you rather than writing the validation yourself.</p>
+<p>Once you have the tokens, the calendar call uses only the access token:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">curl -H <span class="string">&quot;Authorization: Bearer <span class="variable">$ACCESS_TOKEN</span>&quot;</span> \</span><br><span class="line">  <span class="string">&quot;https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=5&quot;</span></span><br></pre></td></tr></table></figure>
+
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Use <strong>OIDC</strong> when your application needs to know who the user is: sign-in, single sign-on across apps, or linking a social login to a local account. Use <strong>OAuth 2.0</strong> when your application calls an API on the user’s behalf. A calendar app that does both needs both, and gets them from one flow.</p>
+<p>OAuth 2.0 alone also fits machine-to-machine calls through the client credentials grant, where there’s no user to identify at all.</p>
+<p>Watch out for these pitfalls:</p>
+<ul>
+<li><strong>Sending the ID token to an API.</strong> Its audience is your client, not the API. If the Calendar API reports insufficient permissions, check the scopes the user actually granted. Switching tokens won’t fix it.</li>
+<li><strong>Decoding the access token.</strong> It may be opaque to your app. Treat it as a string and let the API interpret it.</li>
+<li><strong>Identifying users by email.</strong> Users can change their email address. Use the validated <code>iss</code> and <code>sub</code> together as the account key.</li>
+<li><strong>Skipping PKCE, <code>state</code> or <code>nonce</code>.</strong> The <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9700">OAuth 2.0 Security Best Current Practice</a> recommends PKCE for every client type. <code>state</code> protects the callback and <code>nonce</code> binds the ID token to your request.</li>
+<li><strong>Requesting broad scopes.</strong> Ask for <code>calendar.events.readonly</code> if you only display meetings. Users consent more readily to narrow scopes.</li>
+</ul>
+<p>If you’d like to host the sign-in service for your own web and mobile apps, here’s <a href="/2026/12/05/deploying-logto-server-on-aws/">how to deploy Logto on AWS</a>.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>OAuth 2.0 gives an application an access token to call an API on a user’s behalf. OpenID Connect adds an ID token so the application knows who signed in. One authorization code flow with PKCE can return both.</p>
+<p>Keep the ID token in your app and send the access token to the API. Next time the calendar comes back empty after a successful sign-in, check the granted scopes before you check the tokens.</p>
+<p><a target="_blank" rel="noopener" href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6749">OAuth 2.0</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-OAuth-2-0-and-OpenID-Connect"><span class="toc-text">What Are OAuth 2.0 and OpenID Connect?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

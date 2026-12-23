@@ -1,0 +1,201 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kafka vs RabbitMQ | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how Kafka&#39;s retained log and RabbitMQ&#39;s acknowledged queues differ, and which one fits trip events and driver dispatch jobs in a ride-hailing app.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kafka vs RabbitMQ">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/kafka-vs-rabbitmq/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how Kafka&#39;s retained log and RabbitMQ&#39;s acknowledged queues differ, and which one fits trip events and driver dispatch jobs in a ride-hailing app.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/kafka-trip-log-vs-dispatch-queue.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2025-03-02T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/kafka-trip-log-vs-dispatch-queue.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Kafka vs RabbitMQ</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Mar 2, 2025</div>
+    
+    <div class="prose comparisons">
+      <p>A ride-hailing app sends two very different kinds of messages. Trip events such as <code>TripRequested</code>, <code>DriverAssigned</code> and <code>TripCompleted</code> describe what happened, and pricing, fraud detection and analytics all want to read them. Dispatch jobs such as “offer trip <code>t-9031</code> to driver <code>512</code>“ describe work that exactly one dispatcher should do, quickly, and then forget.</p>
+<p>Both Apache Kafka and RabbitMQ can carry these messages. The question is what should happen to a message after someone has processed it. Let’s take a look at how each broker answers that, then solve the same requirement with both.</p>
+<h2 id="What-Is-Kafka"><a href="#What-Is-Kafka" class="headerlink" title="What Is Kafka?"></a>What Is Kafka?</h2><p><a target="_blank" rel="noopener" href="https://kafka.apache.org/documentation/#design">Apache Kafka</a> is a distributed event streaming platform. It was built at LinkedIn to move activity data, open-sourced in 2011 and later became a top-level Apache project. Its core model is a <strong>partitioned, append-only log</strong>: producers append records to a topic, the topic is split into partitions, and each consumer group keeps its own offset in each partition. Reading a record doesn’t remove it. Retention by time or size, or log compaction by key, decides how long records stay. Since Kafka 4.0, clusters run in KRaft mode without ZooKeeper, and Kafka 4.2 made <a target="_blank" rel="noopener" href="https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/">share groups</a> (queue-style consumption with per-record acknowledgement) production-ready.</p>
+<h2 id="What-Is-RabbitMQ"><a href="#What-Is-RabbitMQ" class="headerlink" title="What Is RabbitMQ?"></a>What Is RabbitMQ?</h2><p><a target="_blank" rel="noopener" href="https://www.rabbitmq.com/docs">RabbitMQ</a> is a message broker written in Erlang and first released in 2007. It started as an implementation of AMQP 0-9-1 and now also speaks AMQP 1.0, MQTT and STOMP. Its core model is <strong>routing to queues</strong>: producers publish to an exchange, bindings route each message to one or more queues, and consumers receive deliveries and acknowledge them. Once a consumer <a target="_blank" rel="noopener" href="https://www.rabbitmq.com/docs/confirms">acknowledges</a> a message, it leaves the queue. Quorum queues replicate data with Raft, and <a target="_blank" rel="noopener" href="https://www.rabbitmq.com/docs/streams">streams</a> add an append-only, replayable log when you need one.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Kafka</th>
+<th>RabbitMQ</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Core model</td>
+<td>Partitioned log; records stay until retention or compaction removes them.</td>
+<td>Exchanges route messages to queues; acknowledged messages are removed.</td>
+</tr>
+<tr>
+<td>Consumer progress</td>
+<td>Each consumer group commits an offset per partition.</td>
+<td>Each delivery is acknowledged, rejected or requeued individually.</td>
+</tr>
+<tr>
+<td>Ordering</td>
+<td>Ordered within a partition; choose the key carefully.</td>
+<td>FIFO per queue, but several consumers and redeliveries change completion order.</td>
+</tr>
+<tr>
+<td>Routing</td>
+<td>Topic and key choose the partition; filtering happens in consumers.</td>
+<td>Direct, topic, fanout and headers exchanges route on the broker.</td>
+</tr>
+<tr>
+<td>Performance and scale</td>
+<td>Built for high sustained throughput with batching and sequential disk writes; scale by adding partitions and brokers.</td>
+<td>Low-latency delivery of individual messages; scale with more queues and consumers, and <code>prefetch</code> limits.</td>
+</tr>
+<tr>
+<td>Per-message features</td>
+<td>Retries and delays are usually built in the consumer or with extra topics.</td>
+<td>TTL, dead-lettering, priorities and delivery limits are broker features.</td>
+</tr>
+<tr>
+<td>Ecosystem</td>
+<td>Kafka Connect, Kafka Streams and a large stream-processing ecosystem.</td>
+<td>Many client libraries, plugins and protocols; Shovel and Federation link brokers.</td>
+</tr>
+<tr>
+<td>Operations and cost</td>
+<td>Plan partitions, retention storage and consumer lag monitoring.</td>
+<td>Watch queue depth, unacknowledged counts and memory alarms.</td>
+</tr>
+</tbody></table>
+<p>Notice the “Consumer progress” row. In Kafka, progress belongs to the reader. In RabbitMQ, progress changes the queue itself. Most of the other rows follow from that difference. If you’re curious why Kafka handles high volumes so well, <a href="/2019/02/16/kafka-high-throughput-low-latency/">this earlier post on Kafka’s throughput and latency</a> (in Chinese) walks through the design.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>Here’s the requirement. When a rider requests a trip in city <code>17</code>:</p>
+<ol>
+<li>Offer the trip to a nearby driver. One dispatcher must handle each offer, an offer older than 15 seconds is useless, and a crashed dispatcher shouldn’t lose it.</li>
+<li>Record every trip event so pricing can recalculate last week’s surge multipliers after a bug fix, without disturbing the fraud model reading the same events.</li>
+</ol>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/kafka-trip-log-vs-dispatch-queue.svg" alt="Kafka keeps trip events in a log read by pricing and fraud groups at different offsets" style="width:640px;"/></div><span class="image-caption">Kafka keeps trip events in a log read by pricing and fraud groups at different offsets</span></div>
+
+<p>Let’s start with the trip events in Kafka. Produce them to a <code>trip-events</code> topic keyed by trip ID, so every event for one trip lands in the same partition and stays in order. The fraud model and pricing use different consumer groups. After fixing the surge calculation, start a new group at last Monday and write the results to a separate table:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \</span><br><span class="line">  --group surge-backfill --topic trip-events \</span><br><span class="line">  --reset-offsets --to-datetime 2026-12-14T00:00:00.000 --execute</span><br></pre></td></tr></table></figure>
+
+<p>The group must have no active members when you reset it. Did this touch the fraud model’s position? No. Each group moves only its own offsets. One detail that’s easy to miss: if <code>retention.ms</code> keeps only three days of events, resetting to last Monday can’t bring the older records back. Check the topic settings before you promise a backfill.</p>
+<p>Now the dispatch jobs in RabbitMQ. A topic exchange routes <code>dispatch.city.17</code> to a quorum queue for that city. The broker can drop stale offers and stop endlessly retrying a job that keeps crashing workers. Here’s a consumer using the Python <code>pika</code> client:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> pika</span><br><span class="line"></span><br><span class="line">connection = pika.BlockingConnection(pika.ConnectionParameters(<span class="string">&quot;localhost&quot;</span>))</span><br><span class="line">channel = connection.channel()</span><br><span class="line">channel.queue_declare(</span><br><span class="line">    queue=<span class="string">&quot;dispatch.city-17&quot;</span>,</span><br><span class="line">    durable=<span class="literal">True</span>,</span><br><span class="line">    arguments=&#123;<span class="string">&quot;x-queue-type&quot;</span>: <span class="string">&quot;quorum&quot;</span>, <span class="string">&quot;x-message-ttl&quot;</span>: <span class="number">15000</span>, <span class="string">&quot;x-delivery-limit&quot;</span>: <span class="number">3</span>&#125;,</span><br><span class="line">)</span><br><span class="line">channel.basic_qos(prefetch_count=<span class="number">1</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">on_offer</span>(<span class="params">ch, method, properties, body</span>):</span><br><span class="line">    send_offer_to_driver(body)  <span class="comment"># your dispatch logic</span></span><br><span class="line">    ch.basic_ack(delivery_tag=method.delivery_tag)</span><br><span class="line"></span><br><span class="line">channel.basic_consume(queue=<span class="string">&quot;dispatch.city-17&quot;</span>, on_message_callback=on_offer)</span><br><span class="line">channel.start_consuming()</span><br></pre></td></tr></table></figure>
+
+<p><code>prefetch_count=1</code> means a dispatcher holds one unacknowledged offer at a time, so a slow worker doesn’t hoard jobs. If the worker dies before <code>basic_ack</code>, RabbitMQ redelivers the offer to another dispatcher. Could the same driver then get the offer twice? Yes, so make <code>send_offer_to_driver</code> check whether the trip already has an open offer.</p>
+<p>What if we swapped the brokers? Dispatch in Kafka would need a timeout and retry design in the consumer, or the newer share groups. Trip history in RabbitMQ would use a stream rather than a classic or quorum queue. Both are possible, just with more of the work on your side.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Replay retained events</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Kafka
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Route work to workers</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            RabbitMQ
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>Kafka</strong> when several independent consumers need the same history and you’ll want to replay it, as with trip events, audit trails and analytics pipelines. Choose <strong>RabbitMQ</strong> when each message is a task for one worker and you want the broker to handle routing, acknowledgements, TTL and dead-lettering, as with dispatch offers, notifications and background jobs.</p>
+<p>Many ride-hailing-sized systems run both. If you already operate one of them, try the other workload on it first: a RabbitMQ stream for trip history, or a Kafka share group for dispatch. Rebuild a week of surge pricing while new trips arrive, then kill a dispatcher mid-offer. Add a second broker only if the first one can’t pass both tests at a reasonable operating cost.</p>
+<p><a target="_blank" rel="noopener" href="https://kafka.apache.org/documentation/#design">Kafka design</a> · <a target="_blank" rel="noopener" href="https://www.rabbitmq.com/docs/confirms">RabbitMQ acknowledgements</a> · <a target="_blank" rel="noopener" href="https://www.rabbitmq.com/docs/quorum-queues">RabbitMQ quorum queues</a> · <a target="_blank" rel="noopener" href="https://www.rabbitmq.com/docs/streams">RabbitMQ streams</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Kafka"><span class="toc-text">What Is Kafka?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-RabbitMQ"><span class="toc-text">What Is RabbitMQ?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,167 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQL | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Join tables, group results, handle NULL and rank rows with window functions.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SQL">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/sql/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Join tables, group results, handle NULL and rank rows with window functions.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2025-01-01T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>SQL</h1>
+    
+    <div class="meta">Data &amp; Text &middot; Updated Jan 1, 2025</div>
+    
+    <div class="prose cheat-sheets">
+      <p>Cy hasn’t placed an order yet. Should the sales report show zero purchases or leave Cy out altogether? Let’s keep all three customers and see why <code>COUNT(*)</code> gives us the wrong answer here.</p>
+
+      
+      
+      <h2 id="Try-a-query-without-creating-tables"><a href="#Try-a-query-without-creating-tables" class="headerlink" title="Try a query without creating tables"></a>Try a query without creating tables</h2><p>Run this in PostgreSQL. The two <code>VALUES</code> lists act as small tables for this statement only.</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">WITH</span> customers(id, name) <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">VALUES</span> (<span class="number">1</span>, <span class="string">&#x27;Ada&#x27;</span>), (<span class="number">2</span>, <span class="string">&#x27;Ben&#x27;</span>), (<span class="number">3</span>, <span class="string">&#x27;Cy&#x27;</span>)</span><br><span class="line">), orders(id, customer_id, amount) <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">VALUES</span> (<span class="number">10</span>, <span class="number">1</span>, <span class="number">20</span>), (<span class="number">11</span>, <span class="number">1</span>, <span class="number">30</span>), (<span class="number">12</span>, <span class="number">2</span>, <span class="number">15</span>)</span><br><span class="line">)</span><br><span class="line"><span class="keyword">SELECT</span> c.name, <span class="built_in">COUNT</span>(o.id) <span class="keyword">AS</span> purchases,</span><br><span class="line">       <span class="built_in">COALESCE</span>(<span class="built_in">SUM</span>(o.amount), <span class="number">0</span>) <span class="keyword">AS</span> total</span><br><span class="line"><span class="keyword">FROM</span> customers c</span><br><span class="line"><span class="keyword">LEFT</span> <span class="keyword">JOIN</span> orders o <span class="keyword">ON</span> o.customer_id <span class="operator">=</span> c.id</span><br><span class="line"><span class="keyword">GROUP</span> <span class="keyword">BY</span> c.id, c.name</span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> total <span class="keyword">DESC</span>, c.id;</span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>name</th>
+<th align="right">purchases</th>
+<th align="right">total</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ada</td>
+<td align="right">2</td>
+<td align="right">50</td>
+</tr>
+<tr>
+<td>Ben</td>
+<td align="right">1</td>
+<td align="right">15</td>
+</tr>
+<tr>
+<td>Cy</td>
+<td align="right">0</td>
+<td align="right">0</td>
+</tr>
+</tbody></table>
+<p>Try replacing <code>COUNT(o.id)</code> with <code>COUNT(*)</code>. Cy now has one purchase! The <code>LEFT JOIN</code> keeps a row for Cy, but the order ID is <code>NULL</code>. <code>COUNT(*)</code> counts that row and <code>COUNT(o.id)</code> skips it.</p>
+<p>To count only orders above 20, add <code>AND o.amount &gt; 20</code> to <code>ON</code>. Ben and Cy should both show zero. Put the same condition in <code>WHERE</code> and only Ada remains.</p>
+<h2 id="Choose-the-clause"><a href="#Choose-the-clause" class="headerlink" title="Choose the clause"></a>Choose the clause</h2><table>
+<thead>
+<tr>
+<th>Goal</th>
+<th>Fragment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Match only rows present on both sides</td>
+<td><code>INNER JOIN orders o ON o.customer_id = c.id</code></td>
+</tr>
+<tr>
+<td>Filter before grouping</td>
+<td><code>WHERE amount &gt;= 20</code></td>
+</tr>
+<tr>
+<td>Find missing values</td>
+<td><code>WHERE amount IS NULL</code></td>
+</tr>
+<tr>
+<td>Filter groups</td>
+<td><code>HAVING SUM(amount) &gt; 25</code></td>
+</tr>
+<tr>
+<td>Get a stable top ten</td>
+<td><code>ORDER BY amount DESC, id LIMIT 10</code></td>
+</tr>
+<tr>
+<td>Remove duplicate customer IDs</td>
+<td><code>SELECT DISTINCT customer_id FROM orders</code></td>
+</tr>
+</tbody></table>
+<h2 id="Keep-the-largest-order-per-customer"><a href="#Keep-the-largest-order-per-customer" class="headerlink" title="Keep the largest order per customer"></a>Keep the largest order per customer</h2><figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">WITH</span> orders(id, customer_id, amount) <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">VALUES</span> (<span class="number">10</span>, <span class="number">1</span>, <span class="number">20</span>), (<span class="number">11</span>, <span class="number">1</span>, <span class="number">30</span>), (<span class="number">12</span>, <span class="number">2</span>, <span class="number">15</span>)</span><br><span class="line">), ranked <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">SELECT</span> <span class="operator">*</span>, <span class="built_in">ROW_NUMBER</span>() <span class="keyword">OVER</span> (</span><br><span class="line">    <span class="keyword">PARTITION</span> <span class="keyword">BY</span> customer_id <span class="keyword">ORDER</span> <span class="keyword">BY</span> amount <span class="keyword">DESC</span>, id</span><br><span class="line">  ) <span class="keyword">AS</span> position</span><br><span class="line">  <span class="keyword">FROM</span> orders</span><br><span class="line">)</span><br><span class="line"><span class="keyword">SELECT</span> <span class="operator">*</span> <span class="keyword">FROM</span> ranked <span class="keyword">WHERE</span> position <span class="operator">=</span> <span class="number">1</span> <span class="keyword">ORDER</span> <span class="keyword">BY</span> customer_id;</span><br></pre></td></tr></table></figure>
+
+<p>You’ll get orders 11 and 12. If Ada places another order for 30, the smaller ID wins the tie. To show both orders, use <code>RANK()</code> and order the window by amount alone.</p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/sql-select.html">PostgreSQL SELECT reference</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Try-a-query-without-creating-tables"><span class="toc-text">Try a query without creating tables</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Choose-the-clause"><span class="toc-text">Choose the clause</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Keep-the-largest-order-per-customer"><span class="toc-text">Keep the largest order per customer</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

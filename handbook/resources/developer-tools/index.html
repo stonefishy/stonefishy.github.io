@@ -1,0 +1,137 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Developer Tools | Andrewsy&#39;s Space</title>
+  <meta name="description" content="A curated list of browser, HTTP, JSON, search and terminal tools that speed up everyday debugging, with where to start in each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Developer Tools">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/resources/developer-tools/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="A curated list of browser, HTTP, JSON, search and terminal tools that speed up everyday debugging, with where to start in each.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-23T03:13:21.124Z">
+<meta property="article:modified_time" content="2025-07-17T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/resources/">Resources</a>
+    <h1>Developer Tools</h1>
+    
+    <div class="meta">Tools &middot; Updated Jul 17, 2025</div>
+    
+    <div class="prose resources">
+      <p>Most debugging sessions use the same handful of tools: the browser’s Network panel to see what was requested, an HTTP client to repeat the request, something to slice the JSON that comes back, and a fast way to find the code involved.</p>
+<p>This list covers those everyday jobs. Every tool here is free, works on Linux, macOS and Windows, and does one thing well enough that you’ll reach for it daily. I’ve skipped full IDEs and paid API platforms; they’re useful, but they aren’t what you open when you just need an answer from a response.</p>
+
+      
+      
+      <h2 id="Browser-Debugging"><a href="#Browser-Debugging" class="headerlink" title="Browser Debugging"></a>Browser Debugging</h2><h3 id="Chrome-DevTools-Network-Panel"><a href="#Chrome-DevTools-Network-Panel" class="headerlink" title="Chrome DevTools Network Panel"></a>Chrome DevTools Network Panel</h3><p>The <a target="_blank" rel="noopener" href="https://developer.chrome.com/docs/devtools/network/">Network panel</a> in Chrome DevTools records every request the page makes, with headers, timing and response bodies.</p>
+<p><strong>Best for:</strong> finding out what the browser actually sent, as opposed to what you think the code sends.</p>
+<p><strong>Why I recommend it:</strong> You can filter by request type, see the <strong>Initiator</strong> that triggered a call and copy any request as a <code>curl</code> command. That last feature turns “it fails in the browser” into a command you can rerun and change.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://developer.chrome.com/docs/devtools/network/reference">Network features reference</a>, especially the sections on filtering and copying requests.</p>
+<h2 id="HTTP-Clients"><a href="#HTTP-Clients" class="headerlink" title="HTTP Clients"></a>HTTP Clients</h2><h3 id="curl"><a href="#curl" class="headerlink" title="curl"></a>curl</h3><p><a target="_blank" rel="noopener" href="https://curl.se/docs/manpage.html">curl</a> is the command-line tool for transferring data over HTTP and many other protocols.</p>
+<p><strong>Best for:</strong> reproducing a request exactly, including headers, method and body, in scripts or CI.</p>
+<p><strong>Why I recommend it:</strong> It’s installed almost everywhere, and flags such as <code>-D -</code> (print response headers) and <code>-w</code> (print timing and status) answer most “what did the server return?” questions. Remember that curl doesn’t enforce CORS, so a request that works here can still be blocked in the browser.</p>
+<p><strong>Start with:</strong> the free book <a target="_blank" rel="noopener" href="https://everything.curl.dev/">Everything curl</a>, then the man page sections for <code>-H</code>, <code>-D</code> and <code>-w</code>.</p>
+<h3 id="HTTPie"><a href="#HTTPie" class="headerlink" title="HTTPie"></a>HTTPie</h3><p><a target="_blank" rel="noopener" href="https://httpie.io/docs/cli">HTTPie</a> is a command-line HTTP client with a simpler syntax and formatted, colored output.</p>
+<p><strong>Best for:</strong> exploring a JSON API by hand.</p>
+<p><strong>Why I recommend it:</strong> <code>http POST :8080/api/items title=&quot;Rotate logs&quot;</code> builds the JSON body for you, and responses are readable without piping through another tool. Its <a target="_blank" rel="noopener" href="https://httpie.io/docs/cli/sessions">sessions</a> keep auth headers and cookies between requests.</p>
+<p><strong>Start with:</strong> the <strong>Request items</strong> section of the CLI docs.</p>
+<h2 id="JSON-and-Text"><a href="#JSON-and-Text" class="headerlink" title="JSON and Text"></a>JSON and Text</h2><h3 id="jq"><a href="#jq" class="headerlink" title="jq"></a>jq</h3><p><a target="_blank" rel="noopener" href="https://jqlang.org/manual/">jq</a> is a command-line processor for filtering and transforming JSON.</p>
+<p><strong>Best for:</strong> pulling a few fields out of a large API response or log file.</p>
+<p><strong>Why I recommend it:</strong> One expression like <code>.items | length</code> or <code>.items[] | select(.status == &quot;failed&quot;)</code> replaces scrolling through thousands of lines. It also works well in shell scripts and CI steps.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://jqlang.org/tutorial/">jq tutorial</a>, then the practical examples in <a href="/handbook/recipes/parse-json-with-jq/">Parse JSON with jq</a>.</p>
+<h3 id="ripgrep"><a href="#ripgrep" class="headerlink" title="ripgrep"></a>ripgrep</h3><p><a target="_blank" rel="noopener" href="https://github.com/BurntSushi/ripgrep">ripgrep</a> (<code>rg</code>) is a fast recursive search tool for code and text.</p>
+<p><strong>Best for:</strong> finding every caller of an endpoint, config key or error message in a large repository.</p>
+<p><strong>Why I recommend it:</strong> It respects <code>.gitignore</code> by default, so you search your source instead of <code>node_modules</code> or build output. Use <code>-F</code> for literal strings such as <code>/api/items?page=</code> to avoid escaping regex characters.</p>
+<p><strong>Start with:</strong> the README’s quick examples, then <code>rg --help</code> for <code>-t</code> (file type) and <code>--hidden</code>.</p>
+<h3 id="fzf"><a href="#fzf" class="headerlink" title="fzf"></a>fzf</h3><p><a target="_blank" rel="noopener" href="https://github.com/junegunn/fzf">fzf</a> is a general-purpose fuzzy finder for the terminal.</p>
+<p><strong>Best for:</strong> quickly picking a file, branch or previous command from a long list.</p>
+<p><strong>Why I recommend it:</strong> Its shell integration replaces <kbd>Ctrl</kbd>+<kbd>R</kbd> history search with a fuzzy, interactive list, and you can pipe any command’s output into it to build small pickers.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://github.com/junegunn/fzf#key-bindings-for-command-line">key bindings for the command line</a> section of the README.</p>
+<h2 id="Git-and-Python-Workflow"><a href="#Git-and-Python-Workflow" class="headerlink" title="Git and Python Workflow"></a>Git and Python Workflow</h2><h3 id="delta"><a href="#delta" class="headerlink" title="delta"></a>delta</h3><p><a target="_blank" rel="noopener" href="https://github.com/dandavison/delta">delta</a> is a syntax-highlighting pager for <code>git diff</code>, <code>git show</code> and similar output.</p>
+<p><strong>Best for:</strong> reviewing changes in the terminal, including side-by-side diffs.</p>
+<p><strong>Why I recommend it:</strong> Word-level highlighting makes a one-character change in a long line easy to spot, which plain <code>git diff</code> output often hides.</p>
+<p><strong>Start with:</strong> <a target="_blank" rel="noopener" href="https://dandavison.github.io/delta/get-started.html">Get started</a> in the delta manual, then <a target="_blank" rel="noopener" href="https://dandavison.github.io/delta/side-by-side-view.html">side-by-side view</a>. Pair it with the <a href="/handbook/cheat-sheets/git/">Git Cheat Sheet</a>.</p>
+<h3 id="uv"><a href="#uv" class="headerlink" title="uv"></a>uv</h3><p><a target="_blank" rel="noopener" href="https://docs.astral.sh/uv/">uv</a> is a fast Python package and project manager from Astral.</p>
+<p><strong>Best for:</strong> running Python helper scripts and managing project dependencies without juggling virtual environments by hand.</p>
+<p><strong>Why I recommend it:</strong> <code>uv run</code> can execute a single script with its dependencies declared inline, which suits the small debugging scripts that otherwise never get a proper environment. There’s a full introduction on this blog: <a href="/2025/04/16/supercharge-your-python-project-with-uv-the-lightning-fast-package-manager/">Supercharge Your Python Project with uv</a>.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://docs.astral.sh/uv/guides/scripts/">Running scripts</a> guide.</p>
+<h2 id="How-to-Choose"><a href="#How-to-Choose" class="headerlink" title="How to Choose"></a>How to Choose</h2><p>Match the tool to the question you’re asking. “What did the browser request?” is the Network panel. “What does the server return for this exact request?” is curl, or HTTPie when you’re exploring by hand. “Which part of this response matters?” is jq, and “where in the code is this handled?” is ripgrep.</p>
+<p>If you only install three, pick curl, jq and ripgrep: they cover most API debugging from request to code. Add fzf and delta once you spend enough time in the terminal that small frictions add up. For references on the HTTP behavior these tools reveal, see <a href="/handbook/resources/useful-websites/">Useful Websites</a>.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Browser-Debugging"><span class="toc-text">Browser Debugging</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Chrome-DevTools-Network-Panel"><span class="toc-text">Chrome DevTools Network Panel</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#HTTP-Clients"><span class="toc-text">HTTP Clients</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#curl"><span class="toc-text">curl</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#HTTPie"><span class="toc-text">HTTPie</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#JSON-and-Text"><span class="toc-text">JSON and Text</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#jq"><span class="toc-text">jq</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#ripgrep"><span class="toc-text">ripgrep</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#fzf"><span class="toc-text">fzf</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Git-and-Python-Workflow"><span class="toc-text">Git and Python Workflow</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#delta"><span class="toc-text">delta</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#uv"><span class="toc-text">uv</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-to-Choose"><span class="toc-text">How to Choose</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

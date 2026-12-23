@@ -1,0 +1,197 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Redis vs Memcached | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare Redis and Memcached on data model, threading, persistence and eviction, then cache article pages and a live &quot;Most read&quot; list on a news site.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Redis vs Memcached">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/redis-vs-memcached/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare Redis and Memcached on data model, threading, persistence and eviction, then cache article pages and a live &quot;Most read&quot; list on a news site.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2025-07-14T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Redis vs Memcached</h1>
+    
+    <div class="meta">Databases &middot; Updated Jul 14, 2025</div>
+    
+    <div class="prose comparisons">
+      <p>A story breaks and thousands of readers open the same article on a news site. Rendering the page means loading the article, its author and its related links from the database, so you cache the rendered HTML. So far, Redis and Memcached will both do the job.</p>
+<p>Now the editors want a <strong>Most read in the last hour</strong> box beside every article, updated as people read. Can we cache that the same way? Let’s look at what each cache is, where they differ, and how they handle both parts of the page.</p>
+<h2 id="What-Is-Redis"><a href="#What-Is-Redis" class="headerlink" title="What Is Redis?"></a>What Is Redis?</h2><p><a target="_blank" rel="noopener" href="https://redis.io/docs/latest/">Redis</a> is an in-memory data structure server created by Salvatore Sanfilippo in 2009. Its core model is a key-value store where values can be <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/data-types/">data types</a> such as strings, hashes, lists, sets, sorted sets and streams, each with its own atomic commands. Commands execute on a single main thread, which is why each one is atomic. Redis can optionally persist data with snapshots or an append-only file, replicate to replicas and shard with Redis Cluster. Licensing changed over time: 7.4 was source-available only, and Redis 8 added <a target="_blank" rel="noopener" href="https://redis.io/legal/licenses/">AGPLv3 as an option</a>. The BSD-licensed fork Valkey, hosted by the Linux Foundation, is a common alternative.</p>
+<h2 id="What-Is-Memcached"><a href="#What-Is-Memcached" class="headerlink" title="What Is Memcached?"></a>What Is Memcached?</h2><p><a target="_blank" rel="noopener" href="https://memcached.org/about">Memcached</a> is a distributed memory caching system written by Brad Fitzpatrick for LiveJournal in 2003. Its core model is deliberately small: a key maps to an opaque blob of bytes with an expiration time. The server is multithreaded, stores items in a slab allocator and evicts the least recently used items when memory runs out. There’s no persistence or server-side replication. Clients spread keys across a pool of independent servers, usually with consistent hashing. It’s BSD-licensed, and the default maximum item size is 1 MB.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Redis</th>
+<th>Memcached</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data model</td>
+<td>Strings, hashes, lists, sets, sorted sets, streams and more.</td>
+<td>Opaque values, plus counters (<code>incr</code>&#x2F;<code>decr</code>) and compare-and-swap.</td>
+</tr>
+<tr>
+<td>Threading and performance</td>
+<td>Single-threaded command execution, optional I&#x2F;O threads; very low latency per command.</td>
+<td>Multithreaded; scales well on many cores for simple get&#x2F;set traffic.</td>
+</tr>
+<tr>
+<td>Updates</td>
+<td>Change part of a value atomically, for example <code>ZINCRBY</code> or <code>HINCRBY</code>.</td>
+<td>Read, modify and write back the whole value, retrying with CAS on conflict.</td>
+</tr>
+<tr>
+<td>Durability</td>
+<td>Optional RDB snapshots and AOF; replicas can take over.</td>
+<td>None; a restarted node starts empty.</td>
+</tr>
+<tr>
+<td>Scaling</td>
+<td>Replication, Sentinel for failover, Redis Cluster for sharding.</td>
+<td>Client-side sharding across independent nodes.</td>
+</tr>
+<tr>
+<td>Memory pressure</td>
+<td><code>maxmemory</code> plus an <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/eviction/">eviction policy</a>, or reject writes.</td>
+<td>LRU eviction per slab class; an item can disappear before its TTL.</td>
+</tr>
+<tr>
+<td>Ecosystem</td>
+<td>Pub&#x2F;sub, Lua scripting, streams, search and JSON in Redis 8.</td>
+<td>Focused cache; widely supported by client libraries and frameworks.</td>
+</tr>
+<tr>
+<td>Operations and cost</td>
+<td>More features to configure: persistence, failover and licensing choice.</td>
+<td>Few settings; memory sizing is most of the work.</td>
+</tr>
+</tbody></table>
+<p>If you’re wondering how a single thread keeps up, <a href="/2024/01/25/why-redis-choose-single-thread/">this earlier post on Redis’s single-threaded design</a> (in Chinese) explains the trade-off.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement for article <code>8812</code>:</p>
+<ol>
+<li>Cache the rendered article body for five minutes.</li>
+<li>Count every view and show the ten most-read articles of the current hour.</li>
+</ol>
+<h3 id="Memcached"><a href="#Memcached" class="headerlink" title="Memcached"></a>Memcached</h3><p>Caching the article body is what Memcached is built for. With the Python <code>pymemcache</code> client:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> pymemcache.client.base <span class="keyword">import</span> Client</span><br><span class="line"></span><br><span class="line">cache = Client((<span class="string">&quot;localhost&quot;</span>, <span class="number">11211</span>))</span><br><span class="line">html = cache.get(<span class="string">&quot;article:8812:html&quot;</span>)</span><br><span class="line"><span class="keyword">if</span> html <span class="keyword">is</span> <span class="literal">None</span>:</span><br><span class="line">    html = render_article(<span class="number">8812</span>)  <span class="comment"># your rendering code</span></span><br><span class="line">    cache.<span class="built_in">set</span>(<span class="string">&quot;article:8812:html&quot;</span>, html, expire=<span class="number">300</span>)</span><br></pre></td></tr></table></figure>
+
+<p>The view count works too: <code>cache.add(&quot;views:8812&quot;, &quot;0&quot;)</code> followed by <code>cache.incr(&quot;views:8812&quot;, 1)</code> is atomic on the server. But which ten articles are on top? Memcached can’t list or sort its keys. You’d write the views to the database or an analytics pipeline, rank them there every minute and cache the finished list under a key such as <code>most-read:html</code>. That’s fine if the editors accept a list that’s a minute old.</p>
+<h3 id="Redis"><a href="#Redis" class="headerlink" title="Redis"></a>Redis</h3><p>The article body looks almost the same: <code>SET article:8812:html &quot;&lt;html&gt;&quot; EX 300</code>. For the ranking, keep one sorted set per hour, with the article ID as the member and the views as the score:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">ZINCRBY most-read:2026-12-22T10 1 article:8812</span><br><span class="line">EXPIRE most-read:2026-12-22T10 7200</span><br><span class="line">ZRANGE most-read:2026-12-22T10 0 9 REV WITHSCORES</span><br></pre></td></tr></table></figure>
+
+<p><code>ZINCRBY</code> returns the new score and creates the member if it’s missing, so two readers can’t overwrite each other’s view. <code>ZRANGE ... REV</code> returns the top ten with the highest score first; it needs Redis 6.2 or later, and older servers use <code>ZREVRANGE</code>. The <code>EXPIRE</code> keeps old hours from piling up. Notice that the hour is part of the key, so at 11:00 the box starts again from zero. If you’d rather have a rolling 60 minutes, combine the last few buckets with <code>ZUNIONSTORE</code>.</p>
+<p>There’s one more thing to check. What if the cache loses this data? For a “Most read” box, rebuilding from the next hour of traffic is acceptable. If the scores decided something important, such as paying authors per view, record each view in durable storage first and treat Redis as a fast copy.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Update structured values</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Redis
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Cache disposable blobs</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Memcached
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>Redis</strong> when you need to update part of a value, rank, count or expire items individually, or when the cache should survive a restart. The live “Most read” box is a typical case. Choose <strong>Memcached</strong> when you’re caching disposable blobs such as rendered pages, fragments or query results, and you want a simple, multithreaded cache that’s easy to size and replace.</p>
+<p>If you already run Redis for something else, there’s little reason to add Memcached just for the article HTML. If you only need the HTML cache, Memcached keeps the moving parts to a minimum. Either way, empty the cache in a test environment while a story is trending and watch database load until it warms up again.</p>
+<p><a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/data-types/">Redis data types</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/eviction/">Redis eviction</a> · <a target="_blank" rel="noopener" href="https://docs.memcached.org/protocols/basic/">Memcached protocol</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Redis"><span class="toc-text">What Is Redis?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Memcached"><span class="toc-text">What Is Memcached?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Memcached"><span class="toc-text">Memcached</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Redis"><span class="toc-text">Redis</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

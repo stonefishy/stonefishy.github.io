@@ -1,0 +1,196 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG vs Fine-Tuning | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what retrieval-augmented generation and fine-tuning each change, why an HR policy assistant needs retrieval for current facts, and when fine-tuning is worth adding.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="RAG vs Fine-Tuning">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/rag-vs-fine-tuning/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what retrieval-augmented generation and fine-tuning each change, why an HR policy assistant needs retrieval for current facts, and when fine-tuning is worth adding.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/rag-vs-fine-tuning-knowledge-path.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-12-11T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/rag-vs-fine-tuning-knowledge-path.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>RAG vs Fine-Tuning</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 11, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Let’s say your company has an internal HR assistant. In January, the leave policy changed: employees can now carry over 10 unused vacation days instead of 5. HR updated the policy page, but when you ask the assistant how many days you can carry over, it still says 5.</p>
+<p>Do we need to train the model again every time a policy changes? Usually not. To see why, we need to separate two techniques that are often mentioned together: retrieval-augmented generation (RAG) and fine-tuning.</p>
+<h2 id="What-Are-RAG-and-Fine-Tuning"><a href="#What-Are-RAG-and-Fine-Tuning" class="headerlink" title="What Are RAG and Fine-Tuning?"></a>What Are RAG and Fine-Tuning?</h2><p><strong>Retrieval-augmented generation (RAG)</strong> looks up relevant documents at request time and includes the matching passages in the prompt. The model’s weights don’t change; what changes is the evidence it reads for each question. The term comes from the 2020 paper <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2005.11401">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a> by Lewis et al., which combined a retriever with a text generator.</p>
+<p><strong>Fine-tuning</strong> continues training an existing model on your own examples, producing a new model version with adjusted weights or adapters. It changes how the model tends to respond: the format, tone, labels or steps it follows. It doesn’t connect the model to a live source of facts.</p>
+<p>So the two answer different questions. RAG decides <em>what the model knows right now</em>. Fine-tuning decides <em>how the model behaves by default</em>.</p>
+<h2 id="Why-Do-We-Need-Them"><a href="#Why-Do-We-Need-Them" class="headerlink" title="Why Do We Need Them?"></a>Why Do We Need Them?</h2><p>A base model knows nothing about your company’s leave policy, and whatever it learned in training is frozen at that point. You need some way to bring in private, changing facts. That’s what RAG is for. It also lets the assistant quote the section it used, so an employee can check the source.</p>
+<p>Fine-tuning solves a different problem. Suppose the assistant must always return a decision, a number of days and a policy reference in a fixed shape, or classify questions into 40 HR categories. If clear instructions and examples in the prompt still aren’t consistent enough, training on many good examples can help. It can also let a smaller, cheaper model do a narrow task well.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Asked whether 8 vacation days can be carried over, the model answers no from Policy v3, which allows 5, and yes from Policy v4, which allows 10.">
+  
+    <text x="160" y="23">Can I carry over 8 vacation days?</text>
+    
+      <g transform="translate(0 0)">
+        <rect x="10" y="38" width="110" height="44" rx="6"/>
+        <text x="65" y="56">Policy v3</text><text x="65" y="73">5 days</text>
+        <path d="M120 60h33l-6-5m6 5-6 5M215 60h33l-6-5m6 5-6 5"/>
+        <rect x="153" y="43" width="62" height="34" rx="6"/>
+        <text x="184" y="65">LLM</text><text x="276" y="65">No</text>
+      </g>
+    
+      <g transform="translate(0 55)">
+        <rect x="10" y="38" width="110" height="44" rx="6"/>
+        <text x="65" y="56">Policy v4</text><text x="65" y="73">10 days</text>
+        <path d="M120 60h33l-6-5m6 5-6 5M215 60h33l-6-5m6 5-6 5"/>
+        <rect x="153" y="43" width="62" height="34" rx="6"/>
+        <text x="184" y="65">LLM</text><text x="276" y="65">Yes</text>
+      </g>
+    
+  
+</svg>
+
+      
+      <p>The diagram above shows the failure from our opening. An employee asks whether they can carry over 8 vacation days. In the top row, the retriever found the superseded Policy v3, which allows 5, so the model answers no. In the bottom row, it found Policy v4, which allows 10, and the same question gets a yes. The model didn’t change between the two rows. Only the retrieved evidence did.</p>
+<p>Here’s where knowledge enters in each approach:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/rag-vs-fine-tuning-knowledge-path.svg" alt="RAG retrieves the current HR policy for each question; fine-tuning trains a tuned model version from examples before deployment" style="width:640px;"/></div><span class="image-caption">RAG retrieves the current HR policy for each question; fine-tuning trains a tuned model version from examples before deployment</span></div>
+
+<p>A RAG pipeline has four parts:</p>
+<ol>
+<li><strong>Indexing</strong>: split policy documents into chunks and store them for keyword search, <a href="/handbook/concepts/vector-database/">vector search</a> or both, with metadata such as version and effective date.</li>
+<li><strong>Retrieval</strong>: find the chunks that best match the question and the user’s permissions.</li>
+<li><strong>Augmentation</strong>: put those chunks into the prompt with instructions to answer only from them and to cite them.</li>
+<li><strong>Generation</strong>: the model writes the answer.</li>
+</ol>
+<p>Fine-tuning has a different lifecycle: collect and clean training examples, run a training job, evaluate the new model on examples it hasn’t seen, then deploy that version. When the policy changes again, a RAG system needs a re-index; a fine-tuned model needs new data and another training run.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s build the retrieval and augmentation steps for the HR assistant. The scoring is a simple word overlap so the example runs anywhere with Python 3.8 or later; a real system would use a search index or embeddings.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> re</span><br><span class="line"><span class="keyword">from</span> datetime <span class="keyword">import</span> date</span><br><span class="line"></span><br><span class="line">chunks = [</span><br><span class="line">    &#123;<span class="string">&quot;doc&quot;</span>: <span class="string">&quot;Leave Policy v3&quot;</span>, <span class="string">&quot;section&quot;</span>: <span class="string">&quot;4.2&quot;</span>, <span class="string">&quot;effective&quot;</span>: date(<span class="number">2025</span>, <span class="number">1</span>, <span class="number">1</span>),</span><br><span class="line">     <span class="string">&quot;superseded&quot;</span>: <span class="literal">True</span>, <span class="string">&quot;text&quot;</span>: <span class="string">&quot;You may carry over up to 5 unused vacation days into the next year.&quot;</span>&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;doc&quot;</span>: <span class="string">&quot;Leave Policy v4&quot;</span>, <span class="string">&quot;section&quot;</span>: <span class="string">&quot;4.2&quot;</span>, <span class="string">&quot;effective&quot;</span>: date(<span class="number">2026</span>, <span class="number">1</span>, <span class="number">1</span>),</span><br><span class="line">     <span class="string">&quot;superseded&quot;</span>: <span class="literal">False</span>, <span class="string">&quot;text&quot;</span>: <span class="string">&quot;You may carry over up to 10 unused vacation days into the next year. &quot;</span></span><br><span class="line">                                  <span class="string">&quot;Carried-over days expire on March 31.&quot;</span>&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;doc&quot;</span>: <span class="string">&quot;Remote Work Policy v2&quot;</span>, <span class="string">&quot;section&quot;</span>: <span class="string">&quot;1.3&quot;</span>, <span class="string">&quot;effective&quot;</span>: date(<span class="number">2026</span>, <span class="number">1</span>, <span class="number">1</span>),</span><br><span class="line">     <span class="string">&quot;superseded&quot;</span>: <span class="literal">False</span>, <span class="string">&quot;text&quot;</span>: <span class="string">&quot;You may work remotely up to 3 days per week with manager approval.&quot;</span>&#125;,</span><br><span class="line">]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">words</span>(<span class="params">text</span>):</span><br><span class="line">    <span class="keyword">return</span> <span class="built_in">set</span>(re.findall(<span class="string">r&quot;[a-z]+&quot;</span>, text.lower()))</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">retrieve</span>(<span class="params">question, k=<span class="number">1</span></span>):</span><br><span class="line">    current = [c <span class="keyword">for</span> c <span class="keyword">in</span> chunks <span class="keyword">if</span> <span class="keyword">not</span> c[<span class="string">&quot;superseded&quot;</span>]]</span><br><span class="line">    ranked = <span class="built_in">sorted</span>(current, key=<span class="keyword">lambda</span> c: <span class="built_in">len</span>(words(question) &amp; words(c[<span class="string">&quot;text&quot;</span>])), reverse=<span class="literal">True</span>)</span><br><span class="line">    <span class="keyword">return</span> ranked[:k]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">build_prompt</span>(<span class="params">question</span>):</span><br><span class="line">    sources = <span class="string">&quot;\n&quot;</span>.join(<span class="string">f&#x27;[<span class="subst">&#123;c[<span class="string">&quot;doc&quot;</span>]&#125;</span> §<span class="subst">&#123;c[<span class="string">&quot;section&quot;</span>]&#125;</span>] <span class="subst">&#123;c[<span class="string">&quot;text&quot;</span>]&#125;</span>&#x27;</span> <span class="keyword">for</span> c <span class="keyword">in</span> retrieve(question))</span><br><span class="line">    <span class="keyword">return</span> (<span class="string">&quot;Answer using only the sources below. Cite the source in brackets. &quot;</span></span><br><span class="line">            <span class="string">&quot;If the sources don&#x27;t answer the question, say so.\n\n&quot;</span></span><br><span class="line">            <span class="string">f&quot;Sources:\n<span class="subst">&#123;sources&#125;</span>\n\nQuestion: <span class="subst">&#123;question&#125;</span>&quot;</span>)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="built_in">print</span>(build_prompt(<span class="string">&quot;How many unused vacation days can I carry over?&quot;</span>))</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">Answer using only the sources below. Cite the source in brackets. If the sources don&#x27;t answer the question, say so.</span><br><span class="line"></span><br><span class="line">Sources:</span><br><span class="line">[Leave Policy v4 §4.2] You may carry over up to 10 unused vacation days into the next year. Carried-over days expire on March 31.</span><br><span class="line"></span><br><span class="line">Question: How many unused vacation days can I carry over?</span><br></pre></td></tr></table></figure>
+
+<p>This is the prompt we’d send to the model. Now remove <code>if not c[&quot;superseded&quot;]</code> from <code>retrieve</code> and run it again. Both versions match the question equally well, and v3 is listed first, so the prompt now contains the 5-day rule. That’s the bug from our opening, and you fix it in the index and retrieval step, not with a training job.</p>
+<p>For comparison, a fine-tuning dataset is a file of example conversations. In the OpenAI chat format, each line of a JSONL file looks like this:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;messages&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span><span class="attr">&quot;role&quot;</span><span class="punctuation">:</span> <span class="string">&quot;system&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;content&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Classify HR questions.&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">,</span> <span class="punctuation">&#123;</span><span class="attr">&quot;role&quot;</span><span class="punctuation">:</span> <span class="string">&quot;user&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;content&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Can I move my unused vacation days to next year?&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">,</span> <span class="punctuation">&#123;</span><span class="attr">&quot;role&quot;</span><span class="punctuation">:</span> <span class="string">&quot;assistant&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;content&quot;</span><span class="punctuation">:</span> <span class="string">&quot;&#123;\&quot;category\&quot;: \&quot;leave.carry_over\&quot;&#125;&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">]</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Notice that the example teaches a <em>label</em>, not the number of days. If you trained the 10-day rule into the model instead, you’d have to retrain it when the rule changes again.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><table>
+<thead>
+<tr>
+<th></th>
+<th>RAG</th>
+<th>Fine-tuning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Changes</td>
+<td>The prompt, per request</td>
+<td>Model weights or adapters</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Current, private or frequently updated facts; citations</td>
+<td>Consistent format, style, classification, narrow repeated tasks</td>
+</tr>
+<tr>
+<td>Updating knowledge</td>
+<td>Re-index the documents</td>
+<td>Collect new data and retrain</td>
+</tr>
+<tr>
+<td>Failure to check</td>
+<td>Missing, outdated or unauthorized passages</td>
+<td>Poor results on questions unlike the training data</td>
+</tr>
+</tbody></table>
+<p>Start with RAG for a policy assistant. Try prompt instructions and structured output for the format next. Consider fine-tuning when you have hundreds of high-quality examples of a behavior that prompting still gets wrong, and compare the tuned model with the base model on questions you kept out of the training data.</p>
+<p>You can also combine them: a fine-tuned model that reliably follows your answer format, fed with retrieved passages.</p>
+<p>Watch out for these pitfalls:</p>
+<ul>
+<li><strong>Stale indexes.</strong> Updating the policy page doesn’t update the index. Re-index on publish and filter out superseded versions.</li>
+<li><strong>Permissions.</strong> Filter by the employee’s access before retrieval, so the model never sees a document the user couldn’t open.</li>
+<li><strong>Unanswerable questions.</strong> Test a question the policy doesn’t cover, such as whether carried-over days can be paid out. A confident, well-formatted answer is still wrong if it’s invented.</li>
+<li><strong>Fine-tuning facts.</strong> Training facts into a model makes them hard to update and impossible to cite.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>RAG changes what the model reads for each request; fine-tuning changes how it behaves by default. For an HR assistant, policies belong in retrieval, and fine-tuning is an optional step for format or classification.</p>
+<p>When the assistant gives an outdated answer, print the retrieved passages first. If the old policy is in the prompt, fix the index before you think about training.</p>
+<p>For a full retrieval pipeline, see <a href="/2025/01/23/rag-chatbot-base-on-azure-openai/">A RAG chatbot with Azure OpenAI</a> and the short <a href="/handbook/glossary/rag/">RAG glossary entry</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://platform.openai.com/docs/guides/model-optimization">OpenAI: Model optimization</a> · <a target="_blank" rel="noopener" href="https://platform.openai.com/docs/guides/supervised-fine-tuning">OpenAI: Supervised fine-tuning</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-RAG-and-Fine-Tuning"><span class="toc-text">What Are RAG and Fine-Tuning?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-Them"><span class="toc-text">Why Do We Need Them?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

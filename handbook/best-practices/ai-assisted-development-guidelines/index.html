@@ -1,0 +1,185 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI-Assisted Development Guidelines | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight guidelines for working with coding assistants and agents, covering clear requirements, bounded tasks, context, failing tests, data access, diff review and independent verification.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AI-Assisted Development Guidelines">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/ai-assisted-development-guidelines/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight guidelines for working with coding assistants and agents, covering clear requirements, bounded tasks, context, failing tests, data access, diff review and independent verification.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-23T03:13:21.120Z">
+<meta property="article:modified_time" content="2026-12-20T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>AI-Assisted Development Guidelines</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 20, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>AI-assisted development means using a coding assistant or agent to write, change or explain code while you stay responsible for the result. The assistant can produce a plausible patch in seconds. Whether that patch is right depends on what you asked for, what context you gave it and how you check its work. This guide covers how to frame a task, what to share, what to forbid and how to verify the output before it merges.</p>
+<p>Our example is a bike-share app. A rider bought a day pass “valid through July 15”. At 8:30 p.m. New York time on July 15, the app rejects it. It’s already July 16 in UTC.</p>
+<h2 id="1-Resolve-the-Rule-Before-You-Prompt"><a href="#1-Resolve-the-Rule-Before-You-Prompt" class="headerlink" title="1. Resolve the Rule Before You Prompt"></a>1. Resolve the Rule Before You Prompt</h2>
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Resolve the rule
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Bound the task
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Inspect the diff
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Verify behavior
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <p>An assistant will happily pick an interpretation for you. If the business rule is ambiguous, you’ll get a confident fix for the wrong rule.</p>
+<p>Whose July 15 is it: the rider’s phone, the server or the city? Suppose the operator confirms that passes end at midnight in the <strong>city’s</strong> time zone, wherever the rider’s phone is set.</p>
+<p>✅ <strong>Good:</strong> settle the rule with the owner, then write it down in one sentence you can put in the prompt and the test.</p>
+<p>❌ <strong>Bad:</strong> “Fix the early pass expiry.” The assistant might use the phone’s time zone, and its generated tests would pass too.</p>
+<h2 id="2-Bound-the-Task-and-Its-Permissions"><a href="#2-Bound-the-Task-and-Its-Permissions" class="headerlink" title="2. Bound the Task and Its Permissions"></a>2. Bound the Task and Its Permissions</h2><p>A narrow task produces a diff you can review. Tell the assistant which files it may change, which tools it may run and when it must stop and ask.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">Day passes are valid until midnight at the end of the expiry date</span><br><span class="line">in the city&#x27;s time zone (America/New_York for this city).</span><br><span class="line">Only change pass_validity.py and test_pass_validity.py.</span><br><span class="line">Use the injected clock and zoneinfo. Do not add dependencies.</span><br><span class="line">If the city time zone isn&#x27;t available to the caller, stop and report it.</span><br><span class="line">Return a summary of the diff and the commands you actually ran.</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> “Fix the pass expiry and clean up the pricing module while you’re there.”</p>
+<p>The second prompt invites unrelated changes that hide the fix and widen what you must review. If your agent can run commands, require approval for anything that writes outside the workspace, installs packages or calls external services.</p>
+<h2 id="3-Supply-Concrete-Examples-and-Project-Context"><a href="#3-Supply-Concrete-Examples-and-Project-Context" class="headerlink" title="3. Supply Concrete Examples and Project Context"></a>3. Supply Concrete Examples and Project Context</h2><p>Exact inputs and expected outputs leave less room for interpretation than prose. Existing code shows the assistant your conventions.</p>
+<p>✅ <strong>Good:</strong> give the function, its caller, one existing test as a style example and boundary cases: “For expiry 2026-07-15, <code>2026-07-16T03:59:59Z</code> is valid and <code>2026-07-16T04:00:00Z</code> is not.”</p>
+<p>❌ <strong>Bad:</strong> pasting the whole repository, or nothing but the error message.</p>
+<p>GitHub’s <a target="_blank" rel="noopener" href="https://docs.github.com/en/copilot/get-started/best-practices">Copilot best practices</a> make the same recommendation: open the relevant files and give specific examples.</p>
+<h2 id="4-Reproduce-the-Failure-With-a-Test-First"><a href="#4-Reproduce-the-Failure-With-a-Test-First" class="headerlink" title="4. Reproduce the Failure With a Test First"></a>4. Reproduce the Failure With a Test First</h2><p>A failing test turns “it seems fixed” into evidence. Write it before asking for the fix, or ask the assistant to write it first and confirm that it fails.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> datetime <span class="keyword">import</span> date, datetime, time, timedelta</span><br><span class="line"><span class="keyword">from</span> zoneinfo <span class="keyword">import</span> ZoneInfo</span><br><span class="line"></span><br><span class="line"><span class="keyword">import</span> pytest</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">pass_is_valid</span>(<span class="params">expires_on, city_tz, now</span>):</span><br><span class="line">    end = datetime.combine(expires_on + timedelta(days=<span class="number">1</span>), time.<span class="built_in">min</span>, tzinfo=ZoneInfo(city_tz))</span><br><span class="line">    <span class="keyword">return</span> now &lt; end</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="meta">@pytest.mark.parametrize(<span class="params"><span class="string">&quot;expires_on, now, expected&quot;</span>, [</span></span></span><br><span class="line"><span class="params"><span class="meta">    (<span class="params">date(<span class="params"><span class="number">2026</span>, <span class="number">7</span>, <span class="number">15</span></span>), <span class="string">&quot;2026-07-16T03:59:59+00:00&quot;</span>, <span class="literal">True</span></span>),</span></span></span><br><span class="line"><span class="params"><span class="meta">    (<span class="params">date(<span class="params"><span class="number">2026</span>, <span class="number">7</span>, <span class="number">15</span></span>), <span class="string">&quot;2026-07-16T04:00:00+00:00&quot;</span>, <span class="literal">False</span></span>),</span></span></span><br><span class="line"><span class="params"><span class="meta">    (<span class="params">date(<span class="params"><span class="number">2026</span>, <span class="number">1</span>, <span class="number">15</span></span>), <span class="string">&quot;2026-01-16T04:59:59+00:00&quot;</span>, <span class="literal">True</span></span>),</span></span></span><br><span class="line"><span class="params"><span class="meta">    (<span class="params">date(<span class="params"><span class="number">2026</span>, <span class="number">1</span>, <span class="number">15</span></span>), <span class="string">&quot;2026-01-16T05:00:00+00:00&quot;</span>, <span class="literal">False</span></span>),</span></span></span><br><span class="line"><span class="params"><span class="meta">    (<span class="params">date(<span class="params"><span class="number">2026</span>, <span class="number">3</span>, <span class="number">8</span></span>), <span class="string">&quot;2026-03-09T03:59:59+00:00&quot;</span>, <span class="literal">True</span></span>),</span></span></span><br><span class="line"><span class="params"><span class="meta">    (<span class="params">date(<span class="params"><span class="number">2026</span>, <span class="number">3</span>, <span class="number">8</span></span>), <span class="string">&quot;2026-03-09T04:00:00+00:00&quot;</span>, <span class="literal">False</span></span>),</span></span></span><br><span class="line"><span class="params"><span class="meta">]</span>)</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">test_pass_ends_at_midnight_in_city</span>(<span class="params">expires_on, now, expected</span>):</span><br><span class="line">    <span class="keyword">assert</span> pass_is_valid(expires_on, <span class="string">&quot;America/New_York&quot;</span>, datetime.fromisoformat(now)) <span class="keyword">is</span> expected</span><br></pre></td></tr></table></figure>
+
+<p>Run it with <code>pytest</code> on Python 3.9 or later. On Windows, install the <code>tzdata</code> package so <code>zoneinfo</code> can find the time zone. The function here is the corrected version. With the old comparison of the UTC date against the expiry date, every case that expects <code>True</code> fails.</p>
+<p>❌ <strong>Bad:</strong> accepting a patch whose only tests were generated alongside it and were never seen failing.</p>
+<h2 id="5-Share-Only-the-Data-and-Access-the-Task-Needs"><a href="#5-Share-Only-the-Data-and-Access-the-Task-Needs" class="headerlink" title="5. Share Only the Data and Access the Task Needs"></a>5. Share Only the Data and Access the Task Needs</h2><p>Anything in the prompt or workspace can leave your machine, depending on the tool and its configuration. Use synthetic data and the least access that works.</p>
+<p>✅ <strong>Good:</strong> a made-up rider ID and pass, an approved assistant, read access to the one service and no production credentials in the workspace.</p>
+<p>❌ <strong>Bad:</strong> pasting a real rider’s account export or an <code>.env</code> file with live keys into the chat.</p>
+<p>Check your organization’s policy on which assistants may see which code. GitHub’s <a target="_blank" rel="noopener" href="https://docs.github.com/en/copilot/responsible-use">responsible use</a> pages describe the limitations to keep in mind.</p>
+<h2 id="6-Review-the-Whole-Diff-as-Your-Own-Code"><a href="#6-Review-the-Whole-Diff-as-Your-Own-Code" class="headerlink" title="6. Review the Whole Diff as Your Own Code"></a>6. Review the Whole Diff as Your Own Code</h2><p>You’ll be the one maintaining it, so review it as strictly as a colleague’s pull request. Look beyond the function you asked about.</p>
+<p>✅ <strong>Good:</strong> read every changed file, including tests, lockfiles and configuration, and ask “why did this change?” for each one.</p>
+<p>❌ <strong>Bad:</strong> skimming the summary. Watch for weakened assertions, deleted test cases, new dependencies, broadened exception handling and changes outside the allowed files.</p>
+<p>If a test was edited to expect the new behavior instead of the code being fixed, send the patch back. The <a href="/handbook/best-practices/code-review-checklist/">Code Review Checklist</a> applies unchanged.</p>
+<h2 id="7-Verify-With-Cases-the-Assistant-Didn’t-See"><a href="#7-Verify-With-Cases-the-Assistant-Didn’t-See" class="headerlink" title="7. Verify With Cases the Assistant Didn’t See"></a>7. Verify With Cases the Assistant Didn’t See</h2><p>A patch can be tuned to the examples in the prompt. Test it against cases you held back.</p>
+<p>✅ <strong>Good:</strong> after the July fix passes, try January. New York is UTC−4 in July and UTC−5 in January, so “add four hours” only works in summer. Then try the day daylight saving time starts, as in the March 8, 2026 case above.</p>
+<p>❌ <strong>Bad:</strong> checking only the example from the prompt, on a laptop that’s set to New York time.</p>
+<p>Run the tests in CI or with <code>TZ=UTC</code> locally, so the machine’s time zone can’t hide the bug.</p>
+<h2 id="8-Report-What-Was-Run-and-What-Wasn’t"><a href="#8-Report-What-Was-Run-and-What-Wasn’t" class="headerlink" title="8. Report What Was Run and What Wasn’t"></a>8. Report What Was Run and What Wasn’t</h2><p>The record of a change should say what was verified, not what was assumed. That matters more when part of the work was generated.</p>
+<p>✅ <strong>Good:</strong> “Ran <code>pytest tests/test_pass_validity.py</code> (6 passed) and the pass purchase tests. Did not test the Android widget, which has its own expiry check.”</p>
+<p>❌ <strong>Bad:</strong> “All tests pass” when only the new file was run, or an agent’s claim that it ran tests with no output to show for it.</p>
+<p>Follow your team’s policy on noting AI assistance in commits or pull requests. For prompts that run inside your product rather than in your editor, see <a href="/handbook/best-practices/prompt-engineering-patterns/">Prompt Engineering Patterns</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://docs.github.com/en/copilot/get-started/best-practices">GitHub Copilot best practices</a> · <a target="_blank" rel="noopener" href="https://docs.github.com/en/copilot/responsible-use">GitHub Copilot responsible use</a> · <a target="_blank" rel="noopener" href="https://docs.python.org/3/library/zoneinfo.html">Python zoneinfo</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Resolve ambiguous business rules with their owner before prompting.</li>
+<li>State the allowed files, tools and actions that need approval.</li>
+<li>Provide exact inputs, expected outputs and an existing test as context.</li>
+<li>Confirm a regression test fails before the fix and passes after it.</li>
+<li>Use synthetic data and keep credentials out of the workspace.</li>
+<li>Review the full diff, including tests, lockfiles and configuration.</li>
+<li>Test held-back cases such as other seasons, time zones and boundaries.</li>
+<li>Report the commands actually run and any checks you skipped.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Resolve-the-Rule-Before-You-Prompt"><span class="toc-text">1. Resolve the Rule Before You Prompt</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Bound-the-Task-and-Its-Permissions"><span class="toc-text">2. Bound the Task and Its Permissions</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Supply-Concrete-Examples-and-Project-Context"><span class="toc-text">3. Supply Concrete Examples and Project Context</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Reproduce-the-Failure-With-a-Test-First"><span class="toc-text">4. Reproduce the Failure With a Test First</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Share-Only-the-Data-and-Access-the-Task-Needs"><span class="toc-text">5. Share Only the Data and Access the Task Needs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Review-the-Whole-Diff-as-Your-Own-Code"><span class="toc-text">6. Review the Whole Diff as Your Own Code</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Verify-With-Cases-the-Assistant-Didn%E2%80%99t-See"><span class="toc-text">7. Verify With Cases the Assistant Didn’t See</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Report-What-Was-Run-and-What-Wasn%E2%80%99t"><span class="toc-text">8. Report What Was Run and What Wasn’t</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

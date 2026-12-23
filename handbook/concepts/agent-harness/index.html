@@ -1,0 +1,219 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Harness | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what an agent harness is, which parts it is made of, and how a few dozen lines of Python turn a model into an agent that can inspect and edit files.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Agent Harness">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/agent-harness/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what an agent harness is, which parts it is made of, and how a few dozen lines of Python turn a model into an agent that can inspect and edit files.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/agent-harness-turn.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/agent-harness-layers.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-12-22T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/agent-harness-turn.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Agent Harness</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 22, 2026</div>
+    
+    <div class="prose concepts">
+      <p>You can ask the same model, say a Claude or GPT model, to fix a bug in GitHub Copilot CLI, Claude Code or Codex, and get noticeably different results. One reads the test file first, another asks for permission before every edit, a third remembers yesterday’s progress. If the model is the same, where does the difference come from?</p>
+<p>It comes from the software around the model, the <strong>agent harness</strong>. Let’s take a look at what a harness is, what it’s made of, and build a tiny one in Python to see how it works.</p>
+<h2 id="What-Is-an-Agent-Harness"><a href="#What-Is-an-Agent-Harness" class="headerlink" title="What Is an Agent Harness?"></a>What Is an Agent Harness?</h2><p>An <strong>agent harness</strong> is the software layer that runs an agent session. It connects a language model to context and tools, runs the agent loop, applies permissions and keeps track of the session as the work progresses. You’ll also see it called <em>agent scaffolding</em>.</p>
+<p>A common way to put it is:</p>
+<blockquote>
+<p><strong>Agent &#x3D; Model + Harness</strong></p>
+</blockquote>
+<p>The model does the reasoning. It reads the context and decides what to say or which tool to request. The harness does everything else: it prepares each request, runs the tools the model asks for, decides which requests need your approval, feeds the results back and records what happened. The <a target="_blank" rel="noopener" href="https://code.visualstudio.com/docs/agents/concepts/agent-harnesses">VS Code documentation</a> describes it the same way: the model chooses the actions, and the harness coordinates the system that carries them out.</p>
+<p>The term came into wide use with coding agents. GitHub Copilot CLI, Claude Code, OpenAI Codex and Cursor are all harnesses, and agent SDKs such as the Claude Agent SDK give you a harness to build on.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>A language model on its own is a function from text to text. It can’t open a file, run a test or call an API. It doesn’t remember the previous request unless you send the conversation again. And it has no idea which of its actions are safe.</p>
+<p>Here’s what that means in practice. Suppose you ask a model, “Large photo uploads time out after 5 seconds; allow 30.” Without a harness, the best it can do is guess: “Look for a timeout setting, probably in a config file, and change it to 30.” To actually fix the problem, something has to:</p>
+<ul>
+<li>list the project files and read the right one</li>
+<li>send the file content back to the model</li>
+<li>apply the edit the model proposes, but only if you allow it</li>
+<li>stop if the model goes in circles</li>
+</ul>
+<p>That something is the harness. It’s also why switching harnesses can change results more than switching models: the harness decides what the model sees and what it’s allowed to do.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="The model sits inside the harness. The harness manages context, tools, approvals and session state between the user and the files in the workspace.">
+  
+    <rect x="62" y="8" width="196" height="134" rx="12" stroke-dasharray="6 5"/>
+    <rect x="124" y="58" width="72" height="34" rx="7"/>
+    <text x="160" y="80">Model</text>
+    <text x="108" y="34">Context</text><text x="212" y="34">Tools</text>
+    <text x="108" y="126">State</text><text x="212" y="126">Approvals</text>
+    <path d="M124 66l-12-18M196 66l12-18M124 84l-12 20M196 84l12 20"/>
+    <text x="30" y="80">User</text><text x="292" y="80">Files</text>
+    <path d="M48 75h14l-6-5m6 5-6 5M258 75h14l-6-5m6 5-6 5"/>
+  
+</svg>
+
+      
+      <p>The diagram above shows the main parts. The model sits in the middle, and the harness surrounds it on every side: it sits between you and the model, and between the model and your files.</p>
+<h3 id="The-Agent-Loop"><a href="#The-Agent-Loop" class="headerlink" title="The Agent Loop"></a>The Agent Loop</h3><p>At the heart of every harness is a loop. Each turn looks like this:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/agent-harness-turn.svg" alt="The harness prepares context and calls the model. A tool call goes through a permission check" style="width:640px;"/></div><span class="image-caption">The harness prepares context and calls the model. A tool call goes through a permission check</span></div>
+
+<ol>
+<li>The harness prepares the context: instructions, the conversation so far and the tool definitions.</li>
+<li>The model returns either a final answer or a request to call a tool.</li>
+<li>For a tool request, the harness checks permissions, runs the tool and captures the result.</li>
+<li>The harness records the call and the result, then goes back to step 1.</li>
+</ol>
+<p>Notice that the model never runs anything itself. It only <em>asks</em>. Everything that touches your system goes through the harness.</p>
+<h3 id="The-Main-Parts"><a href="#The-Main-Parts" class="headerlink" title="The Main Parts"></a>The Main Parts</h3><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it does</th>
+<th>In a coding agent</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Agent loop</td>
+<td>Calls the model, runs tools, repeats until done</td>
+<td>Keeps working on your task across many tool calls</td>
+</tr>
+<tr>
+<td>Tools</td>
+<td>Functions the model can request</td>
+<td>Read and edit files, run shell commands, search code</td>
+</tr>
+<tr>
+<td>Context management</td>
+<td>Decides what goes into each model request</td>
+<td>System prompt, instruction files, compaction of long sessions</td>
+</tr>
+<tr>
+<td>Permissions and sandbox</td>
+<td>Decides which actions need approval and where they run</td>
+<td>Asks before running <code>rm</code> or pushing to Git; limits edits to the workspace</td>
+</tr>
+<tr>
+<td>Session state and memory</td>
+<td>Keeps track of what happened</td>
+<td>Conversation history, changed files, progress notes</td>
+</tr>
+<tr>
+<td>Stop conditions</td>
+<td>Ends the loop</td>
+<td>Final answer, turn limit, cost limit, user cancels</td>
+</tr>
+</tbody></table>
+<h3 id="Inner-and-Outer-Harness"><a href="#Inner-and-Outer-Harness" class="headerlink" title="Inner and Outer Harness"></a>Inner and Outer Harness</h3><p>Birgitta Böckeler from Thoughtworks makes a useful distinction in her article on <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/harness-engineering.html">harness engineering</a>. The <strong>inner harness</strong> ships with the tool you use. The <strong>outer harness</strong> is what your team adds on top.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/agent-harness-layers.svg" alt="The inner harness ships with tools such as Copilot CLI and contains the agent loop" style="width:640px;"/></div><span class="image-caption">The inner harness ships with tools such as Copilot CLI and contains the agent loop</span></div>
+
+<p>You don’t write the agent loop for Copilot CLI, but you do decide what goes into its instruction files, which <a href="/handbook/concepts/mcp-architecture/">MCP servers</a> it can use and which <a href="/handbook/comparisons/skills-vs-mcp-vs-tools/">skills</a> it can load. Hooks, tests and linters close the loop: they tell the agent when its change is wrong before you have to.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s build a minimal harness for the timeout problem. To keep the example runnable without an API key, <code>scripted_model</code> plays back the decisions a real model might make. Everything else, the loop, the tools, the permission check and the turn limit, is real harness code.</p>
+<p>Save the following as <code>harness.py</code> and run it with Python 3.9 or later: <code>python harness.py</code>.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> pathlib <span class="keyword">import</span> Path</span><br><span class="line"><span class="keyword">import</span> tempfile</span><br><span class="line"></span><br><span class="line"><span class="comment"># Tools: plain Python functions the harness can run for the model.</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">list_files</span>(<span class="params">root</span>):</span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;, &quot;</span>.join(<span class="built_in">sorted</span>(p.name <span class="keyword">for</span> p <span class="keyword">in</span> root.iterdir()))</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">read_file</span>(<span class="params">root, path</span>):</span><br><span class="line">    <span class="keyword">return</span> (root / path).read_text()</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">write_file</span>(<span class="params">root, path, content</span>):</span><br><span class="line">    (root / path).write_text(content)</span><br><span class="line">    <span class="keyword">return</span> <span class="string">f&quot;Wrote <span class="subst">&#123;<span class="built_in">len</span>(content)&#125;</span> characters to <span class="subst">&#123;path&#125;</span>&quot;</span></span><br><span class="line"></span><br><span class="line">TOOLS = &#123;</span><br><span class="line">    <span class="comment"># name: (function, needs approval)</span></span><br><span class="line">    <span class="string">&quot;list_files&quot;</span>: (list_files, <span class="literal">False</span>),</span><br><span class="line">    <span class="string">&quot;read_file&quot;</span>: (read_file, <span class="literal">False</span>),</span><br><span class="line">    <span class="string">&quot;write_file&quot;</span>: (write_file, <span class="literal">True</span>),</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># A stand-in for the language model. It plays back the decisions a real</span></span><br><span class="line"><span class="comment"># model might make, so the example runs without an API key.</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">scripted_model</span>(<span class="params">messages, tool_names</span>):</span><br><span class="line">    results = [m <span class="keyword">for</span> m <span class="keyword">in</span> messages <span class="keyword">if</span> m[<span class="string">&quot;role&quot;</span>] == <span class="string">&quot;tool&quot;</span>]</span><br><span class="line">    plan = [</span><br><span class="line">        (<span class="string">&quot;list_files&quot;</span>, &#123;&#125;),</span><br><span class="line">        (<span class="string">&quot;read_file&quot;</span>, &#123;<span class="string">&quot;path&quot;</span>: <span class="string">&quot;settings.py&quot;</span>&#125;),</span><br><span class="line">        (<span class="string">&quot;write_file&quot;</span>, &#123;<span class="string">&quot;path&quot;</span>: <span class="string">&quot;settings.py&quot;</span>, <span class="string">&quot;content&quot;</span>: <span class="string">&quot;UPLOAD_TIMEOUT_SECONDS = 30\n&quot;</span>&#125;),</span><br><span class="line">    ]</span><br><span class="line">    <span class="keyword">if</span> <span class="built_in">len</span>(results) &lt; <span class="built_in">len</span>(plan):</span><br><span class="line">        name, args = plan[<span class="built_in">len</span>(results)]</span><br><span class="line">        <span class="keyword">return</span> &#123;<span class="string">&quot;type&quot;</span>: <span class="string">&quot;tool_call&quot;</span>, <span class="string">&quot;name&quot;</span>: name, <span class="string">&quot;args&quot;</span>: args&#125;</span><br><span class="line">    <span class="keyword">return</span> &#123;<span class="string">&quot;type&quot;</span>: <span class="string">&quot;answer&quot;</span>, <span class="string">&quot;text&quot;</span>: <span class="string">&quot;Raised UPLOAD_TIMEOUT_SECONDS from 5 to 30 in settings.py.&quot;</span>&#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">Harness</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self, model, workspace, approve, max_turns=<span class="number">8</span></span>):</span><br><span class="line">        self.model = model</span><br><span class="line">        self.workspace = workspace.resolve()</span><br><span class="line">        self.approve = approve</span><br><span class="line">        self.max_turns = max_turns</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">inside_workspace</span>(<span class="params">self, args</span>):</span><br><span class="line">        path = args.get(<span class="string">&quot;path&quot;</span>)</span><br><span class="line">        <span class="keyword">return</span> path <span class="keyword">is</span> <span class="literal">None</span> <span class="keyword">or</span> (self.workspace / path).resolve().is_relative_to(self.workspace)</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">run</span>(<span class="params">self, task</span>):</span><br><span class="line">        <span class="comment"># 1. Context: instructions plus the user&#x27;s task</span></span><br><span class="line">        messages = [</span><br><span class="line">            &#123;<span class="string">&quot;role&quot;</span>: <span class="string">&quot;system&quot;</span>, <span class="string">&quot;content&quot;</span>: <span class="string">&quot;You are a coding agent. Use tools to inspect and edit files.&quot;</span>&#125;,</span><br><span class="line">            &#123;<span class="string">&quot;role&quot;</span>: <span class="string">&quot;user&quot;</span>, <span class="string">&quot;content&quot;</span>: task&#125;,</span><br><span class="line">        ]</span><br><span class="line">        <span class="keyword">for</span> turn <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">1</span>, self.max_turns + <span class="number">1</span>):</span><br><span class="line">            <span class="comment"># 2. Ask the model what to do next</span></span><br><span class="line">            reply = self.model(messages, <span class="built_in">list</span>(TOOLS))</span><br><span class="line">            <span class="keyword">if</span> reply[<span class="string">&quot;type&quot;</span>] == <span class="string">&quot;answer&quot;</span>:</span><br><span class="line">                <span class="keyword">return</span> reply[<span class="string">&quot;text&quot;</span>]</span><br><span class="line"></span><br><span class="line">            <span class="comment"># 3. Check permissions, then run the tool</span></span><br><span class="line">            name, args = reply[<span class="string">&quot;name&quot;</span>], reply[<span class="string">&quot;args&quot;</span>]</span><br><span class="line">            function, needs_approval = TOOLS[name]</span><br><span class="line">            <span class="keyword">if</span> <span class="keyword">not</span> self.inside_workspace(args):</span><br><span class="line">                result = <span class="string">&quot;Error: path is outside the workspace&quot;</span></span><br><span class="line">            <span class="keyword">elif</span> needs_approval <span class="keyword">and</span> <span class="keyword">not</span> self.approve(name, args):</span><br><span class="line">                result = <span class="string">&quot;Denied by the user&quot;</span></span><br><span class="line">            <span class="keyword">else</span>:</span><br><span class="line">                result = function(self.workspace, **args)</span><br><span class="line">            <span class="built_in">print</span>(<span class="string">f&quot;[turn <span class="subst">&#123;turn&#125;</span>] <span class="subst">&#123;name&#125;</span>(<span class="subst">&#123;args.get(<span class="string">&#x27;path&#x27;</span>, <span class="string">&#x27;&#x27;</span>)&#125;</span>) -&gt; <span class="subst">&#123;result.strip()&#125;</span>&quot;</span>)</span><br><span class="line"></span><br><span class="line">            <span class="comment"># 4. Record the call and its result so the model sees them next turn</span></span><br><span class="line">            messages.append(&#123;<span class="string">&quot;role&quot;</span>: <span class="string">&quot;assistant&quot;</span>, <span class="string">&quot;tool_call&quot;</span>: reply&#125;)</span><br><span class="line">            messages.append(&#123;<span class="string">&quot;role&quot;</span>: <span class="string">&quot;tool&quot;</span>, <span class="string">&quot;name&quot;</span>: name, <span class="string">&quot;content&quot;</span>: result&#125;)</span><br><span class="line">        <span class="keyword">return</span> <span class="string">f&quot;Stopped after <span class="subst">&#123;self.max_turns&#125;</span> turns without finishing&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">ask_user</span>(<span class="params">name, args</span>):</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;  Approve <span class="subst">&#123;name&#125;</span> on <span class="subst">&#123;args[<span class="string">&#x27;path&#x27;</span>]&#125;</span>? yes&quot;</span>)</span><br><span class="line">    <span class="keyword">return</span> <span class="literal">True</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">with</span> tempfile.TemporaryDirectory() <span class="keyword">as</span> folder:</span><br><span class="line">    workspace = Path(folder)</span><br><span class="line">    (workspace / <span class="string">&quot;settings.py&quot;</span>).write_text(<span class="string">&quot;UPLOAD_TIMEOUT_SECONDS = 5\n&quot;</span>)</span><br><span class="line">    (workspace / <span class="string">&quot;app.py&quot;</span>).write_text(<span class="string">&quot;from settings import UPLOAD_TIMEOUT_SECONDS\n&quot;</span>)</span><br><span class="line"></span><br><span class="line">    harness = Harness(scripted_model, workspace, approve=ask_user)</span><br><span class="line">    <span class="built_in">print</span>(harness.run(<span class="string">&quot;Large photo uploads time out after 5 seconds. Allow 30 seconds.&quot;</span>))</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;settings.py now contains:&quot;</span>, (workspace / <span class="string">&quot;settings.py&quot;</span>).read_text().strip())</span><br></pre></td></tr></table></figure>
+
+<p>Here’s the output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">[turn 1] list_files() -&gt; app.py, settings.py</span><br><span class="line">[turn 2] read_file(settings.py) -&gt; UPLOAD_TIMEOUT_SECONDS = 5</span><br><span class="line">  Approve write_file on settings.py? yes</span><br><span class="line">[turn 3] write_file(settings.py) -&gt; Wrote 28 characters to settings.py</span><br><span class="line">Raised UPLOAD_TIMEOUT_SECONDS from 5 to 30 in settings.py.</span><br><span class="line">settings.py now contains: UPLOAD_TIMEOUT_SECONDS = 30</span><br></pre></td></tr></table></figure>
+
+<p>Let’s walk through what the harness did:</p>
+<ul>
+<li><strong>The model only asked.</strong> Each turn, <code>scripted_model</code> returned a dictionary with a tool name and arguments. The harness looked up the function in <code>TOOLS</code> and ran it.</li>
+<li><strong>Reading was free, writing needed approval.</strong> <code>write_file</code> is marked as needing approval, so the harness called <code>ask_user</code> before running it. <code>read_file</code> and <code>list_files</code> ran straight away.</li>
+<li><strong>Paths can’t leave the workspace.</strong> <code>inside_workspace</code> resolves every path. If the model asks for <code>../secrets.txt</code>, the harness returns <code>Error: path is outside the workspace</code> instead of reading the file.</li>
+<li><strong>The model saw every result.</strong> After each tool call, the harness appended the request and the result to <code>messages</code>. That list is the session state, and it’s what the model reads on the next turn.</li>
+</ul>
+<p>Now try two changes. Pass <code>max_turns=2</code> to <code>Harness</code> and the loop stops after reading the file, printing <code>Stopped after 2 turns without finishing</code>. The file still says <code>5</code>.</p>
+<p>Then change <code>ask_user</code> to return <code>False</code>. The harness prints <code>Denied by the user</code>, and <code>settings.py</code> still says <code>5</code>, yet our scripted model still announces that it raised the timeout to 30. A real model would usually notice the denial, but this shows why a good harness doesn’t simply trust the model’s final message. Check the actual result, for example by running the tests, before you report success.</p>
+<p>To use a real model, replace <code>scripted_model</code> with a call to your provider’s API. Send the tool names, descriptions and JSON schemas along with <code>messages</code>, and translate the model’s tool-call response into the same <code>&#123;&quot;type&quot;: &quot;tool_call&quot;, ...&#125;</code> shape. The loop doesn’t change.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Most of the time, you’ll <strong>use an existing harness</strong> rather than build one. Copilot CLI, Claude Code or Codex already handle the loop, tools, permissions and long-session context well. Your effort is better spent on the outer harness: good instruction files, the right MCP servers, skills for repeated tasks, and fast tests the agent can run. If you’re new to Copilot in the terminal, <a href="/2025/08/07/using-github-copilot-ai-in-the-cli/">Using GitHub Copilot AI in the CLI</a> is a good place to start.</p>
+<p><strong>Build on an SDK</strong> when the agent is part of your own product, for example a support assistant that needs your company’s tools, your own approval rules and your own UI. Agent SDKs give you a ready-made loop and context management, so you can focus on tools and policy.</p>
+<p><strong>Write the loop yourself</strong> mainly to learn, or when you need very tight control over every step. In that case, consider whether an <a href="/handbook/concepts/ai-agent-vs-workflow/">AI workflow</a> with fixed steps would do the job with less risk.</p>
+<p>A few pitfalls to watch out for:</p>
+<ul>
+<li><strong>Tools that are too powerful.</strong> A single <code>run_shell</code> tool with no approval rules gives the model the same access you have. Start with narrow tools and ask for approval on anything that changes state.</li>
+<li><strong>No stop condition.</strong> Without a turn or cost limit, a confused model can loop for a long time. Always set one.</li>
+<li><strong>Context that only grows.</strong> Every tool result goes back into the context. Large files and long logs push out the instructions that matter. Harnesses handle this with compaction, summaries and progress files.</li>
+<li><strong>Trusting the final message.</strong> As the denial experiment shows, the model’s summary isn’t proof. Let tests, linters and diffs confirm the result.</li>
+</ul>
+<p>For long-running work, Anthropic’s article on <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/effective-harnesses-for-long-running-agents">effective harnesses for long-running agents</a> shows how a harness can keep a progress file and work through a feature list across many sessions. A team of agents, each with its own role, is the next step up; see <a href="/2026/10/24/from-idea-to-working-project-with-a-multi-agent-team/">From Idea to Working Project with a Multi-Agent Team</a>.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>An agent harness is everything around the model that turns it into an agent: the loop, the tools, context management, permissions, session state and stop conditions. The model decides what to do next; the harness makes it happen safely and keeps track of it.</p>
+<p>When an agent gives you a disappointing result, don’t only look at the model. Check what the harness let it see, which tools it had and how it verified its work. Usually, the quickest improvement is in the outer harness you control: clearer instructions, a better tool, or a test the agent can run on its own.</p>
+<p><a target="_blank" rel="noopener" href="https://code.visualstudio.com/docs/agents/concepts/agent-harnesses">VS Code: Understand agent harnesses</a> · <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/harness-engineering.html">Martin Fowler: Harness engineering for coding agent users</a> · <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/effective-harnesses-for-long-running-agents">Anthropic: Effective harnesses for long-running agents</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-Agent-Harness"><span class="toc-text">What Is an Agent Harness?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Agent-Loop"><span class="toc-text">The Agent Loop</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Main-Parts"><span class="toc-text">The Main Parts</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Inner-and-Outer-Harness"><span class="toc-text">Inner and Outer Harness</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

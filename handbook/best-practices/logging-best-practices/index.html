@@ -1,0 +1,180 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Logging Best Practices | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for logs you can query during an incident, covering structured wide events, naming, severity, trace correlation, sensitive data, sampling and retention.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Logging Best Practices">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/logging-best-practices/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for logs you can query during an incident, covering structured wide events, naming, severity, trace correlation, sensitive data, sampling and retention.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-23T03:13:21.120Z">
+<meta property="article:modified_time" content="2025-12-06T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Logging Best Practices</h1>
+    
+    <div class="meta">Observability &middot; Updated Dec 6, 2025</div>
+    
+    <div class="prose best-practices">
+      <p>Logs are the record you search when something has already gone wrong. Their value depends on whether you can answer a specific question quickly: which requests failed, for whom, on which release and why. This guide covers how to structure log events, what context to include, how to choose levels, how to connect logs to traces, what to keep out and how to manage volume.</p>
+<p>Our example is a ride-hailing dispatch service. A rider taps <strong>Request ride</strong>, the service asks a maps provider for travel times and matches a driver. Version <code>3.2.0</code> is rolling out to a small share of traffic in Singapore.</p>
+
+      
+      
+      <h2 id="1-Log-Structured-Events-Not-Sentences"><a href="#1-Log-Structured-Events-Not-Sentences" class="headerlink" title="1. Log Structured Events, Not Sentences"></a>1. Log Structured Events, Not Sentences</h2><p>Free-text messages are easy to write and hard to query. A JSON object with named fields can be filtered, grouped and counted without fragile regular expressions.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;event&quot;</span><span class="punctuation">:</span> <span class="string">&quot;ride.requested&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;request_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;req-5d2&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;outcome&quot;</span><span class="punctuation">:</span> <span class="string">&quot;failed&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;error_type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;maps_timeout&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">ride request started</span><br><span class="line">retrying</span><br><span class="line">failed</span><br></pre></td></tr></table></figure>
+
+<p>Which ride failed? Did the retry help? Was it running the new version? The text lines can’t tell you.</p>
+<h2 id="2-Emit-One-Wide-Event-per-Request"><a href="#2-Emit-One-Wide-Event-per-Request" class="headerlink" title="2. Emit One Wide Event per Request"></a>2. Emit One Wide Event per Request</h2><p>Scattered lines force you to reassemble a request from fragments. Instead, build up one event while the request runs and write it once when the request finishes, including when it throws. Stripe calls this a <a target="_blank" rel="noopener" href="https://stripe.com/blog/canonical-log-lines">canonical log line</a>.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> json</span><br><span class="line"><span class="keyword">import</span> logging</span><br><span class="line"><span class="keyword">import</span> sys</span><br><span class="line"><span class="keyword">import</span> time</span><br><span class="line"></span><br><span class="line">logging.basicConfig(stream=sys.stdout, level=logging.INFO, <span class="built_in">format</span>=<span class="string">&quot;%(message)s&quot;</span>)</span><br><span class="line">log = logging.getLogger(<span class="string">&quot;ride-dispatch&quot;</span>)</span><br><span class="line">CONTEXT = &#123;<span class="string">&quot;service&quot;</span>: <span class="string">&quot;ride-dispatch&quot;</span>, <span class="string">&quot;version&quot;</span>: <span class="string">&quot;3.2.0&quot;</span>, <span class="string">&quot;region&quot;</span>: <span class="string">&quot;ap-southeast-1&quot;</span>&#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">handle_ride_request</span>(<span class="params">request_id, city, find_driver</span>):</span><br><span class="line">    event = &#123;**CONTEXT, <span class="string">&quot;event&quot;</span>: <span class="string">&quot;ride.requested&quot;</span>, <span class="string">&quot;request_id&quot;</span>: request_id,</span><br><span class="line">             <span class="string">&quot;route&quot;</span>: <span class="string">&quot;POST /rides&quot;</span>, <span class="string">&quot;city&quot;</span>: city&#125;</span><br><span class="line">    start = time.monotonic()</span><br><span class="line">    <span class="keyword">try</span>:</span><br><span class="line">        attempts, eta_s = find_driver()</span><br><span class="line">        event.update(outcome=<span class="string">&quot;matched&quot;</span>, status_code=<span class="number">201</span>, attempts=attempts, driver_eta_s=eta_s)</span><br><span class="line">    <span class="keyword">except</span> TimeoutError:</span><br><span class="line">        event.update(outcome=<span class="string">&quot;failed&quot;</span>, status_code=<span class="number">503</span>, error_type=<span class="string">&quot;maps_timeout&quot;</span>)</span><br><span class="line">        <span class="keyword">raise</span></span><br><span class="line">    <span class="keyword">except</span> Exception <span class="keyword">as</span> exc:</span><br><span class="line">        event.update(outcome=<span class="string">&quot;error&quot;</span>, status_code=<span class="number">500</span>, error_type=<span class="built_in">type</span>(exc).__name__)</span><br><span class="line">        <span class="keyword">raise</span></span><br><span class="line">    <span class="keyword">finally</span>:</span><br><span class="line">        event[<span class="string">&quot;duration_ms&quot;</span>] = <span class="built_in">round</span>((time.monotonic() - start) * <span class="number">1000</span>)</span><br><span class="line">        log.info(json.dumps(event))</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">handle_ride_request(<span class="string">&quot;req-5d1&quot;</span>, <span class="string">&quot;singapore&quot;</span>, <span class="keyword">lambda</span>: (<span class="number">1</span>, <span class="number">240</span>))</span><br></pre></td></tr></table></figure>
+
+<p>Run it with Python 3 and you’ll get one line containing the service, version, request ID, outcome, attempts and duration. The <code>finally</code> block makes sure a timeout still produces its event. Notice that we measure duration with <code>time.monotonic()</code>, which doesn’t jump when the system clock is adjusted.</p>
+<p>❌ <strong>Bad:</strong> a log line at every step, none of them containing the outcome.</p>
+<h2 id="3-Use-Consistent-Field-Names-Types-and-Units"><a href="#3-Use-Consistent-Field-Names-Types-and-Units" class="headerlink" title="3. Use Consistent Field Names, Types and Units"></a>3. Use Consistent Field Names, Types and Units</h2><p>A query only works if every service spells the field the same way. <code>duration_ms</code> as a number in one service and <code>latency</code> as <code>&quot;1.8s&quot;</code> in another can’t be compared on one chart.</p>
+<p>✅ <strong>Good:</strong> one shared schema: <code>snake_case</code> names, units in the name (<code>duration_ms</code>, <code>driver_eta_s</code>), numbers as numbers and fixed enums for <code>outcome</code>.</p>
+<p>❌ <strong>Bad:</strong> <code>requestId</code>, <code>request_id</code> and <code>reqID</code> across three services, with <code>status</code> meaning an HTTP code in one and a ride state in another.</p>
+<p>If you export through OpenTelemetry, map your context to the <a target="_blank" rel="noopener" href="https://opentelemetry.io/docs/specs/semconv/">semantic conventions</a>, such as <code>service.name</code> and <code>service.version</code>, instead of inventing new names.</p>
+<h2 id="4-Choose-Severity-Levels-Deliberately"><a href="#4-Choose-Severity-Levels-Deliberately" class="headerlink" title="4. Choose Severity Levels Deliberately"></a>4. Choose Severity Levels Deliberately</h2><p>Levels decide what wakes someone up and what gets sampled away. Use them for how urgent the event is, not how interesting it felt while writing the code.</p>
+<p>✅ <strong>Good</strong></p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ERROR</code></td>
+<td>The request failed and someone may need to act</td>
+</tr>
+<tr>
+<td><code>WARN</code></td>
+<td>Something unexpected that the service handled, such as a fallback provider</td>
+</tr>
+<tr>
+<td><code>INFO</code></td>
+<td>The wide event for each request and key lifecycle events</td>
+</tr>
+<tr>
+<td><code>DEBUG</code></td>
+<td>Detail you enable temporarily while investigating</td>
+</tr>
+</tbody></table>
+<p>❌ <strong>Bad:</strong> logging every validation failure from a rider’s typo as <code>ERROR</code>, so real errors drown in alerts.</p>
+<p>The <a target="_blank" rel="noopener" href="https://opentelemetry.io/docs/specs/otel/logs/data-model/">OpenTelemetry log data model</a> maps these to numeric <code>SeverityNumber</code> ranges so tools can compare levels across languages.</p>
+<h2 id="5-Correlate-Logs-With-Request-and-Trace-IDs"><a href="#5-Correlate-Logs-With-Request-and-Trace-IDs" class="headerlink" title="5. Correlate Logs With Request and Trace IDs"></a>5. Correlate Logs With Request and Trace IDs</h2><p>A wide event tells you that the request was slow. A trace tells you which downstream call was slow. Put the trace ID in the event and pass the context to the next service with the <a target="_blank" rel="noopener" href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a> <code>traceparent</code> header.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="attribute">traceparent</span><span class="punctuation">: </span>00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01</span><br></pre></td></tr></table></figure>
+
+<p>The second field is the trace ID. Add it to the event as <code>trace_id</code>, and the maps-provider call shows up as a span in the same trace.</p>
+<p>❌ <strong>Bad:</strong> each service generates its own request ID and nobody can follow a ride from the app to the maps provider.</p>
+<h2 id="6-Keep-Secrets-and-Personal-Data-Out-of-Logs"><a href="#6-Keep-Secrets-and-Personal-Data-Out-of-Logs" class="headerlink" title="6. Keep Secrets and Personal Data Out of Logs"></a>6. Keep Secrets and Personal Data Out of Logs</h2><p>Logs are copied to many systems and kept for a long time, often with wider access than the production database. Anything you log, assume someone will read.</p>
+<p>✅ <strong>Good:</strong> an allowlist of fields, with IDs instead of personal details: <code>rider_id</code>, <code>city</code>, <code>error_type</code>.</p>
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">log.info(f&quot;Request body: &#123;request.json()&#125;&quot;)</span><br></pre></td></tr></table></figure>
+
+<p>That line can capture phone numbers, pickup addresses, payment tokens and authorization headers. The <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">OWASP Logging Cheat Sheet</a> lists data to exclude, mask or hash.</p>
+<h2 id="7-Calculate-Rates-From-Metrics-Not-Sampled-Logs"><a href="#7-Calculate-Rates-From-Metrics-Not-Sampled-Logs" class="headerlink" title="7. Calculate Rates From Metrics, Not Sampled Logs"></a>7. Calculate Rates From Metrics, Not Sampled Logs</h2><p>Should you roll back <code>3.2.0</code>? Suppose the old version has 20 failed requests out of 10,000 and the new one has 5 out of 100. The old version has more failures, but its failure rate is 0.2% compared with 5% for the new one. Pause the rollout and check whether the failures share an <code>error_type</code>.</p>
+<p>✅ <strong>Good:</strong> compute rates from unsampled request counters, grouped by <code>version</code> and <code>outcome</code>, then open individual events to see what went wrong.</p>
+<p>❌ <strong>Bad:</strong> keeping one in ten successful events and all failed ones, then dividing raw log counts. When failures are rare, they look roughly ten times more common than they are.</p>
+<p>Keep high-cardinality values such as <code>request_id</code> in logs, not as metric labels, or you’ll create a new time series for every ride.</p>
+<h2 id="8-Control-Volume-Retention-and-Access"><a href="#8-Control-Volume-Retention-and-Access" class="headerlink" title="8. Control Volume, Retention and Access"></a>8. Control Volume, Retention and Access</h2><p>Logging costs money to ship, index and store, and old logs are a liability if they contain sensitive data. Decide up front how much you keep and for how long.</p>
+<p>✅ <strong>Good:</strong> a retention period per log group, sampling of successful <code>DEBUG</code> and <code>INFO</code> events where you have metrics for the rates, alerts on unusual volume and read access limited to the teams who need it.</p>
+<p>❌ <strong>Bad:</strong> <code>DEBUG</code> enabled in production for months, with logs that never expire.</p>
+<p>Before the next rollout, try the investigation above in a test environment. Can you go from a failed request to its trace and its release in two queries?</p>
+<p><a target="_blank" rel="noopener" href="https://opentelemetry.io/docs/specs/otel/logs/data-model/">OpenTelemetry logs data model</a> · <a target="_blank" rel="noopener" href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a> · <a target="_blank" rel="noopener" href="https://stripe.com/blog/canonical-log-lines">Stripe canonical log lines</a> · <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">OWASP Logging Cheat Sheet</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Write logs as structured JSON events with named fields.</li>
+<li>Emit one wide event per request, including failures and exceptions.</li>
+<li>Share field names, types and units across services.</li>
+<li>Reserve <code>ERROR</code> for failures someone may need to act on.</li>
+<li>Include <code>trace_id</code>, <code>request_id</code>, service version and region in every event.</li>
+<li>Allowlist logged fields and exclude credentials, tokens and personal data.</li>
+<li>Compute rates from unsampled metrics, not sampled log counts.</li>
+<li>Set retention, access and volume alerts for every log destination.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Log-Structured-Events-Not-Sentences"><span class="toc-text">1. Log Structured Events, Not Sentences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Emit-One-Wide-Event-per-Request"><span class="toc-text">2. Emit One Wide Event per Request</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Use-Consistent-Field-Names-Types-and-Units"><span class="toc-text">3. Use Consistent Field Names, Types and Units</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Choose-Severity-Levels-Deliberately"><span class="toc-text">4. Choose Severity Levels Deliberately</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Correlate-Logs-With-Request-and-Trace-IDs"><span class="toc-text">5. Correlate Logs With Request and Trace IDs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Keep-Secrets-and-Personal-Data-Out-of-Logs"><span class="toc-text">6. Keep Secrets and Personal Data Out of Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Calculate-Rates-From-Metrics-Not-Sampled-Logs"><span class="toc-text">7. Calculate Rates From Metrics, Not Sampled Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Control-Volume-Retention-and-Access"><span class="toc-text">8. Control Volume, Retention and Access</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

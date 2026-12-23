@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 284" role="img" aria-labelledby="title desc">
+  <title id="title">Shallow heap versus retained heap for a cache map</title>
+  <desc id="desc">OrderCache references a HashMap whose own shallow size is small. The map's retained heap covers the order byte arrays reachable only through it. Order 3 is also referenced by a worker thread, so it is outside the map's retained heap.</desc>
+  <defs>
+    <marker id="heap-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#0053ed"/>
+    </marker>
+  </defs>
+  <rect width="640" height="284" rx="16" fill="#f1f6ff"/>
+  <g font-family="sans-serif" font-size="17" fill="#09142c" text-anchor="middle">
+    <rect x="184" y="40" width="352" height="150" rx="12" fill="none" stroke="#0053ed" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="360" y="30" font-size="16" font-weight="bold" fill="#0053ed">Retained heap of the HashMap</text>
+    <g fill="white" stroke="#95b4df">
+      <rect x="20" y="96" width="140" height="56" rx="8"/>
+      <rect x="380" y="52" width="140" height="40" rx="8"/>
+      <rect x="380" y="104" width="140" height="40" rx="8"/>
+      <rect x="380" y="212" width="140" height="40" rx="8" stroke="#93441a"/>
+      <rect x="544" y="212" width="76" height="40" rx="8"/>
+    </g>
+    <rect x="200" y="96" width="130" height="56" rx="8" fill="#0053ed"/>
+    <text x="90" y="120">OrderCache</text>
+    <text x="90" y="142" font-size="14" fill="#536787">path to GC root</text>
+    <text x="265" y="120" fill="white">HashMap</text>
+    <text x="265" y="142" font-size="14" fill="white">shallow: small</text>
+    <text x="450" y="78">byte[] order 1</text>
+    <text x="450" y="130">byte[] order 2</text>
+    <text x="450" y="238" fill="#93441a">byte[] order 3</text>
+    <text x="582" y="238">Worker</text>
+    <g stroke="#0053ed" stroke-width="2" fill="none" marker-end="url(#heap-arrow)">
+      <path d="M160 124H198"/>
+      <path d="M330 116L378 76"/>
+      <path d="M330 124H378"/>
+      <path d="M330 132L378 226"/>
+      <path d="M544 232H522"/>
+    </g>
+    <text x="320" y="274" font-size="15" fill="#93441a">Order 3 is also held by a worker, so the map doesn't retain it</text>
+  </g>
+</svg>

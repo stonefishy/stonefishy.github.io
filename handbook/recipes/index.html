@@ -1,0 +1,251 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recipes | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Stay Hungry,Stay Foolish">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Recipes">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Stay Hungry,Stay Foolish">
+<meta property="og:locale" content="en_US">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    
+  </header>
+  <main>
+<section class="handbook">
+  
+    <a href="/handbook/">Handbook</a> / Recipes
+    <h1>Recipes</h1>
+    <p>Step-by-step solutions to common problems.</p>
+    <nav class="book-tabs" aria-label="Handbook sections">
+      
+        <a href="/handbook/cheat-sheets/" >Cheat Sheets</a>
+      
+        <a href="/handbook/best-practices/" >Best Practices</a>
+      
+        <a href="/handbook/concepts/" >Concepts</a>
+      
+        <a href="/handbook/snippets/" >Snippets</a>
+      
+        <a href="/handbook/comparisons/" >Comparisons</a>
+      
+        <a href="/handbook/recipes/" aria-current="page">Recipes</a>
+      
+        <a href="/handbook/resources/" >Resources</a>
+      
+        <a href="/handbook/glossary/" >Glossary</a>
+      
+    </nav>
+  
+  
+    <input type="search" aria-label="Search Recipes" placeholder="Search Recipes">
+    
+    <div id="book-filters" class="areas" aria-label="Filter by area" role="group">
+      <button data-value="" aria-pressed="true">All</button>
+      
+        <button data-value="Containers" aria-pressed="false"  >Containers</button>
+      
+        <button data-value="Data &amp; Text" aria-pressed="false"  >Data &amp; Text</button>
+      
+        <button data-value="Development" aria-pressed="false"  >Development</button>
+      
+        <button data-value="Infrastructure" aria-pressed="false"  >Infrastructure</button>
+      
+        <button data-value="Networking" aria-pressed="false"  >Networking</button>
+      
+        <button data-value="Programming" aria-pressed="false"  >Programming</button>
+      
+      
+    </div>
+    <section class="book-results" >
+      <div class="row">
+        <h2>All Recipes</h2>
+        <small role="status">7 entries</small>
+      </div>
+      <div class="sheet-list">
+        
+          <a href="/handbook/recipes/analyze-a-java-heap-dump/" data-values="[&#34;Programming&#34;]"
+             data-text="Java JVM Eclipse MAT Let’s say you run a batch of requests against an order API. All the requests have finished, but the JVM is still using most of its heap. You open the class histogram and find millions of byte[] objects. Where would you start looking in your Java code? We could be looking at orders in a cache, or the application might still be processing a queue of requests. Let’s use Eclipse Memory Analyzer (MAT) to find out what’s keeping those arrays in memory. 1. Capture a representative snapshotIf you already have an HPROF file, open it in MAT and go to step 2. Otherwise, we’ll use jcmd from the same JDK as the application. For this example, use a local HotSpot JDK 17+ test instance you control and run the commands as the user running the JVM. Taking a dump can trigger a full garbage collection and pause the application. Allow several gigabytes if needed for the dump and MAT’s indexes. Use a restricted directory since the dump can include credentials and customer data. Run jcmd -l first. Find your application’s process ID in the list and use it in place of 12345 below. Choose a new absolute filename in a directory the JVM can write to. 123jcmd -ljcmd 12345 help GC.heap_dumpjcmd 12345 GC.heap_dump /private/diagnostics/orders-01.hprof The help command shows the dump options for that JVM. Wait for jcmd to confirm that it created the file before opening it. The output looks something like this (illustrative values): 1212345:Heap dump file created [734003200 bytes in 4.217 secs] If it can’t attach, check the user, PID namespace and JVM attach settings. 2. Find the largest ownerIn MAT, choose File → Open Heap Dump, select orders-01.hprof and open Dominator Tree. Sort by Retained Heap with the largest value first. Why sort by retained heap? Take a look at the two size columns for a HashMap: Shallow heap measures the object itself. Retained heap estimates the memory that could be reclaimed if that object became unreachable, including the objects reachable only through it. A small HashMap retains the order arrays reachable only through it The map itself may be quite small, while its entries keep hundreds of megabytes of order data alive. Notice order 3 in the picture. A worker thread still points to it, so removing the map wouldn’t free it, and MAT leaves it out of the map’s retained heap. Expand the large branches until you recognize a class from your application. The map’s retained size already includes its children in the tree, so don’t add those numbers together. 3. Explain why the objects surviveSelect one of the arrays and run Path To GC Roots, excluding weak and soft references. Suppose you find a path like OrderCache → map → entry → byte[]. Now we have something specific to look for in the code. What do we use as the cache key? When do we remove an order from the map? If the path leads to a worker thread instead, check whether it’s still processing an order. A response from the API doesn’t necessarily mean the background work has finished. Run the same batch again, wait for the work to finish and take another dump as orders-02.hprof. Compare the entry count and retained heap for the same cache. If we requested the same orders twice, would you expect twice as many keys? Check that against the cache’s eviction policy before calling it a leak. A single large dump can’t tell you whether the cache keeps growing, and a heap dump doesn’t cover all native memory. JDK: jcmd · Eclipse MAT: Dominator tree ">
+            
+            
+            <small>Programming</small>
+            <strong>Analyze a Java Heap Dump &rarr;</strong>
+            <span>Trace retained Java objects to their owners with jcmd and the Eclipse Memory Analyzer dominator tree.</span>
+            <small class="step-count">4 steps</small>
+          </a>
+        
+          <a href="/handbook/recipes/configure-multiple-aws-profiles/" data-values="[&#34;Infrastructure&#34;]"
+             data-text="AWS AWS CLI IAM Identity Center You want to compare the configuration of a Lambda function in development and production. Both functions have the same name, but they’re in different AWS accounts. Do you need to sign out of one account before you can check the other? If you access both accounts through the same IAM Identity Center session, you can sign in once. We’ll configure two AWS CLI profiles, dev and prod-read, and check which role each one uses. 1. Configure the first profileYou’ll need AWS CLI v2, a browser and access to both accounts through IAM Identity Center. Ask your administrator for the SSO start URL and the region where Identity Center is configured. Check the existing profile names first so you don’t overwrite one. 123aws --versionaws configure list-profilesaws configure sso --profile dev When the wizard asks for an SSO session name, enter company. Provide the start URL and SSO region, sign in through the browser and choose your development account and role. Why does the wizard ask you for a region again? The first region is for IAM Identity Center. For the default client region, enter the region where you deployed the development function, for example us-west-2. 2. Reuse the sessionRun the wizard again. This time, use the same session name, company, but select the production account and its read-only permission set. 12aws configure sso --profile prod-readaws configure list-profiles You should now see both names in the profile list. Open ~/.aws/config (Windows: %UserProfile%\.aws\config). Look for one [sso-session company] section and two profiles that refer to it. Here’s an example of the profile sections. Keep the actual IDs and role names the wizard wrote for you. 1234567891011[profile dev]sso_session = companysso_account_id = 111111111111sso_role_name = Developerregion = us-west-2[profile prod-read]sso_session = companysso_account_id = 222222222222sso_role_name = ReadOnlyAccessregion = us-east-1 The dev and prod-read profiles both point to the company sso-session Each profile holds its own account, role and region. Neither holds a sign-in. When you pass --profile prod-read, the CLI follows sso_session = company to find the token. That’s why signing in through one profile also works for the other. 3. Confirm both identitiesThe next time you start work, sign in with dev. Now try asking AWS who you are, once with each profile: 123aws sso login --profile devaws sts get-caller-identity --profile dev --query &amp;#x27;[Account,Arn]&amp;#x27;aws sts get-caller-identity --profile prod-read --query &amp;#x27;[Account,Arn]&amp;#x27; The first call returns something like this. The values are illustrative; your role name gets a generated suffix and the session name is usually your user name: 1234[ &amp;quot;111111111111&amp;quot;, &amp;quot;arn:aws:sts::111111111111:assumed-role/AWSReservedSSO_Developer_0123456789abcdef/alex&amp;quot;] Notice that we didn’t run a second aws sso login for prod-read. With the example above, the first result should show account 111111111111 and the second 222222222222. Check the assumed role in each ARN as well. If either doesn’t match your assignment, stop and correct the profile. Calling a profile prod-read doesn’t make it read-only. The permission set determines what you can do. Now you can run the same Lambda command with --profile dev and --profile prod-read. If you rely on the regions we configured earlier, leave off --region so each profile uses its own default. When the shared session expires, sign in again rather than copying cached tokens between machines. AWS CLI: Configure IAM Identity Center · GetCallerIdentity ">
+            
+            
+            <small>Infrastructure</small>
+            <strong>Configure Multiple AWS Profiles &rarr;</strong>
+            <span>Share an IAM Identity Center session across two AWS CLI profiles and verify the selected role before use.</span>
+            <small class="step-count">4 steps</small>
+          </a>
+        
+          <a href="/handbook/recipes/export-a-docker-image/" data-values="[&#34;Containers&#34;]"
+             data-text="Docker Linux You’ve built demo-api:1.2 on your laptop. Now you need to run it on a test server that can’t pull the image from your registry. How do you get the same image onto the server without rebuilding it? You might think of docker export first. That gives you a container’s filesystem. To keep the image layers and the demo-api:1.2 tag, we’ll use docker image save on one machine and docker image load on the other. 1. Identify the source imageWe’ll use two Linux machines with Docker Engine running, access to the Docker daemon, sha256sum and enough space for the archive. Start in a fresh directory on the source machine and substitute your own local, single-platform image. Run inspect first and keep the output. If you see linux/amd64, for example, check that the test server can run that platform before you copy a large file. 1234docker image inspect demo-api:1.2 \ --format &amp;#x27;&amp;#123;&amp;#123;.Id&amp;#125;&amp;#125; &amp;#123;&amp;#123;.Os&amp;#125;&amp;#125;/&amp;#123;&amp;#123;.Architecture&amp;#125;&amp;#125;&amp;#x27;docker image save --output demo-api.tar demo-api:1.2sha256sum demo-api.tar &amp;gt; demo-api.tar.sha256 If any command fails, stop there. Otherwise, you should have two files: demo-api.tar contains the image and demo-api.tar.sha256 contains the checksum we’ll use to check the transfer. 2. Transfer and check the archiveCopy both files to the same directory on the test server using your approved transfer method. Switch to that directory on the server and run: 1sha256sum --check demo-api.tar.sha256 You should see demo-api.tar: OK. If the checksum doesn’t match, copy the archive again before loading it. This check catches a damaged transfer. Since the checksum came with the archive, it can’t tell you who supplied the image. Only load images from a trusted source. 3. Restore the tagWhat if someone has already built demo-api:1.2 on the server? Check docker image ls demo-api. Loading the archive can move that tag to a different image, so give the existing image another tag first if you need to keep it. 123docker image load --input demo-api.tardocker image inspect demo-api:1.2 \ --format &amp;#x27;&amp;#123;&amp;#123;.Id&amp;#125;&amp;#125; &amp;#123;&amp;#123;.Os&amp;#125;&amp;#125;/&amp;#123;&amp;#123;.Architecture&amp;#125;&amp;#125;&amp;#x27; Look for Loaded image: demo-api:1.2. Compare the inspect output with the line you saved from your laptop. The image ID and platform should match. Don’t compare the image ID with the checksum from step 2. That checksum describes the entire tar file. You can now use demo-api:1.2 in your Docker or Compose commands. If the API needs environment variables or data from a mounted volume, set those up separately. Loading an image doesn’t recreate a running container. Docker: image save · Docker: image load ">
+            
+            
+            <small>Containers</small>
+            <strong>Export a Docker Image &rarr;</strong>
+            <span>Transfer a tagged Docker image between hosts without a registry and check that its identity survived.</span>
+            <small class="step-count">4 steps</small>
+          </a>
+        
+          <a href="/handbook/recipes/find-a-process-using-a-port/" data-values="[&#34;Networking&#34;]"
+             data-text="Linux macOS PowerShell TCP You click Run in your IDE and the application tells you port 8080 is already in use. You close the browser tab for localhost:8080 and try again. Same error. Closing the tab closes a client connection. The server can still be listening for the next request. Let’s find out which process is listening before we stop anything. 1. Find the TCP listenerRun the command for your operating system on the machine where the server failed to start. On Linux, ss comes with iproute2. On macOS, we’ll use lsof. Both commands limit the results to TCP listeners on port 8080. 12345# Linuxss -ltnp &amp;#x27;sport = :8080&amp;#x27;# macOSlsof -nP -iTCP:8080 -sTCP:LISTEN In Windows PowerShell, OwningProcess gives us the process ID (PID). We can pass it straight to Get-Process to display the name and path: 12345$listeners = Get-NetTCPConnection -LocalPort 8080 -State Listen$listeners | Select-Object LocalAddress, LocalPort, OwningProcess$listeners.OwningProcess | Sort-Object -Unique | ForEach-Object &amp;#123; Get-Process -Id $_ | Select-Object Id, ProcessName, Path&amp;#125; 2. Check the ownerOn Linux, look for pid= in the output. Here’s an illustrative line from ss: 12State Recv-Q Send-Q Local Address:Port Peer Address:Port ProcessLISTEN 0 100 127.0.0.1:8080 0.0.0.0:* users:((&amp;quot;java&amp;quot;,pid=1234,fd=45)) On macOS, check the PID column. If the number is 1234, for example, you can look up the user and command like this: 1ps -p 1234 -o pid,user,comm Suppose you see java listening on 127.0.0.1:8080. That tells you a JVM is listening on the IPv4 loopback interface. It doesn’t tell you which Java project you started. Check the PID against the applications still running in your IDE. You may also see 0.0.0.0:8080, which covers all local IPv4 addresses. Two rows with the same PID still refer to one process. If the socket belongs to another user, you may not be able to see the process details. 3. Resolve the conflictFound an earlier instance of your application? Stop it in its terminal or IDE, then repeat the listener check. This time you should see no matching listener. PowerShell may report that it couldn’t find any matching objects. Start the application again and check that the new PID now owns port 8080. If another service needs 8080, give your application a different port. If you didn’t find a TCP listener at all, check whether the application uses UDP or runs inside a container. A conflict inside the container and a conflict publishing a port on the host happen in different places. For the latter, check the port mappings in docker ps. Linux ss manual · Microsoft: Get-NetTCPConnection ">
+            
+            
+            <small>Networking</small>
+            <strong>Find a Process Using a Port &rarr;</strong>
+            <span>Identify which local application is listening on a TCP port before changing its configuration.</span>
+            <small class="step-count">4 steps</small>
+          </a>
+        
+          <a href="/handbook/recipes/generate-a-qr-code-with-python/" data-values="[&#34;Programming&#34;]"
+             data-text="Python Pillow QR Code You’ve printed a poster with a QR code for your workshop guide. A week later, you move the guide to another site. Do you have to print the poster again? That depends on the URL you put in the QR code. Let’s use Python to generate a PNG for a short public URL you control, such as /guide on your site. If that URL redirects to the latest guide, you can change the redirect later and keep the poster. 1. Prepare an isolated environmentWe’ll use Python 3.11 or later with venv and pip. Open a new project directory and run the following on macOS or Linux: 123python3 -m venv .venvsource .venv/bin/activatepython -m pip install &amp;quot;qrcode[pil]&amp;quot; In Windows PowerShell, run py -m venv .venv and .\.venv\Scripts\Activate.ps1 instead of the first two commands. Use the same pip command. The pil extra installs Pillow, which we’ll also use to open the PNG and check its dimensions. 2. Save the imageSave the following as make_qr.py and replace https://example.org/guide with your full URL. Avoid naming the file qrcode.py, or Python may import your script instead of the package we just installed. 12345678910111213141516171819from pathlib import Pathimport qrcodefrom PIL import Imageurl = &amp;quot;https://example.org/guide&amp;quot;code = qrcode.QRCode( version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=4,)code.add_data(url)code.make(fit=True)output = Path(&amp;quot;guide.png&amp;quot;)code.make_image(fill_color=&amp;quot;black&amp;quot;, back_color=&amp;quot;white&amp;quot;).save(output)with Image.open(output) as image: print(output, image.format, image.size) image.verify() Run python make_qr.py. You should see guide.png, PNG and a pair of equal dimensions. Open guide.png and notice the white space around the code. border=4 leaves four small squares, or modules, on each side. Each module is ten pixels wide because we set box_size=10. Why might your image be a different size after you change the URL? With fit=True, the library picks a QR code version that can hold the text. A longer URL may need more modules. Each run replaces guide.png. 3. Check the actual destinationimage.verify() can tell us whether the PNG is damaged. It can’t tell us whether we typed the URL correctly. Scan the image with your phone, compare the preview with the URL in your script and open it to check that the redirect takes you to the guide. Anyone who can photograph the code can read the URL, so keep private tokens out of it. Before you print a whole batch, try one copy at the final size. Stand where a visitor would stand and scan it again. If it works on your monitor but not on paper, check whether the layout cropped the white border or blurred the squares. Increase box_size and regenerate the original rather than stretching a small PNG. Python qrcode package · Pillow: Image.verify ">
+            
+            
+            <small>Programming</small>
+            <strong>Generate a QR Code with Python &rarr;</strong>
+            <span>Create a high-contrast QR code locally, check its dimensions and test the printed result.</span>
+            <small class="step-count">4 steps</small>
+          </a>
+        
+          <a href="/handbook/recipes/parse-json-with-jq/" data-values="[&#34;Data &amp; Text&#34;]"
+             data-text="jq JSON Bash You run a script to list the failed jobs in your build pipeline. Nothing comes back. Did all the jobs pass, or did the API return something other than a list of jobs? Let’s try both cases with jq. We’ll print the name and attempt number of each failed job, then use the same response to decide what our Bash script should report. 1. Inspect the inputWith Bash and jq 1.6 or later, we can try the filters locally without calling the API. Keep the same terminal open so we can reuse payload. 123456payload=&amp;#x27;&amp;#123;&amp;quot;jobs&amp;quot;:[ &amp;#123;&amp;quot;name&amp;quot;:&amp;quot;build&amp;quot;,&amp;quot;status&amp;quot;:&amp;quot;ok&amp;quot;&amp;#125;, &amp;#123;&amp;quot;name&amp;quot;:&amp;quot;test&amp;quot;,&amp;quot;status&amp;quot;:&amp;quot;failed&amp;quot;,&amp;quot;attempt&amp;quot;:2&amp;#125;, &amp;#123;&amp;quot;name&amp;quot;:&amp;quot;docs&amp;quot;,&amp;quot;status&amp;quot;:&amp;quot;failed&amp;quot;&amp;#125;]&amp;#125;&amp;#x27;printf &amp;#x27;%s\n&amp;#x27; &amp;quot;$payload&amp;quot; | jq &amp;#x27;keys&amp;#x27; keys should give you [&amp;quot;jobs&amp;quot;]. To see what a job looks like, replace jq &amp;#39;keys&amp;#39; with jq &amp;#39;.jobs[0]&amp;#39; in the last command. You’ll see build and its status, ok. Notice that only test includes an attempt number. For this example, we’ll treat a missing attempt as the first run. 2. Validate and print the failuresFirst we check that jobs is an array. Now .jobs[] can pass one job at a time to select, and @tsv can turn the two fields we want into a tab-separated row. 1234567printf &amp;#x27;%s\n&amp;#x27; &amp;quot;$payload&amp;quot; | jq -r &amp;#x27; if (.jobs | type) != &amp;quot;array&amp;quot; then error(&amp;quot;expected jobs array&amp;quot;) else .jobs[] | select(.status == &amp;quot;failed&amp;quot;) | [.name, (.attempt // 1)] | @tsv end&amp;#x27; You should get two rows without JSON quotes, thanks to -r: 12test 2docs 1 There’s the 1 we supplied for docs. The // operator uses the fallback for null or false, but keeps a value of 0. We’re checking the array here and assuming each job has a valid name and status. 3. Make a decision in a scriptIf we only need to know whether a job failed, why not run jq -e &amp;#39;.jobs[].status == &amp;quot;failed&amp;quot;&amp;#39;? Try putting build last. The last result would be false, and -e uses the last result to set the exit code. We’d miss both failures. Instead, any gives us one answer for the whole array: 123456789101112if printf &amp;#x27;%s\n&amp;#x27; &amp;quot;$payload&amp;quot; | jq -e &amp;#x27; if (.jobs | type) != &amp;quot;array&amp;quot; then error(&amp;quot;expected jobs array&amp;quot;) else any(.jobs[]; .status == &amp;quot;failed&amp;quot;) end&amp;#x27; &amp;gt;/dev/null; then echo &amp;quot;Failures found&amp;quot;else rc=$? if [ &amp;quot;$rc&amp;quot; -eq 1 ]; then echo &amp;quot;No failures&amp;quot; else printf &amp;#x27;Input check failed (%s)\n&amp;#x27; &amp;quot;$rc&amp;quot; &amp;gt;&amp;amp;2 fifi With our three jobs, jq returns 0 and Bash prints Failures found. Now set payload=&amp;#39;&amp;#123;&amp;quot;jobs&amp;quot;:[]&amp;#125;&amp;#39; and rerun the if block. any returns false, so the exit code is 1 and you’ll see No failures. That includes the case where nothing ran. Finally, try payload=&amp;#39;&amp;#123;&amp;#125;&amp;#39;. You should see expected jobs array and Input check failed instead. If you’re using this in CI, make that branch exit with a nonzero status as well. Printing an error on its own won’t fail the script. jq manual: Invocation and filters ">
+            
+            
+            <small>Data &amp; Text</small>
+            <strong>Parse JSON with jq &rarr;</strong>
+            <span>Extract failed jobs from a JSON response and distinguish an empty result from a malformed payload.</span>
+            <small class="step-count">4 steps</small>
+          </a>
+        
+          <a href="/handbook/recipes/undo-a-git-commit/" data-values="[&#34;Development&#34;]"
+             data-text="Git You just committed a change to the default API URL and noticed it points to localhost. If the commit is still on your laptop, you’d probably like to fix the URL and commit again. What if your teammates have already pulled the change? In that case we’ll use git revert to undo the change in a new commit. If the commit is private, we can use git reset --soft to get the edits back in the staging area. Let’s look at what you’ll see in each case. 1. Check the starting pointFirst, check which branch you’re on and what you committed. We’ll assume the change is the latest commit (HEAD), it has a parent and it isn’t a merge. 123git status --short --branchgit log -2 --onelinegit show --stat HEAD You should see the branch name with no changed files underneath. If you have other edits, save them separately before continuing. Check that git show lists the files you expect. Both approaches below affect the whole commit, even if only one line is wrong. Choose one of the next two sections. If you’re unsure whether anyone else has the commit, use 2A. Seeing ahead 1 in git status only tells you how your branch compares with its local upstream reference. git revert adds a commit on top of B Notice which way main moves. With revert, it moves forward to a new commit, so anyone who already has B can pull the fix. With a soft reset, it moves back to A. Nothing is lost, but B is no longer on your branch, which is why we only do that when nobody else has it. 2A. Reverse a shared commitIf a teammate has already pulled the change, we want them to get the fix with their next pull once we’ve shared it. Leave the original commit in the history and add one that reverses it: 123git revert --no-edit HEADgit log -2 --onelinegit diff HEAD~2 HEAD You should see a new Revert commit above the original. Why doesn’t git diff HEAD~2 HEAD show anything? We’ve gone forward two commits, but the files are back to the way they were before we changed the URL. Run your tests and share the revert through your usual review process. For an older commit, use its ID instead of HEAD in git revert. Later edits can conflict, and the empty-diff check above no longer applies. Resolve the conflicts, stage the files and run git revert --continue, or run git revert --abort to cancel an in-progress revert. 2B. Keep a private commit’s work stagedIf nobody else has the commit and you want to keep editing it, start by giving the original commit a backup branch. Use an unused name and only run the reset if the branch was created successfully. 1234git branch backup-before-edit HEADgit reset --soft HEAD~1git diff --cached --statgit status --short Open the file. You’ll still see localhost. --soft moved the current branch back one commit without touching the staging area or your files. That’s why git diff --cached --stat now shows the files from the commit we just undid. The visual guide to git reset illustrates the difference between reset modes. If you’d rather start with everything unstaged, run git reset with no arguments. Avoid --hard here, since it can discard your edits. For a merge commit, first decide which parent you intend to keep instead of following these steps. Now fix the URL and stage the corrected file again. That’s the easy step to miss: until you run git add, the staged version can still point to localhost. Check git diff --cached before you recommit. Git: revert · Git: reset ">
+            
+            
+            <small>Development</small>
+            <strong>Undo a Git Commit &rarr;</strong>
+            <span>Undo a shared change with revert or reopen a private commit for editing without discarding its files.</span>
+            <small class="step-count">4 steps</small>
+          </a>
+        
+      </div>
+    </section>
+    
+    <script>
+      const book = document.querySelector('.handbook');
+      const field = book.querySelector('input');
+      const overview = book.querySelectorAll('.book-overview');
+      const cards = Array.from(book.querySelectorAll('.sheet-list a'), card => ({
+        card, values: JSON.parse(card.dataset.values),
+        text: (card.textContent + ' ' + card.dataset.text).toLowerCase()
+      }));
+      function filterEntries() {
+        const value = book.querySelector('[aria-pressed=true]').dataset.value;
+        const query = field.value.toLowerCase().trim();
+        const terms = query.split(/\s+/);
+        const searching = Boolean(query || value);
+        overview.forEach(block => block.hidden = searching);
+        book.querySelector('.book-results').hidden = overview.length > 0 && !searching;
+        let count = 0;
+        for (const {card, values, text} of cards) {
+          card.hidden = (value && !values.includes(value)) || !terms.every(term => text.includes(term));
+          if (!card.hidden) count++;
+        }
+        book.querySelector('[role=status]').textContent = count ? `${count} ${count === 1 ? 'entry' : 'entries'}` : 'No matches';
+      }
+      field.addEventListener('input', filterEntries);
+      const expand = book.querySelector('.expand-tags');
+      if (expand) {
+        const initialLabel = expand.textContent;
+        expand.addEventListener('click', () => {
+          const compact = expand.parentElement.classList.toggle('compact');
+          expand.setAttribute('aria-expanded', String(!compact));
+          expand.textContent = compact ? initialLabel : 'Show fewer';
+        });
+      }
+      for (const button of book.querySelectorAll('.areas [data-value]')) {
+        button.addEventListener('click', () => {
+          book.querySelector('[aria-pressed=true]').setAttribute('aria-pressed', 'false');
+          button.setAttribute('aria-pressed', 'true');
+          filterEntries();
+        });
+      }
+      window.addEventListener('pageshow', filterEntries);
+    </script>
+  
+</section>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

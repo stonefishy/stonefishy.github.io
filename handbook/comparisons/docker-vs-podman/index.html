@@ -1,0 +1,200 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Docker vs Podman | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare Docker&#39;s daemon with Podman&#39;s daemonless, rootless model across tooling, CI tests and service startup, using a library catalog search service.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Docker vs Podman">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/docker-vs-podman/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare Docker&#39;s daemon with Podman&#39;s daemonless, rootless model across tooling, CI tests and service startup, using a library catalog search service.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/docker-vs-podman-architecture.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2025-07-05T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/docker-vs-podman-architecture.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Docker vs Podman</h1>
+    
+    <div class="meta">DevOps &middot; Updated Jul 5, 2025</div>
+    
+    <div class="prose comparisons">
+      <p>A city library runs a catalog search service in a container. Developers start it with Compose, the CI pipeline runs integration tests that spin up a throwaway database container, and a Linux server runs the service around the clock.</p>
+<p>Someone suggests replacing Docker with Podman. The commands look almost identical, so what could break? Let’s look at what each engine is, where they differ, and walk the same service through local tests and a server deployment with both.</p>
+<h2 id="What-Is-Docker"><a href="#What-Is-Docker" class="headerlink" title="What Is Docker?"></a>What Is Docker?</h2><p><a target="_blank" rel="noopener" href="https://docs.docker.com/get-started/docker-overview/">Docker</a> is the container platform that dotCloud released as open source in 2013 and that made Linux containers mainstream. Its core model is <strong>client and daemon</strong>: the <code>docker</code> CLI sends requests over a socket to the Docker Engine daemon, <code>dockerd</code>, which manages images, networks and volumes and hands containers to <code>containerd</code> and an OCI runtime such as <code>runc</code>. On macOS and Windows, Docker Desktop runs that engine in a Linux VM. Compose, Buildx and Docker Hub round out a very large ecosystem. Docker Desktop needs a <a target="_blank" rel="noopener" href="https://docs.docker.com/subscription-billing/desktop-license/">paid subscription</a> for professional use in larger organizations; Docker Engine on Linux doesn’t.</p>
+<h2 id="What-Is-Podman"><a href="#What-Is-Podman" class="headerlink" title="What Is Podman?"></a>What Is Podman?</h2><p><a target="_blank" rel="noopener" href="https://docs.podman.io/en/latest/">Podman</a> is a container engine from the Red Hat-led containers project, released as 1.0 in 2019 under the Apache 2.0 license. Its core model is <strong>daemonless</strong>: each <code>podman</code> command forks the container directly, with a small <code>conmon</code> process monitoring it and an OCI runtime such as <code>crun</code> or <code>runc</code> running it. It was designed to run rootless from the start, groups containers into Kubernetes-style <strong>pods</strong>, and integrates with systemd through Quadlet. The CLI is largely Docker-compatible, and an optional API service exposes a Docker-compatible socket. <code>podman machine</code> provides the Linux VM on macOS and Windows.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Docker</th>
+<th>Podman</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Architecture</td>
+<td>Long-running <code>dockerd</code> daemon; the CLI is a client.</td>
+<td>No central daemon; each container has its own <code>conmon</code> monitor.</td>
+</tr>
+<tr>
+<td>Root and security</td>
+<td>Daemon traditionally runs as root; <a target="_blank" rel="noopener" href="https://docs.docker.com/engine/security/rootless/">rootless mode</a> is available with extra setup.</td>
+<td>Rootless by design; container root maps to your user through user namespaces.</td>
+</tr>
+<tr>
+<td>Performance</td>
+<td>Comparable; both hand containers to OCI runtimes.</td>
+<td>Comparable; in either engine, rootless networking can add overhead for heavy traffic.</td>
+</tr>
+<tr>
+<td>Compose</td>
+<td>Docker Compose plugin, the reference implementation.</td>
+<td><a target="_blank" rel="noopener" href="https://docs.podman.io/en/latest/markdown/podman-compose.1.html"><code>podman compose</code></a> delegates to an external provider (<code>docker-compose</code> or <code>podman-compose</code>).</td>
+</tr>
+<tr>
+<td>Tool compatibility</td>
+<td>Most container tools expect the Docker API and socket by default.</td>
+<td>Enable <code>podman.socket</code> and point <code>DOCKER_HOST</code> at it.</td>
+</tr>
+<tr>
+<td>Service startup</td>
+<td>Restart policies, with the daemon started by systemd.</td>
+<td>Quadlet turns <code>.container</code> files into systemd units, including per-user services.</td>
+</tr>
+<tr>
+<td>Ecosystem</td>
+<td>Docker Desktop, Docker Hub, Buildx, Scout and many integrations.</td>
+<td>Buildah, Skopeo, Podman Desktop; strong fit with RHEL and Fedora.</td>
+</tr>
+<tr>
+<td>Operations and cost</td>
+<td>Engine is free; Desktop licensing applies to larger companies.</td>
+<td>Free and open source on all platforms.</td>
+</tr>
+</tbody></table>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/docker-vs-podman-architecture.svg" alt="Docker CLI calls the dockerd daemon" style="width:640px;"/></div><span class="image-caption">Docker CLI calls the dockerd daemon</span></div>
+
+<p>Notice where the daemon sits in the diagram. With Docker, anything that can talk to its socket can start containers as the daemon’s user, which is usually root. With Podman, there’s nothing to talk to unless you turn the API socket on.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>run the catalog search integration tests in CI, then keep the service running on a Linux server after reboots.</strong></p>
+<h3 id="Integration-Tests"><a href="#Integration-Tests" class="headerlink" title="Integration Tests"></a>Integration Tests</h3><p>The tests use Testcontainers to start a throwaway database. With Docker, this works out of the box because Testcontainers finds <code>/var/run/docker.sock</code>.</p>
+<p>Switch the CI runner to rootless Podman and the first test fails: it can’t find a Docker environment. Changing <code>docker</code> to <code>podman</code> in your scripts doesn’t change the socket the library tries to open. Start Podman’s API service for your user and point the library at it, as the <a target="_blank" rel="noopener" href="https://java.testcontainers.org/supported_docker_environment/">Testcontainers Podman notes</a> describe:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">systemctl --user <span class="built_in">enable</span> --now podman.socket</span><br><span class="line"><span class="built_in">export</span> DOCKER_HOST=unix://<span class="variable">$&#123;XDG_RUNTIME_DIR&#125;</span>/podman/podman.sock</span><br><span class="line"><span class="built_in">export</span> TESTCONTAINERS_RYUK_DISABLED=<span class="literal">true</span></span><br></pre></td></tr></table></figure>
+
+<p>Disabling Ryuk, the cleanup container, is required for rootless Podman. That means a crashed test run may leave containers behind, so add a cleanup step to the pipeline. Run the suite again from the same shell. If it passes, also check file ownership: write a report into a mounted directory and try deleting it as the CI user.</p>
+<h3 id="Running-on-the-Server"><a href="#Running-on-the-Server" class="headerlink" title="Running on the Server"></a>Running on the Server</h3><p>With Docker, a Compose file with a restart policy does the job. The daemon starts at boot and restarts the container:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">services:</span></span><br><span class="line">  <span class="attr">catalog-search:</span></span><br><span class="line">    <span class="attr">image:</span> <span class="string">registry.example.com/catalog-search:2.3</span></span><br><span class="line">    <span class="attr">ports:</span> [<span class="string">&quot;8080:8080&quot;</span>]</span><br><span class="line">    <span class="attr">volumes:</span> [<span class="string">&quot;./index:/data&quot;</span>]</span><br><span class="line">    <span class="attr">restart:</span> <span class="string">unless-stopped</span></span><br></pre></td></tr></table></figure>
+
+<p>With Podman, there’s no daemon to restart anything, so systemd takes that role. As a <code>catalog</code> service account, save a <a target="_blank" rel="noopener" href="https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html">Quadlet</a> file at <code>~/.config/containers/systemd/catalog-search.container</code>:</p>
+<figure class="highlight ini"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">[Container]</span></span><br><span class="line"><span class="attr">Image</span>=registry.example.com/catalog-search:<span class="number">2.3</span></span><br><span class="line"><span class="attr">PublishPort</span>=<span class="number">8080</span>:<span class="number">8080</span></span><br><span class="line"><span class="attr">Volume</span>=%h/index:/data:Z</span><br><span class="line"></span><br><span class="line"><span class="section">[Service]</span></span><br><span class="line"><span class="attr">Restart</span>=always</span><br><span class="line"></span><br><span class="line"><span class="section">[Install]</span></span><br><span class="line"><span class="attr">WantedBy</span>=default.target</span><br></pre></td></tr></table></figure>
+
+<p>Run <code>systemctl --user daemon-reload</code>, and Quadlet generates <code>catalog-search.service</code>. Start it with <code>systemctl --user start catalog-search</code>. There’s one more setting to check. A user’s systemd instance normally starts only when that user logs in, so enable lingering with <code>sudo loginctl enable-linger catalog</code>. Reboot a test host and confirm the service answers on port 8080 before anyone signs in.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Compose-based toolchain</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Docker
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Linux user services</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Podman
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>Docker</strong> when your toolchain is built around Compose, Docker Desktop and tools that expect the Docker socket, and you want the most widely documented setup with the least configuration. Choose <strong>Podman</strong> when you deploy to Linux servers where rootless containers and systemd-managed services matter, when you work on RHEL or Fedora, or when Docker Desktop licensing is a concern.</p>
+<p>Keep Docker as the team’s reference environment until the whole Podman sequence works: Compose profiles, Testcontainers and the reboot test. If those pass, Podman gives you a smaller attack surface on the server at no license cost. The <a href="/handbook/cheat-sheets/docker/">Docker cheat sheet</a> covers the commands that both CLIs share.</p>
+<p><a target="_blank" rel="noopener" href="https://docs.docker.com/engine/security/rootless/">Docker rootless mode</a> · <a target="_blank" rel="noopener" href="https://docs.podman.io/en/latest/markdown/podman-compose.1.html">Podman Compose</a> · <a target="_blank" rel="noopener" href="https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html">Quadlet</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Docker"><span class="toc-text">What Is Docker?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Podman"><span class="toc-text">What Is Podman?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Integration-Tests"><span class="toc-text">Integration Tests</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Running-on-the-Server"><span class="toc-text">Running on the Server</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

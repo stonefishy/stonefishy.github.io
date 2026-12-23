@@ -1,0 +1,256 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>REST API Design Guidelines | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Nine rules for predictable REST APIs, covering resource naming, methods, status codes, RFC 9457 errors, pagination, safe retries, versioning and security.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="REST API Design Guidelines">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/rest-api-design-guidelines/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Nine rules for predictable REST APIs, covering resource naming, methods, status codes, RFC 9457 errors, pagination, safe retries, versioning and security.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/rest-idempotent-retry.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.120Z">
+<meta property="article:modified_time" content="2025-08-23T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/rest-idempotent-retry.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>REST API Design Guidelines</h1>
+    
+    <div class="meta">APIs &middot; Updated Aug 23, 2025</div>
+    
+    <div class="prose best-practices">
+      <p>A REST API is a contract. Once a mobile app or a partner integration depends on your URLs, status codes and error bodies, every change costs someone else time. This guide covers the decisions you make on almost every HTTP API: naming, methods, status codes, errors, pagination, retries, versioning and security.</p>
+<p>We’ll use a clinic booking API as the running example: patients book appointments with clinicians, and receptionists move them around. The rules come from <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a> HTTP semantics, so they apply to any framework.</p>
+
+      
+      
+      <h2 id="1-Use-Nouns-for-Resources"><a href="#1-Use-Nouns-for-Resources" class="headerlink" title="1. Use Nouns for Resources"></a>1. Use Nouns for Resources</h2><p>A URL identifies a thing; the HTTP method says what to do with it. Verbs in the path mean a new endpoint for every action, and clients can no longer guess how the API behaves.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">GET    /clinics/7/appointments</span><br><span class="line">POST   /clinics/7/appointments</span><br><span class="line">GET    /appointments/a-81</span><br><span class="line">PATCH  /appointments/a-81</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">GET  /getAppointments?clinic=7</span><br><span class="line">POST /createAppointment</span><br><span class="line">POST /appointments/a-81/updateTime</span><br></pre></td></tr></table></figure>
+
+<p>Use plural, lowercase, hyphenated collection names, and give each resource one canonical URL. What about cancelling? Model it as a state change (<code>PATCH</code> with <code>&quot;status&quot;: &quot;cancelled&quot;</code>) or as a sub-resource such as <code>POST /appointments/a-81/cancellation</code>.</p>
+<h2 id="2-Use-HTTP-Methods-for-What-They-Mean"><a href="#2-Use-HTTP-Methods-for-What-They-Mean" class="headerlink" title="2. Use HTTP Methods for What They Mean"></a>2. Use HTTP Methods for What They Mean</h2><p>RFC 9110 defines <code>GET</code> and <code>HEAD</code> as <strong>safe</strong>: they must not change state. <code>PUT</code> and <code>DELETE</code> are <strong>idempotent</strong>: sending the same request twice has the same effect as sending it once. <code>POST</code> is neither, and <code>PATCH</code> isn’t guaranteed to be idempotent.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Use it to</th>
+<th>Safe</th>
+<th>Idempotent</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET</code></td>
+<td>Read a resource or collection</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td>Create a resource or start processing</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td>Replace a resource at a known URL</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td>Change part of a resource</td>
+<td>No</td>
+<td>Not necessarily</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td>Remove a resource</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+</tbody></table>
+<p>✅ <strong>Good:</strong> <code>PATCH /appointments/a-81</code> with <code>&#123;&quot;status&quot;: &quot;cancelled&quot;&#125;</code></p>
+<p>❌ <strong>Bad:</strong> <code>GET /appointments/a-81/cancel</code></p>
+<p>Link previews and crawlers follow <code>GET</code> links. Nobody should lose an appointment because a URL was pasted into a chat.</p>
+<h2 id="3-Return-Meaningful-Status-Codes"><a href="#3-Return-Meaningful-Status-Codes" class="headerlink" title="3. Return Meaningful Status Codes"></a>3. Return Meaningful Status Codes</h2><p>Clients, proxies, retry libraries and dashboards read the status code before the body. If a failure returns <code>200 OK</code>, all of them count it as a success.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>When to return it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>201 Created</code></td>
+<td>A new resource exists; include its URL in <code>Location</code></td>
+</tr>
+<tr>
+<td><code>202 Accepted</code></td>
+<td>Work was queued; return a URL where the client can check its status</td>
+</tr>
+<tr>
+<td><code>401</code> &#x2F; <code>403</code></td>
+<td>Not authenticated &#x2F; authenticated but not allowed</td>
+</tr>
+<tr>
+<td><code>404 Not Found</code></td>
+<td>No such resource, or the caller mustn’t learn that it exists</td>
+</tr>
+<tr>
+<td><code>409 Conflict</code></td>
+<td>The request conflicts with current state, such as a slot that was just taken</td>
+</tr>
+<tr>
+<td><code>422 Unprocessable Content</code></td>
+<td>Well-formed but semantically invalid input</td>
+</tr>
+<tr>
+<td><code>429 Too Many Requests</code></td>
+<td>Rate limit reached; add <code>Retry-After</code></td>
+</tr>
+</tbody></table>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">HTTP/1.1</span> <span class="number">201</span> Created</span><br><span class="line"><span class="attribute">Location</span><span class="punctuation">: </span>/appointments/a-81</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">HTTP/1.1</span> <span class="number">200</span> OK</span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/json</span><br><span class="line"></span><br><span class="line"><span class="language-json"><span class="punctuation">&#123;</span><span class="attr">&quot;success&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">false</span></span><span class="punctuation">,</span> <span class="attr">&quot;error&quot;</span><span class="punctuation">:</span> <span class="string">&quot;SLOT_TAKEN&quot;</span><span class="punctuation">&#125;</span></span></span><br></pre></td></tr></table></figure>
+
+<h2 id="4-Describe-Errors-With-Problem-Details"><a href="#4-Describe-Errors-With-Problem-Details" class="headerlink" title="4. Describe Errors With Problem Details"></a>4. Describe Errors With Problem Details</h2><p>A status code says what kind of failure happened. The body should say exactly what went wrong and what the client can do about it. <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457</a>, which replaces RFC 7807, defines a standard JSON format served as <code>application/problem+json</code>, with the members <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code> and <code>instance</code>. You can add your own extension members.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">HTTP/1.1</span> <span class="number">409</span> Conflict</span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/problem+json</span><br><span class="line"></span><br><span class="line"><span class="language-smalltalk">&#123;</span></span><br><span class="line"><span class="language-smalltalk">  <span class="comment">&quot;type&quot;</span>: <span class="comment">&quot;https://api.example.com/problems/slot-unavailable&quot;</span>,</span></span><br><span class="line"><span class="language-smalltalk">  <span class="comment">&quot;title&quot;</span>: <span class="comment">&quot;Slot is no longer available&quot;</span>,</span></span><br><span class="line"><span class="language-smalltalk">  <span class="comment">&quot;status&quot;</span>: <span class="number">409</span>,</span></span><br><span class="line"><span class="language-smalltalk">  <span class="comment">&quot;detail&quot;</span>: <span class="comment">&quot;The 09:30 slot with clinician c-12 on 2026-08-04 was booked a moment ago.&quot;</span>,</span></span><br><span class="line"><span class="language-smalltalk">  <span class="comment">&quot;instance&quot;</span>: <span class="comment">&quot;/clinics/7/appointments&quot;</span>,</span></span><br><span class="line"><span class="language-smalltalk">  <span class="comment">&quot;free_slots&quot;</span>: <span class="comment">&quot;/clinics/7/slots?clinician=c-12&amp;date=2026-08-04&quot;</span></span></span><br><span class="line"><span class="language-smalltalk">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;error&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Something went wrong&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;trace&quot;</span><span class="punctuation">:</span> <span class="string">&quot;NullPointerException at BookingService.java:212&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Clients branch on the <code>type</code> URI, not on <code>title</code> or <code>detail</code> text. Keep stack traces in your logs.</p>
+<h2 id="5-Paginate-Filter-and-Sort-Collections"><a href="#5-Paginate-Filter-and-Sort-Collections" class="headerlink" title="5. Paginate, Filter and Sort Collections"></a>5. Paginate, Filter and Sort Collections</h2><p>A clinic accumulates thousands of appointments. Give every collection a default and a maximum page size, and let clients filter and sort with query parameters.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">GET /clinics/7/appointments?date=2026-08-04&amp;status=booked&amp;sort=start&amp;limit=50</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;items&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span><span class="attr">&quot;id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;a-81&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;start&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-08-04T09:30:00+01:00&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;status&quot;</span><span class="punctuation">:</span> <span class="string">&quot;booked&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;next_cursor&quot;</span><span class="punctuation">:</span> <span class="string">&quot;eyJzdGFydCI6IjA5OjMwIiwiaWQiOiJhLTgxIn0&quot;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>GET /appointments</code> returning every appointment ever booked, or <code>?page=40</code> over a list that changes while the receptionist pages through it.</p>
+<p>Offset pages skip or repeat rows when appointments change between requests. An opaque cursor encoding the last sort key and ID continues exactly where the previous page ended. You can also advertise the next page with a <code>Link</code> header and <code>rel=&quot;next&quot;</code>, as defined in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8288">RFC 8288</a>.</p>
+<h2 id="6-Make-Retries-Safe-With-Idempotency-Keys"><a href="#6-Make-Retries-Safe-With-Idempotency-Keys" class="headerlink" title="6. Make Retries Safe With Idempotency Keys"></a>6. Make Retries Safe With Idempotency Keys</h2><p>A patient taps <strong>Book</strong>, the phone switches networks and the spinner stops. Was the appointment created? <code>POST</code> isn’t idempotent, so a blind retry might book two slots. Have the app generate a key once per booking and send it with every attempt:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">POST</span> <span class="string">/clinics/7/appointments</span> <span class="meta">HTTP/1.1</span></span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/json</span><br><span class="line"><span class="attribute">Idempotency-Key</span><span class="punctuation">: </span>5b3a0e8e-2f4c-4c1e-9d2a-7c1f0e6b9a41</span><br><span class="line"></span><br><span class="line"><span class="language-json"><span class="punctuation">&#123;</span><span class="attr">&quot;clinician_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;c-12&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;start&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-08-04T09:30:00+01:00&quot;</span><span class="punctuation">&#125;</span></span></span><br></pre></td></tr></table></figure>
+
+<p>On the server, scope the key to the caller and the operation. Save the key, a fingerprint of the request body and the new appointment in the same transaction. A retry with the same key and body then gets the stored <code>201 Created</code> and <code>Location: /appointments/a-81</code> without booking again.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/rest-idempotent-retry.svg" alt="The app posts with key K" style="width:640px;"/></div><span class="image-caption">The app posts with key K</span></div>
+
+<p>Notice that the database never sees a second booking. What if the same key comes back with a different clinician? The <a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">Idempotency-Key draft</a> suggests <code>422</code> for a reused key with a different payload and <code>409</code> for a retry that arrives while the original is still being processed. Document how long you keep keys.</p>
+<p>✅ <strong>Good:</strong> one key per booking, reused on every retry.</p>
+<p>❌ <strong>Bad:</strong> a new random key for every HTTP attempt. The server can’t recognize the retry, so the key protects nothing.</p>
+<h2 id="7-Prevent-Lost-Updates-With-Conditional-Requests"><a href="#7-Prevent-Lost-Updates-With-Conditional-Requests" class="headerlink" title="7. Prevent Lost Updates With Conditional Requests"></a>7. Prevent Lost Updates With Conditional Requests</h2><p>A receptionist moves <code>a-81</code> to 11:00 while the patient moves it to 14:00. Without a check, the last write silently wins. Return an <code>ETag</code> with the resource and require <code>If-Match</code> on updates.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">PATCH</span> <span class="string">/appointments/a-81</span> <span class="meta">HTTP/1.1</span></span><br><span class="line"><span class="attribute">If-Match</span><span class="punctuation">: </span>&quot;v7&quot;</span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/merge-patch+json</span><br><span class="line"></span><br><span class="line"><span class="language-subunit">&#123;&quot;start&quot;: &quot;2026<span class="string">-08</span><span class="string">-04</span>T11:00:00<span class="string">+01</span>:00&quot;&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>If the appointment is no longer at version <code>v7</code>, respond with <code>412 Precondition Failed</code> and let the client reload it. If you require the header and it’s missing, <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585</a> defines <code>428 Precondition Required</code>.</p>
+<p>❌ <strong>Bad:</strong> accepting every <code>PATCH</code> blindly and overwriting whatever changed in the meantime.</p>
+<h2 id="8-Version-Without-Breaking-Clients"><a href="#8-Version-Without-Breaking-Clients" class="headerlink" title="8. Version Without Breaking Clients"></a>8. Version Without Breaking Clients</h2><p>Adding an optional field or endpoint is safe if clients ignore unknown fields. Removing or renaming a field, changing its type or meaning, or requiring a new input breaks them. Save those for a new major version in one consistent place (path or header), and keep the old version running while clients migrate.</p>
+<p>✅ <strong>Good:</strong> serve <code>/v2/appointments</code> next to <code>/v1/appointments</code> and announce the timeline on <code>v1</code> responses:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="attribute">Deprecation</span><span class="punctuation">: </span>@1796083200</span><br><span class="line"><span class="attribute">Sunset</span><span class="punctuation">: </span>Wed, 30 Jun 2027 23:59:59 GMT</span><br><span class="line"><span class="attribute">Link</span><span class="punctuation">: </span>&lt;https://api.example.com/docs/migrate-to-v2&gt;; rel=&quot;deprecation&quot;</span><br></pre></td></tr></table></figure>
+
+<p>The <code>Deprecation</code> header (<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9745">RFC 9745</a>) gives the Unix time when <code>v1</code> was deprecated, here December 1, 2026. <code>Sunset</code> (<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8594">RFC 8594</a>) says when it may stop responding.</p>
+<p>❌ <strong>Bad:</strong> renaming <code>start</code> to <code>starts_at</code> in place. Every installed app that reads <code>start</code> stops showing appointment times on the day you deploy.</p>
+<h2 id="9-Secure-Every-Endpoint"><a href="#9-Secure-Every-Endpoint" class="headerlink" title="9. Secure Every Endpoint"></a>9. Secure Every Endpoint</h2><p>Serve the API over HTTPS only and authenticate callers with a standard such as OAuth 2.0. Being signed in isn’t enough, though. <a target="_blank" rel="noopener" href="https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/">Broken object level authorization</a> is first on the OWASP API Security Top 10: a caller changes <code>a-81</code> to <code>a-82</code> in the URL and reads someone else’s appointment.</p>
+<p>✅ <strong>Good:</strong> check the object against the caller on every request.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">can_view</span>(<span class="params">caller, appointment</span>):</span><br><span class="line">    <span class="keyword">return</span> (appointment.patient_id == caller.patient_id</span><br><span class="line">            <span class="keyword">or</span> appointment.clinic_id <span class="keyword">in</span> caller.staff_clinic_ids)</span><br></pre></td></tr></table></figure>
+
+<p>Return <code>404</code> when the check fails so callers can’t probe which IDs exist. Validate input, rate-limit with <code>429</code>, and keep tokens and personal data out of URLs, which end up in access logs.</p>
+<p>❌ <strong>Bad:</strong> <code>GET /patients/p-204/records</code> that only checks whether the caller has a valid token.</p>
+<p>Related: <a href="/handbook/concepts/oauth2-vs-oidc/">OAuth 2.0 vs OIDC</a>, <a href="/handbook/concepts/jwt/">JWT</a> and <a href="/handbook/comparisons/rest-vs-graphql-vs-grpc/">REST vs GraphQL vs gRPC</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110 HTTP Semantics</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457 Problem Details</a> · <a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">Idempotency-Key draft</a> · <a target="_blank" rel="noopener" href="https://owasp.org/API-Security/editions/2023/en/0x11-t10/">OWASP API Security Top 10</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Name resources with plural nouns and give each one a canonical URL.</li>
+<li>Keep <code>GET</code> and <code>HEAD</code> free of side effects.</li>
+<li>Return <code>201</code> with <code>Location</code> for creation and real error codes for failures.</li>
+<li>Serve errors as <code>application/problem+json</code> with a stable <code>type</code> URI.</li>
+<li>Cap page sizes and use cursors for collections that change.</li>
+<li>Accept an <code>Idempotency-Key</code> on <code>POST</code> and test a retry after a dropped response.</li>
+<li>Require <code>If-Match</code> on updates and return <code>412</code> for stale versions.</li>
+<li>Ship breaking changes as a new version with <code>Deprecation</code> and <code>Sunset</code> headers.</li>
+<li>Check object-level authorization on every request, including status reads.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Use-Nouns-for-Resources"><span class="toc-text">1. Use Nouns for Resources</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Use-HTTP-Methods-for-What-They-Mean"><span class="toc-text">2. Use HTTP Methods for What They Mean</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Return-Meaningful-Status-Codes"><span class="toc-text">3. Return Meaningful Status Codes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Describe-Errors-With-Problem-Details"><span class="toc-text">4. Describe Errors With Problem Details</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Paginate-Filter-and-Sort-Collections"><span class="toc-text">5. Paginate, Filter and Sort Collections</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Make-Retries-Safe-With-Idempotency-Keys"><span class="toc-text">6. Make Retries Safe With Idempotency Keys</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Prevent-Lost-Updates-With-Conditional-Requests"><span class="toc-text">7. Prevent Lost Updates With Conditional Requests</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Version-Without-Breaking-Clients"><span class="toc-text">8. Version Without Breaking Clients</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#9-Secure-Every-Endpoint"><span class="toc-text">9. Secure Every Endpoint</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

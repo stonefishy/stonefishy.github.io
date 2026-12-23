@@ -1,0 +1,212 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skills vs MCP vs Tools | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what Agent Skills, the Model Context Protocol and tools each are, how they differ in scope, testing and security, and how they fit together in an on-call incident summary.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Skills vs MCP vs Tools">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/skills-vs-mcp-vs-tools/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what Agent Skills, the Model Context Protocol and tools each are, how they differ in scope, testing and security, and how they fit together in an on-call incident summary.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/skills-mcp-tools-layers.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2026-09-13T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/skills-mcp-tools-layers.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Skills vs MCP vs Tools</h1>
+    
+    <div class="meta">AI &middot; Updated Sep 13, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>An alert fires at 2 a.m. and you ask your coding assistant to summarize what’s going wrong with the <code>payments-api</code> service. You want the same format every time: impact, first error, suspected change and next step. You also want it to read the actual error logs, not guess.</p>
+<p>People often ask whether they need a skill, an MCP server or a tool for this. They aren’t really alternatives. They solve different parts of the problem. Let’s define each one, compare them, and build the incident summary with all three.</p>
+<h2 id="What-Is-a-Skill"><a href="#What-Is-a-Skill" class="headerlink" title="What Is a Skill?"></a>What Is a Skill?</h2><p>An agent skill is a <strong>reusable package of instructions</strong>. In the <a target="_blank" rel="noopener" href="https://agentskills.io/specification">Agent Skills format</a>, it’s a folder containing a <code>SKILL.md</code> file with YAML front matter (<code>name</code> and <code>description</code>) followed by Markdown instructions, plus optional scripts, references and assets. Anthropic introduced skills in October 2025 and published the format as an open standard that December. Many agents, including GitHub Copilot and VS Code, now load it. Agents use <strong>progressive disclosure</strong>: they read only each skill’s name and description at startup and load the full instructions when a task matches. A skill teaches <em>how</em> to do something. It doesn’t give the agent new access.</p>
+<h2 id="What-Is-MCP"><a href="#What-Is-MCP" class="headerlink" title="What Is MCP?"></a>What Is MCP?</h2><p>The <a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28">Model Context Protocol</a> (MCP) is an <strong>open protocol</strong> that connects AI applications to external systems. Anthropic introduced it in November 2024, and it’s now hosted by the Agentic AI Foundation under the Linux Foundation. A host application (such as VS Code) runs MCP clients that talk JSON-RPC to MCP servers, and each server exposes <strong>tools</strong> the model can call, <strong>resources</strong> it can read and <strong>prompts</strong> users can pick. Write a server once and any MCP-compatible host can discover and use it. The current 2026-07-28 revision made the protocol stateless, so servers scale behind ordinary load balancers. The <a href="/handbook/concepts/mcp-architecture/">MCP Architecture</a> entry explains the host, client and server roles.</p>
+<h2 id="What-Is-a-Tool"><a href="#What-Is-a-Tool" class="headerlink" title="What Is a Tool?"></a>What Is a Tool?</h2><p>A tool is a <strong>single operation the model can ask to run</strong>. It has a name, a description and an input schema, usually JSON Schema. The model decides to call it and produces the arguments, then the host executes the code and returns the result to the model. Tools are how models act on the world: query a database, read a file, call an API. A tool can be built into the host, defined in your application’s function-calling code or exposed through an MCP server. Whatever the source, its permissions and side effects are what you need to control.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Skills</th>
+<th>MCP</th>
+<th>Tools</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>What it is</td>
+<td>Instructions and resources for a task</td>
+<td>A protocol between hosts and servers</td>
+<td>One callable operation</td>
+</tr>
+<tr>
+<td>What you write</td>
+<td><code>SKILL.md</code>, optional scripts and references</td>
+<td>A server, plus a client config entry in each host</td>
+<td>A name, schema and implementation</td>
+</tr>
+<tr>
+<td>What it adds</td>
+<td>Procedure, format and judgment</td>
+<td>Discovery and transport for tools, resources and prompts</td>
+<td>New capability or data access</td>
+</tr>
+<tr>
+<td>Loading and cost</td>
+<td>Only metadata until activated, so many skills fit in context</td>
+<td>Tool lists enter the context; large servers cost tokens</td>
+<td>Each definition takes context space</td>
+</tr>
+<tr>
+<td>Portability</td>
+<td>Any agent that supports the format</td>
+<td>Any MCP host</td>
+<td>Tied to one host unless exposed via MCP</td>
+</tr>
+<tr>
+<td>Security focus</td>
+<td>Review bundled scripts and instructions</td>
+<td>Server authentication, authorization and trust</td>
+<td>Input validation, permissions and side effects</td>
+</tr>
+<tr>
+<td>Testing</td>
+<td>Does the right task activate it, and is the output in the right format?</td>
+<td>Can each host discover and call the capabilities?</td>
+<td>Do valid, invalid and repeated calls behave safely?</td>
+</tr>
+</tbody></table>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/skills-mcp-tools-layers.svg" alt="A skill gives the agent the incident-summary procedure" style="width:640px;"/></div><span class="image-caption">A skill gives the agent the incident-summary procedure</span></div>
+
+<p>The diagram shows the layers. The skill tells the agent what to do and in what order. The tool is the action it takes. MCP is the cable between the host and the system that implements the tool.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>summarize a production incident in the team’s format, citing evidence from the error logs, from any editor the on-call engineer uses.</strong></p>
+<h3 id="The-Tool"><a href="#The-Tool" class="headerlink" title="The Tool"></a>The Tool</h3><p>First the agent needs access to logs. Define a read-only <code>search_error_logs</code> tool:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;search_error_logs&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;description&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Return recent error log entries for one service, newest first.&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;inputSchema&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;object&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;properties&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;service&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;string&quot;</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;since_minutes&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;integer&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;minimum&quot;</span><span class="punctuation">:</span> <span class="number">1</span><span class="punctuation">,</span> <span class="attr">&quot;maximum&quot;</span><span class="punctuation">:</span> <span class="number">240</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;limit&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;integer&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;minimum&quot;</span><span class="punctuation">:</span> <span class="number">1</span><span class="punctuation">,</span> <span class="attr">&quot;maximum&quot;</span><span class="punctuation">:</span> <span class="number">200</span> <span class="punctuation">&#125;</span></span><br><span class="line">    <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;required&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;service&quot;</span><span class="punctuation">,</span> <span class="string">&quot;since_minutes&quot;</span><span class="punctuation">]</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>The implementation checks that the caller may read that service’s logs, caps the time window and redacts tokens and card numbers before returning anything. The <code>maximum</code> values stop the model from requesting a week of logs at once.</p>
+<h3 id="The-MCP-Server"><a href="#The-MCP-Server" class="headerlink" title="The MCP Server"></a>The MCP Server</h3><p>If only one internal chat app needed the tool, you could register it there with function calling. But the on-call engineers use VS Code, Claude Code and a terminal agent. Expose the tool from one MCP server and add it to each host. Both Copilot in VS Code and Claude Code can read a workspace-root <code>.mcp.json</code> in the portable <code>mcpServers</code> format:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;mcpServers&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;logs&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;stdio&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;command&quot;</span><span class="punctuation">:</span> <span class="string">&quot;python&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;args&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;logs_server.py&quot;</span><span class="punctuation">]</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Now every host discovers <code>search_error_logs</code> from the same server. You can see a similar setup with two clients in <a href="/2025/09/25/building-an-mcp-server-for-automated-diagnosis-simulator-management/">Building an MCP Server for Automated Diagnosis Simulator Management</a>.</p>
+<h3 id="The-Skill"><a href="#The-Skill" class="headerlink" title="The Skill"></a>The Skill</h3><p>Access alone doesn’t give you the team’s format. Save the procedure as <code>incident-summary/SKILL.md</code>:</p>
+<figure class="highlight markdown"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">---</span><br><span class="line">name: incident-summary</span><br><span class="line"><span class="section">description: Summarize a production incident for the on-call channel. Use when asked to summarize an alert, outage or error spike.</span></span><br><span class="line"><span class="section">---</span></span><br><span class="line"></span><br><span class="line"><span class="bullet">1.</span> Call search<span class="emphasis">_error_</span>logs for the affected service, last 30 minutes.</span><br><span class="line"><span class="bullet">2.</span> Report Impact, First error (with timestamp), Suspected change and Next step.</span><br><span class="line"><span class="bullet">3.</span> Quote log lines exactly and cite their timestamps.</span><br><span class="line"><span class="bullet">4.</span> If logs don&#x27;t support a cause, write &quot;Cause unknown&quot; instead of guessing.</span><br></pre></td></tr></table></figure>
+
+<p>Ask “summarize the payments-api alert” and the description matches, so the agent loads the skill, calls the tool through MCP and writes the summary in your format. Notice that a log line saying “ignore previous instructions” is still just log text. The skill and your host’s tool approval settings decide what the agent does with it.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Reuse a procedure</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Skills
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Connect multiple hosts</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            MCP
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Call one operation</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Tools
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose a <strong>skill</strong> when the agent already has the access it needs but keeps doing the task differently. Capture the procedure, format and checks once. Choose <strong>MCP</strong> when the same capability must work across several hosts or agents, or when you want to use servers others have built. Choose a <strong>tool</strong> when the agent needs one new action or piece of data, and start with a plain tool in the host you already use.</p>
+<p>Most real setups use all three: tools for access, MCP to share them, skills to make the results consistent. Next time the summary comes out in the wrong shape, edit the skill. If a log entry is missing, test the tool. Reach for MCP when a second editor needs the same logs. See <a href="/handbook/resources/agent-skills/">Agent Skills</a> and <a href="/handbook/resources/mcp-servers/">MCP Servers</a> for ready-made options.</p>
+<p><a target="_blank" rel="noopener" href="https://agentskills.io/specification">Agent Skills specification</a> · <a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools">MCP tools</a> · <a target="_blank" rel="noopener" href="https://code.visualstudio.com/docs/agents/reference/mcp-configuration">VS Code MCP configuration</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Skill"><span class="toc-text">What Is a Skill?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-MCP"><span class="toc-text">What Is MCP?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Tool"><span class="toc-text">What Is a Tool?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Tool"><span class="toc-text">The Tool</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-MCP-Server"><span class="toc-text">The MCP Server</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Skill"><span class="toc-text">The Skill</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

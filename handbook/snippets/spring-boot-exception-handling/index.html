@@ -1,0 +1,147 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spring Boot Exception Handling | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Convert a missing order into a structured HTTP 404 response with Spring MVC controller advice.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Spring Boot Exception Handling">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/snippets/spring-boot-exception-handling/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Convert a missing order into a structured HTTP 404 response with Spring MVC controller advice.">
+<meta property="og:locale">
+<meta property="article:published_time" content="2026-12-23T03:13:21.125Z">
+<meta property="article:modified_time" content="2025-05-12T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/snippets/">Snippets</a>
+    <h1>Spring Boot Exception Handling</h1>
+    
+    <div class="meta">Programming &middot; Updated May 12, 2025</div>
+    
+    <div class="prose snippets">
+      <p>This Spring Boot snippet turns a missing order into a <code>404</code> response with a machine-readable <code>ORDER_NOT_FOUND</code> code in a <code>ProblemDetail</code> body. The frontend can branch on the code, for example sending the user back to their order history, while you change the human-readable message freely.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>GET /orders/7
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>OrderMissing
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>404 · ORDER_NOT_FOUND
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Controller-and-Exception-Handler"><a href="#Controller-and-Exception-Handler" class="headerlink" title="Controller and Exception Handler"></a>Controller and Exception Handler</h2><p>In a Spring Boot 3 MVC project with Java 17+ and <code>spring-boot-starter-web</code>, create <code>OrderController.java</code> in the same package as your application class and add the following below the <code>package</code> declaration. To keep the example short, order <code>42</code> is the only one that exists.</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> org.springframework.http.HttpStatus;</span><br><span class="line"><span class="keyword">import</span> org.springframework.http.ProblemDetail;</span><br><span class="line"><span class="keyword">import</span> org.springframework.web.bind.annotation.*;</span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">OrderMissing</span> <span class="keyword">extends</span> <span class="title class_">RuntimeException</span> &#123;&#125;</span><br><span class="line"></span><br><span class="line"><span class="meta">@RestController</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">OrderController</span> &#123;</span><br><span class="line">    <span class="meta">@GetMapping(&quot;/orders/&#123;id&#125;&quot;)</span></span><br><span class="line">    <span class="keyword">public</span> String <span class="title function_">get</span><span class="params">(<span class="meta">@PathVariable(&quot;id&quot;)</span> <span class="type">long</span> id)</span> &#123;</span><br><span class="line">        <span class="keyword">if</span> (id != <span class="number">42</span>) &#123;</span><br><span class="line">            <span class="keyword">throw</span> <span class="keyword">new</span> <span class="title class_">OrderMissing</span>();</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="keyword">return</span> <span class="string">&quot;Ready&quot;</span>;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="meta">@RestControllerAdvice</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">OrderErrors</span> &#123;</span><br><span class="line">    <span class="meta">@ExceptionHandler(OrderMissing.class)</span></span><br><span class="line">    <span class="keyword">public</span> ProblemDetail <span class="title function_">missing</span><span class="params">(OrderMissing error)</span> &#123;</span><br><span class="line">        <span class="type">var</span> <span class="variable">body</span> <span class="operator">=</span> ProblemDetail.forStatusAndDetail(</span><br><span class="line">            HttpStatus.NOT_FOUND, <span class="string">&quot;The requested order was not found.&quot;</span>);</span><br><span class="line">        body.setTitle(<span class="string">&quot;Order not found&quot;</span>);</span><br><span class="line">        body.setProperty(<span class="string">&quot;code&quot;</span>, <span class="string">&quot;ORDER_NOT_FOUND&quot;</span>);</span><br><span class="line">        <span class="keyword">return</span> body;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="Run-It"><a href="#Run-It" class="headerlink" title="Run It"></a>Run It</h2><p>Start the application on port <code>8080</code> and run these commands. The example assumes the endpoint doesn’t require sign-in.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">curl -i http://localhost:8080/orders/42</span><br><span class="line">curl -i -H <span class="string">&#x27;Accept: application/problem+json&#x27;</span> http://localhost:8080/orders/7</span><br></pre></td></tr></table></figure>
+
+<p>The first request returns <code>200</code> with <code>Ready</code> in the body. The second returns <code>404</code>, and the JSON body contains these fields:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;title&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Order not found&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;status&quot;</span><span class="punctuation">:</span> <span class="number">404</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;detail&quot;</span><span class="punctuation">:</span> <span class="string">&quot;The requested order was not found.&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;code&quot;</span><span class="punctuation">:</span> <span class="string">&quot;ORDER_NOT_FOUND&quot;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2><p>When you request order <code>7</code>, the controller throws <code>OrderMissing</code>. Spring MVC finds the matching <code>@ExceptionHandler</code> in our <code>@RestControllerAdvice</code> and calls <code>missing()</code>. The handler returns a <code>ProblemDetail</code>, and Spring uses its status for the HTTP response.</p>
+<ul>
+<li><strong>The <code>code</code> field.</strong> With Spring Boot’s default Jackson configuration, <code>setProperty()</code> adds <code>code</code> at the top level of the JSON object, so the frontend can check it without parsing <code>detail</code>.</li>
+<li><strong>Fields we didn’t set.</strong> You may also see <code>&quot;type&quot;: &quot;about:blank&quot;</code> and <code>&quot;instance&quot;: &quot;/orders/7&quot;</code>. <code>about:blank</code> is the default type, and Spring fills in <code>instance</code> with the request path. Leave them unless you publish a page documenting each error type.</li>
+<li><strong>Invalid IDs.</strong> Replace <code>7</code> with <code>abc</code> and you’ll get <code>400</code> by default. Spring MVC can’t convert <code>abc</code> to a <code>long</code>, so the controller never runs.</li>
+<li><strong>Real lookups.</strong> When you replace the hardcoded <code>42</code> with a database query, throw <code>OrderMissing</code> only when the lookup succeeds and finds nothing. A connection failure shouldn’t tell the user their order is gone. Keep internal exception messages out of the response.</li>
+</ul>
+<p><a target="_blank" rel="noopener" href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html">Spring Framework: Error responses</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Controller-and-Exception-Handler"><span class="toc-text">Controller and Exception Handler</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Run-It"><span class="toc-text">Run It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,191 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ACID vs BASE | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what the ACID and BASE guarantees promise, and how a bank transfer can use an ACID transaction while its report stays eventually consistent.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ACID vs BASE">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/acid-vs-base/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what the ACID and BASE guarantees promise, and how a bank transfer can use an ACID transaction while its report stays eventually consistent.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/acid-outbox-report.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-02-19T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/acid-outbox-report.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>ACID vs BASE</h1>
+    
+    <div class="meta">Databases &middot; Updated Feb 19, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Suppose you transfer $20 from your checking account to a savings account in a banking app. As soon as you get the confirmation, you’d expect to see $20 less in one account and $20 more in the other.</p>
+<p>Now open the monthly transfer report. If it takes a few seconds for the transfer to show up there, would you be as concerned? Probably not. Those two reactions map to two sets of guarantees, ACID and BASE. Let’s see what each one promises and how one application can use both.</p>
+<h2 id="What-Are-ACID-and-BASE"><a href="#What-Are-ACID-and-BASE" class="headerlink" title="What Are ACID and BASE?"></a>What Are ACID and BASE?</h2><p><strong>ACID</strong> describes the guarantees of a database transaction. Theo Härder and Andreas Reuter coined the acronym in 1983:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>What it guarantees in a transfer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Atomicity</td>
+<td>The debit and the credit both happen, or neither does.</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Constraints and transaction logic keep invariants, such as “a balance can’t go negative”.</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>Concurrent transactions interact only as allowed by the chosen <a href="/handbook/concepts/isolation-levels/">isolation level</a>.</td>
+</tr>
+<tr>
+<td>Durability</td>
+<td>Once the commit is acknowledged, it survives crashes covered by the storage configuration.</td>
+</tr>
+</tbody></table>
+<p><strong>BASE</strong> describes a looser model that many distributed systems adopt instead. Dan Pritchett’s article <a target="_blank" rel="noopener" href="https://doi.org/10.1145/1394127.1394128">BASE: An Acid Alternative</a> popularized it in 2008:</p>
+<ul>
+<li><strong>Basically Available</strong>: the system keeps answering, even if part of the data is out of date.</li>
+<li><strong>Soft state</strong>: a value may change without new input, because updates are still arriving.</li>
+<li><strong>Eventual consistency</strong>: once updates stop and all of them are delivered, every copy converges to the same value.</li>
+</ul>
+<p>ACID gives you one correct answer right now. BASE gives you an answer right now and a correct one soon.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>A single database can wrap related changes in one transaction cheaply. Once data spreads across services or regions, a transaction that spans all of them needs coordination, such as two-phase commit. That coordination adds latency, and if one participant is unreachable, everyone waits. The <a href="/handbook/concepts/cap-theorem/">CAP theorem</a> explains why you can’t avoid that choice during a partition.</p>
+<p>So the useful question isn’t “ACID or BASE?” for the whole system. It’s which data needs a strict guarantee and which data can catch up. Money moving between accounts needs ACID. A monthly total that someone glances at can be BASE, as long as it doesn’t lose or double-count transfers.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A transfer commits both the debit and credit or rolls back both operations.">
+  
+    <rect x="18" y="14" width="284" height="72" rx="10"/>
+    <text x="160" y="38">One transaction</text>
+    <text x="85" y="66">Debit $20</text><text x="235" y="66">Credit $20</text>
+    <path d="M130 61h55l-5-5m5 5-5 5M160 86v14H85v12m75-12h75v12"/>
+    <text x="85" y="132">Commit both</text><text x="235" y="132">Roll back both</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the ACID part: one transaction contains the debit and the credit. If anything fails before <code>COMMIT</code>, the database rolls back both.</p>
+<p>There’s a catch. What if the destination account doesn’t exist? An SQL <code>UPDATE</code> that matches zero rows still completes successfully. If we commit at this point, the debit goes through on its own. We need to check the affected row counts and roll back when either account is missing.</p>
+<p>The report is the BASE part. Instead of summing every transfer each time you open it, we keep a separate total and update it whenever a transfer event arrives. To make sure we never move money without producing the event, we save the event in an <em>outbox</em> table inside the same transaction as the transfer.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/acid-outbox-report.svg" alt="The transfer and outbox event e-17 commit together; the report adds $20 for e-17 once and skips the redelivery" style="width:640px;"/></div><span class="image-caption">The transfer and outbox event e-17 commit together; the report adds $20 for e-17 once and skips the redelivery</span></div>
+
+<p>Notice where each guarantee sits. The left box is the ACID part: the debit, the credit and event <code>e-17</code> either all commit or none of them do. The arrows on the right can be delayed or repeated. That’s fine, because the report saves <code>e-17</code> in the same transaction as its new total. When the event comes in a second time, the ID is already there and the report skips it.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s run the whole flow with SQLite, which ships with Python. Save this as <code>transfer.py</code> and run <code>python transfer.py</code>.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> sqlite3</span><br><span class="line"></span><br><span class="line">db = sqlite3.connect(<span class="string">&quot;:memory:&quot;</span>, isolation_level=<span class="literal">None</span>)  <span class="comment"># we issue BEGIN/COMMIT ourselves</span></span><br><span class="line">db.executescript(<span class="string">&quot;&quot;&quot;</span></span><br><span class="line"><span class="string">CREATE TABLE accounts (</span></span><br><span class="line"><span class="string">    id      TEXT PRIMARY KEY,</span></span><br><span class="line"><span class="string">    balance INTEGER NOT NULL CHECK (balance &gt;= 0)</span></span><br><span class="line"><span class="string">);</span></span><br><span class="line"><span class="string">CREATE TABLE outbox    (event_id TEXT PRIMARY KEY, amount INTEGER NOT NULL);</span></span><br><span class="line"><span class="string">CREATE TABLE report    (id INTEGER PRIMARY KEY CHECK (id = 1), total INTEGER NOT NULL);</span></span><br><span class="line"><span class="string">CREATE TABLE processed (event_id TEXT PRIMARY KEY);</span></span><br><span class="line"><span class="string">INSERT INTO accounts VALUES (&#x27;checking&#x27;, 100), (&#x27;savings&#x27;, 0);</span></span><br><span class="line"><span class="string">INSERT INTO report VALUES (1, 0);</span></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span>)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">transfer</span>(<span class="params">event_id, source, target, amount</span>):</span><br><span class="line">    db.execute(<span class="string">&quot;BEGIN&quot;</span>)</span><br><span class="line">    <span class="keyword">try</span>:</span><br><span class="line">        debit = db.execute(</span><br><span class="line">            <span class="string">&quot;UPDATE accounts SET balance = balance - ? WHERE id = ?&quot;</span>, (amount, source))</span><br><span class="line">        credit = db.execute(</span><br><span class="line">            <span class="string">&quot;UPDATE accounts SET balance = balance + ? WHERE id = ?&quot;</span>, (amount, target))</span><br><span class="line">        <span class="keyword">if</span> debit.rowcount != <span class="number">1</span> <span class="keyword">or</span> credit.rowcount != <span class="number">1</span>:</span><br><span class="line">            <span class="keyword">raise</span> ValueError(<span class="string">&quot;unknown account&quot;</span>)</span><br><span class="line">        db.execute(<span class="string">&quot;INSERT INTO outbox VALUES (?, ?)&quot;</span>, (event_id, amount))</span><br><span class="line">        db.execute(<span class="string">&quot;COMMIT&quot;</span>)</span><br><span class="line">        <span class="keyword">return</span> <span class="string">&quot;committed&quot;</span></span><br><span class="line">    <span class="keyword">except</span> (ValueError, sqlite3.IntegrityError) <span class="keyword">as</span> error:</span><br><span class="line">        db.execute(<span class="string">&quot;ROLLBACK&quot;</span>)</span><br><span class="line">        <span class="keyword">return</span> <span class="string">f&quot;rolled back (<span class="subst">&#123;error&#125;</span>)&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">apply_to_report</span>(<span class="params">event_id, amount</span>):</span><br><span class="line">    db.execute(<span class="string">&quot;BEGIN&quot;</span>)</span><br><span class="line">    first_time = db.execute(</span><br><span class="line">        <span class="string">&quot;INSERT OR IGNORE INTO processed VALUES (?)&quot;</span>, (event_id,)).rowcount == <span class="number">1</span></span><br><span class="line">    <span class="keyword">if</span> first_time:</span><br><span class="line">        db.execute(<span class="string">&quot;UPDATE report SET total = total + ? WHERE id = 1&quot;</span>, (amount,))</span><br><span class="line">    db.execute(<span class="string">&quot;COMMIT&quot;</span>)</span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;applied&quot;</span> <span class="keyword">if</span> first_time <span class="keyword">else</span> <span class="string">&quot;skipped duplicate&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">balances</span>():</span><br><span class="line">    <span class="keyword">return</span> <span class="built_in">dict</span>(db.execute(<span class="string">&quot;SELECT id, balance FROM accounts ORDER BY id&quot;</span>))</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">report_total</span>():</span><br><span class="line">    <span class="keyword">return</span> db.execute(<span class="string">&quot;SELECT total FROM report&quot;</span>).fetchone()[<span class="number">0</span>]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;e-17:&quot;</span>, transfer(<span class="string">&quot;e-17&quot;</span>, <span class="string">&quot;checking&quot;</span>, <span class="string">&quot;savings&quot;</span>, <span class="number">20</span>))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;e-18:&quot;</span>, transfer(<span class="string">&quot;e-18&quot;</span>, <span class="string">&quot;checking&quot;</span>, <span class="string">&quot;savngs&quot;</span>, <span class="number">20</span>))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;e-19:&quot;</span>, transfer(<span class="string">&quot;e-19&quot;</span>, <span class="string">&quot;checking&quot;</span>, <span class="string">&quot;savings&quot;</span>, <span class="number">500</span>))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;balances:&quot;</span>, balances())</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;report before delivery:&quot;</span>, report_total())</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> event_id, amount <span class="keyword">in</span> db.execute(<span class="string">&quot;SELECT event_id, amount FROM outbox&quot;</span>).fetchall() * <span class="number">2</span>:</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;deliver <span class="subst">&#123;event_id&#125;</span>:&quot;</span>, apply_to_report(event_id, amount))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;report after delivery:&quot;</span>, report_total())</span><br></pre></td></tr></table></figure>
+
+<p>Here’s the output with Python 3.13. Older SQLite versions word the <code>CHECK</code> message slightly differently.</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">e-17: committed</span><br><span class="line">e-18: rolled back (unknown account)</span><br><span class="line">e-19: rolled back (CHECK constraint failed: balance &gt;= 0)</span><br><span class="line">balances: &#123;&#x27;checking&#x27;: 80, &#x27;savings&#x27;: 20&#125;</span><br><span class="line">report before delivery: 0</span><br><span class="line">deliver e-17: applied</span><br><span class="line">deliver e-17: skipped duplicate</span><br><span class="line">report after delivery: 20</span><br></pre></td></tr></table></figure>
+
+<p>Let’s take a look at what each line proves:</p>
+<ul>
+<li><code>e-18</code> has a typo in the target account. The debit had already run, but the row-count check rolled it back, so <code>checking</code> didn’t lose $20.</li>
+<li><code>e-19</code> tries to move more than the balance. The <code>CHECK</code> constraint fails and the whole transaction rolls back. That’s ACID consistency enforced by the database.</li>
+<li><code>report before delivery: 0</code> is the soft state. The money has moved, but the report hasn’t heard about it yet.</li>
+<li>The loop delivers every outbox event twice to simulate a retry. The <code>processed</code> table turns the duplicate into a no-op, and the total converges to <code>20</code>.</li>
+</ul>
+<p>To keep the example short, everything lives in one SQLite file. In a real system, a relay process would read the outbox and publish to a broker, and the report would live in its own database. The idempotency check stays the same.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Reach for an ACID transaction when:</p>
+<ul>
+<li>Several rows must change together, such as a debit and a credit.</li>
+<li>A constraint must hold at every moment, such as a non-negative balance or a unique seat.</li>
+<li>A user acts on the result immediately, such as approving a withdrawal.</li>
+</ul>
+<p>A BASE-style read model fits when:</p>
+<ul>
+<li>The data is derived from other data, such as reports, search indexes and dashboards.</li>
+<li>A short delay is acceptable and you can show when the data was last refreshed.</li>
+<li>You want the reader to stay available while the writer is busy or unreachable.</li>
+</ul>
+<p>Watch out for these pitfalls:</p>
+<ul>
+<li><strong>Missing row-count checks.</strong> A transaction only rolls back when you tell it to. An <code>UPDATE</code> that touches zero rows isn’t an error.</li>
+<li><strong>Publishing events outside the transaction.</strong> If you commit and then publish, a crash in between loses the event. The outbox closes that gap.</li>
+<li><strong>Non-idempotent consumers.</strong> Most brokers deliver at least once. Without a processed-ID check, a retry double-counts.</li>
+<li><strong>“Eventually” without a number.</strong> Eventual consistency doesn’t say how long it takes. If the report must catch up within five seconds, measure the lag and alert on it.</li>
+</ul>
+<p>The same split shows up in <a href="/handbook/concepts/cqrs/">CQRS</a>, where the command side is transactional and the read side catches up from events.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>ACID guarantees that a transaction is all-or-nothing, respects constraints, is isolated from concurrent work and survives crashes. BASE trades that immediacy for availability and lets copies converge over time.</p>
+<p>Most real applications use both. Keep the money movement in one ACID transaction, write the event in the same commit, and let derived views like the report catch up idempotently. Then show the report’s last refresh time and check the ledger, not the report, before approving a withdrawal.</p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/tutorial-transactions.html">PostgreSQL transactions</a> · <a target="_blank" rel="noopener" href="https://doi.org/10.1145/1394127.1394128">BASE: An Acid Alternative</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-ACID-and-BASE"><span class="toc-text">What Are ACID and BASE?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

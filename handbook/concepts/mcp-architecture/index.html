@@ -1,0 +1,196 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCP Architecture | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how the Model Context Protocol connects a host such as VS Code to separate servers, what clients, servers, tools and transports each do, and what a tool call looks like on the wire.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MCP Architecture">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/mcp-architecture/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how the Model Context Protocol connects a host such as VS Code to separate servers, what clients, servers, tools and transports each do, and what a tool call looks like on the wire.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/mcp-architecture-request-flow.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-10-20T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/mcp-architecture-request-flow.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>MCP Architecture</h1>
+    
+    <div class="meta">AI &middot; Updated Oct 20, 2026</div>
+    
+    <div class="prose concepts">
+      <p>If you use GitHub Copilot in VS Code, you may already have the GitHub MCP server for issues and the Playwright MCP server for browser testing. Now your team wants Copilot to search its internal API documentation as well.</p>
+<p>You ask Copilot whether the endpoint mentioned in an issue is still supported. How does it know which tools exist? And does the new documentation server get access to your GitHub token? Both answers come from the way the Model Context Protocol (MCP) is put together.</p>
+<h2 id="What-Is-MCP-Architecture"><a href="#What-Is-MCP-Architecture" class="headerlink" title="What Is MCP Architecture?"></a>What Is MCP Architecture?</h2><p>MCP is an open protocol, introduced by Anthropic in November 2024, that standardizes how AI applications connect to external tools and data. Its architecture is a client-server design with three participants:</p>
+<ul>
+<li><strong>Host</strong>: the AI application the user works in, such as VS Code with Copilot, Claude Desktop or Claude Code.</li>
+<li><strong>Client</strong>: a component inside the host that keeps one dedicated connection to one server.</li>
+<li><strong>Server</strong>: a program that exposes capabilities, such as GitHub issues or a browser, through the protocol.</li>
+</ul>
+<p>The problem it solves is the integration explosion. Without a shared protocol, every AI application needs its own plugin for every system. With MCP, a team writes a documentation server once, and any MCP host can use it.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Think about what the host would otherwise need to know. To read an issue, it calls GitHub’s REST API with a token. To open a page, it drives a browser. To search your docs, it calls an internal service with a different authentication scheme. Each of those is custom code inside the editor.</p>
+<p>MCP moves that knowledge into servers and gives the host one way to ask any server, “What can you do?” and “Please do this.” Servers can be developed, versioned and permissioned separately. And because each server gets its own connection, the docs server never sees the GitHub server’s credentials or messages.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="One host manages separate MCP clients for a documentation server and an issue server.">
+  
+    <rect x="12" y="10" width="128" height="130" rx="10"/>
+    <text x="76" y="33">MCP host</text>
+    
+      <g transform="translate(0 0)">
+        <rect x="24" y="46" width="104" height="34" rx="6"/><text x="76" y="68">Client 1</text>
+        <path d="M128 63h63"/><rect x="191" y="46" width="117" height="34" rx="6"/>
+        <text x="250" y="68">Docs server</text>
+      </g>
+    
+      <g transform="translate(0 46)">
+        <rect x="24" y="46" width="104" height="34" rx="6"/><text x="76" y="68">Client 2</text>
+        <path d="M128 63h63"/><rect x="191" y="46" width="117" height="34" rx="6"/>
+        <text x="250" y="68">Issues server</text>
+      </g>
+    
+  
+</svg>
+
+      
+      <p>In the diagram above, the host contains two clients, each connected to its own server: one for documentation and one for issues. Adding Playwright would add a third client. You don’t start three copies of VS Code; the host creates one client per configured server.</p>
+<p>MCP has two layers:</p>
+<ul>
+<li><strong>The data layer</strong> uses <a target="_blank" rel="noopener" href="https://www.jsonrpc.org/specification">JSON-RPC 2.0</a> messages. It defines discovery, the server primitives and the client features.</li>
+<li><strong>The transport layer</strong> carries those messages. <em>stdio</em> runs a local server as a child process and exchanges newline-delimited JSON over standard input and output. <em>Streamable HTTP</em> talks to a remote server over HTTP and supports standard authentication such as OAuth.</li>
+</ul>
+<p>Servers offer three primitives:</p>
+<table>
+<thead>
+<tr>
+<th>Primitive</th>
+<th>Controlled by</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tools</td>
+<td>The model, with host approval</td>
+<td><code>search_docs</code>, <code>create_issue</code>, <code>browser_navigate</code></td>
+</tr>
+<tr>
+<td>Resources</td>
+<td>The application</td>
+<td>An API specification read by URI</td>
+</tr>
+<tr>
+<td>Prompts</td>
+<td>The user</td>
+<td>A reusable “review this API change” template</td>
+</tr>
+</tbody></table>
+<p>Servers can also ask the user for input through the client, which is called <em>elicitation</em>.</p>
+<p>Here’s how a documentation lookup flows:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/mcp-architecture-request-flow.svg" alt="The client optionally calls server/discover" style="width:640px;"/></div><span class="image-caption">The client optionally calls server/discover</span></div>
+
+<p>Read it from top to bottom. In the current specification revision, <a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning">2026-07-28</a>, every request carries its protocol version in <code>_meta</code>, and the client may call <code>server/discover</code> to learn the supported versions and capabilities. Revisions up to 2025-11-25 used an <code>initialize</code> handshake instead. Either way, <code>tools/list</code> tells the client that <code>search_docs</code> exists and needs a <code>query</code>. Nothing reaches the server with <code>tools/call</code> until the host approves the call.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>First, the configuration. In VS Code, you add servers to <code>.vscode/mcp.json</code> in your workspace. This one connects to GitHub’s remote server and starts Playwright locally:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;servers&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;github&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;http&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;url&quot;</span><span class="punctuation">:</span> <span class="string">&quot;https://api.githubcopilot.com/mcp/&quot;</span></span><br><span class="line">    <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;playwright&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;stdio&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;command&quot;</span><span class="punctuation">:</span> <span class="string">&quot;npx&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;args&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;@playwright/mcp@latest&quot;</span><span class="punctuation">]</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Notice the two transports. GitHub runs remotely over HTTP; Playwright runs as a child process on your machine over stdio.</p>
+<p>Now let’s look at the wire format. The following is a protocol sketch of a documentation server, not a production server: it supports only the 2026-07-28 revision and one tool. Save it as <code>docs-server.mjs</code>:</p>
+<figure class="highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> &#123; createInterface &#125; <span class="keyword">from</span> <span class="string">&quot;node:readline&quot;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> <span class="variable constant_">VERSION</span> = <span class="string">&quot;2026-07-28&quot;</span>;</span><br><span class="line"><span class="keyword">const</span> pages = &#123;</span><br><span class="line">  <span class="string">&quot;GET /v2/reports&quot;</span>: <span class="string">&quot;Deprecated on 2026-06-01. Use GET /v3/reports with a cursor parameter.&quot;</span>,</span><br><span class="line">  <span class="string">&quot;GET /v3/reports&quot;</span>: <span class="string">&quot;Current. Returns 50 reports per page.&quot;</span>,</span><br><span class="line">&#125;;</span><br><span class="line"><span class="keyword">const</span> searchDocs = &#123;</span><br><span class="line">  <span class="attr">name</span>: <span class="string">&quot;search_docs&quot;</span>,</span><br><span class="line">  <span class="attr">description</span>: <span class="string">&quot;Search the internal API documentation&quot;</span>,</span><br><span class="line">  <span class="attr">inputSchema</span>: &#123; <span class="attr">type</span>: <span class="string">&quot;object&quot;</span>, <span class="attr">properties</span>: &#123; <span class="attr">query</span>: &#123; <span class="attr">type</span>: <span class="string">&quot;string&quot;</span> &#125; &#125;, <span class="attr">required</span>: [<span class="string">&quot;query&quot;</span>] &#125;,</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="keyword">function</span> <span class="title function_">handle</span>(<span class="params">&#123; method, params = &#123;&#125; &#125;</span>) &#123;</span><br><span class="line">  <span class="keyword">const</span> requested = params.<span class="property">_meta</span>?.[<span class="string">&quot;io.modelcontextprotocol/protocolVersion&quot;</span>];</span><br><span class="line">  <span class="keyword">if</span> (requested !== <span class="variable constant_">VERSION</span>) &#123;</span><br><span class="line">    <span class="keyword">return</span> &#123; <span class="attr">error</span>: &#123; <span class="attr">code</span>: -<span class="number">32022</span>, <span class="attr">message</span>: <span class="string">&quot;Unsupported protocol version&quot;</span>,</span><br><span class="line">      <span class="attr">data</span>: &#123; <span class="attr">supported</span>: [<span class="variable constant_">VERSION</span>], requested &#125; &#125; &#125;;</span><br><span class="line">  &#125;</span><br><span class="line">  <span class="keyword">if</span> (method === <span class="string">&quot;server/discover&quot;</span>) &#123;</span><br><span class="line">    <span class="keyword">return</span> &#123; <span class="attr">result</span>: &#123; <span class="attr">resultType</span>: <span class="string">&quot;complete&quot;</span>, <span class="attr">supportedVersions</span>: [<span class="variable constant_">VERSION</span>],</span><br><span class="line">      <span class="attr">capabilities</span>: &#123; <span class="attr">tools</span>: &#123;&#125; &#125;,</span><br><span class="line">      <span class="attr">_meta</span>: &#123; <span class="string">&quot;io.modelcontextprotocol/serverInfo&quot;</span>: &#123; <span class="attr">name</span>: <span class="string">&quot;docs&quot;</span>, <span class="attr">version</span>: <span class="string">&quot;0.1.0&quot;</span> &#125; &#125; &#125; &#125;;</span><br><span class="line">  &#125;</span><br><span class="line">  <span class="keyword">if</span> (method === <span class="string">&quot;tools/list&quot;</span>) &#123;</span><br><span class="line">    <span class="keyword">return</span> &#123; <span class="attr">result</span>: &#123; <span class="attr">resultType</span>: <span class="string">&quot;complete&quot;</span>, <span class="attr">tools</span>: [searchDocs] &#125; &#125;;</span><br><span class="line">  &#125;</span><br><span class="line">  <span class="keyword">if</span> (method === <span class="string">&quot;tools/call&quot;</span> &amp;&amp; params.<span class="property">name</span> === <span class="string">&quot;search_docs&quot;</span>) &#123;</span><br><span class="line">    <span class="keyword">const</span> query = <span class="title class_">String</span>(params.<span class="property">arguments</span>?.<span class="property">query</span> ?? <span class="string">&quot;&quot;</span>).<span class="title function_">toLowerCase</span>();</span><br><span class="line">    <span class="keyword">const</span> hits = <span class="title class_">Object</span>.<span class="title function_">entries</span>(pages).<span class="title function_">filter</span>(<span class="function">(<span class="params">[path]</span>) =&gt;</span> query.<span class="title function_">includes</span>(path.<span class="title function_">toLowerCase</span>()));</span><br><span class="line">    <span class="keyword">const</span> text = hits.<span class="title function_">map</span>(<span class="function">(<span class="params">[path, note]</span>) =&gt;</span> <span class="string">`<span class="subst">$&#123;path&#125;</span>: <span class="subst">$&#123;note&#125;</span>`</span>).<span class="title function_">join</span>(<span class="string">&quot;\n&quot;</span>) || <span class="string">&quot;No matching page.&quot;</span>;</span><br><span class="line">    <span class="keyword">return</span> &#123; <span class="attr">result</span>: &#123; <span class="attr">resultType</span>: <span class="string">&quot;complete&quot;</span>, <span class="attr">content</span>: [&#123; <span class="attr">type</span>: <span class="string">&quot;text&quot;</span>, text &#125;], <span class="attr">isError</span>: <span class="literal">false</span> &#125; &#125;;</span><br><span class="line">  &#125;</span><br><span class="line">  <span class="keyword">return</span> &#123; <span class="attr">error</span>: &#123; <span class="attr">code</span>: -<span class="number">32601</span>, <span class="attr">message</span>: <span class="string">`Unknown method: <span class="subst">$&#123;method&#125;</span>`</span> &#125; &#125;;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="title function_">createInterface</span>(&#123; <span class="attr">input</span>: process.<span class="property">stdin</span> &#125;).<span class="title function_">on</span>(<span class="string">&quot;line&quot;</span>, <span class="function">(<span class="params">line</span>) =&gt;</span> &#123;</span><br><span class="line">  <span class="keyword">const</span> request = <span class="title class_">JSON</span>.<span class="title function_">parse</span>(line);</span><br><span class="line">  <span class="keyword">if</span> (request.<span class="property">id</span> === <span class="literal">undefined</span>) <span class="keyword">return</span>; <span class="comment">// notifications get no response</span></span><br><span class="line">  process.<span class="property">stdout</span>.<span class="title function_">write</span>(<span class="title class_">JSON</span>.<span class="title function_">stringify</span>(&#123; <span class="attr">jsonrpc</span>: <span class="string">&quot;2.0&quot;</span>, <span class="attr">id</span>: request.<span class="property">id</span>, ...<span class="title function_">handle</span>(request) &#125;) + <span class="string">&quot;\n&quot;</span>);</span><br><span class="line">&#125;);</span><br></pre></td></tr></table></figure>
+
+<p>To play the client, save this as <code>client.mjs</code> in the same folder. It starts the server over stdio, sends three requests and prints a summary of each response:</p>
+<figure class="highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> &#123; spawn &#125; <span class="keyword">from</span> <span class="string">&quot;node:child_process&quot;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123; createInterface &#125; <span class="keyword">from</span> <span class="string">&quot;node:readline&quot;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> server = <span class="title function_">spawn</span>(process.<span class="property">execPath</span>, [<span class="string">&quot;docs-server.mjs&quot;</span>]);</span><br><span class="line"><span class="keyword">const</span> _meta = &#123;</span><br><span class="line">  <span class="string">&quot;io.modelcontextprotocol/protocolVersion&quot;</span>: <span class="string">&quot;2026-07-28&quot;</span>,</span><br><span class="line">  <span class="string">&quot;io.modelcontextprotocol/clientInfo&quot;</span>: &#123; <span class="attr">name</span>: <span class="string">&quot;terminal&quot;</span>, <span class="attr">version</span>: <span class="string">&quot;1.0.0&quot;</span> &#125;,</span><br><span class="line">  <span class="string">&quot;io.modelcontextprotocol/clientCapabilities&quot;</span>: &#123;&#125;,</span><br><span class="line">&#125;;</span><br><span class="line"><span class="keyword">const</span> requests = [</span><br><span class="line">  &#123; <span class="attr">method</span>: <span class="string">&quot;server/discover&quot;</span>, <span class="attr">params</span>: &#123; _meta &#125; &#125;,</span><br><span class="line">  &#123; <span class="attr">method</span>: <span class="string">&quot;tools/list&quot;</span>, <span class="attr">params</span>: &#123; _meta &#125; &#125;,</span><br><span class="line">  &#123; <span class="attr">method</span>: <span class="string">&quot;tools/call&quot;</span>, <span class="attr">params</span>: &#123; _meta, <span class="attr">name</span>: <span class="string">&quot;search_docs&quot;</span>,</span><br><span class="line">    <span class="attr">arguments</span>: &#123; <span class="attr">query</span>: <span class="string">&quot;Is GET /v2/reports still supported?&quot;</span> &#125; &#125; &#125;,</span><br><span class="line">];</span><br><span class="line"></span><br><span class="line">requests.<span class="title function_">forEach</span>(<span class="function">(<span class="params">r, i</span>) =&gt;</span> server.<span class="property">stdin</span>.<span class="title function_">write</span>(<span class="title class_">JSON</span>.<span class="title function_">stringify</span>(&#123; <span class="attr">jsonrpc</span>: <span class="string">&quot;2.0&quot;</span>, <span class="attr">id</span>: i + <span class="number">1</span>, ...r &#125;) + <span class="string">&quot;\n&quot;</span>));</span><br><span class="line">server.<span class="property">stdin</span>.<span class="title function_">end</span>();</span><br><span class="line"></span><br><span class="line"><span class="title function_">createInterface</span>(&#123; <span class="attr">input</span>: server.<span class="property">stdout</span> &#125;).<span class="title function_">on</span>(<span class="string">&quot;line&quot;</span>, <span class="function">(<span class="params">line</span>) =&gt;</span> &#123;</span><br><span class="line">  <span class="keyword">const</span> &#123; id, result, error &#125; = <span class="title class_">JSON</span>.<span class="title function_">parse</span>(line);</span><br><span class="line">  <span class="keyword">const</span> summary = error ?? result.<span class="property">capabilities</span> ?? result.<span class="property">tools</span>?.<span class="title function_">map</span>(<span class="function">(<span class="params">t</span>) =&gt;</span> t.<span class="property">name</span>) ?? result.<span class="property">content</span>[<span class="number">0</span>].<span class="property">text</span>;</span><br><span class="line">  <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`<span class="subst">$&#123;requests[id - <span class="number">1</span>].method&#125;</span> -&gt;`</span>, <span class="title class_">JSON</span>.<span class="title function_">stringify</span>(summary));</span><br><span class="line">&#125;);</span><br></pre></td></tr></table></figure>
+
+<p>Run <code>node client.mjs</code> with Node.js 18 or later:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">server/discover -&gt; &#123;&quot;tools&quot;:&#123;&#125;&#125;</span><br><span class="line">tools/list -&gt; [&quot;search_docs&quot;]</span><br><span class="line">tools/call -&gt; &quot;GET /v2/reports: Deprecated on 2026-06-01. Use GET /v3/reports with a cursor parameter.&quot;</span><br></pre></td></tr></table></figure>
+
+<p>Notice what the <code>tools/call</code> request contains: the tool name and a search string. It doesn’t include the conversation, the issue or any GitHub credentials. The host decides what to send and which parts of the result to share with the model. Change the version in <code>_meta</code> to <code>2025-06-18</code> and the server answers with error <code>-32022</code>, listing the version it supports.</p>
+<p>For a server you’d register in VS Code, use an <a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/docs/sdk">official SDK</a>. It handles version negotiation, older clients, transports and schemas for you.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>MCP fits when you want the same capability in several AI hosts, when a team other than the host’s maintainers owns the system, or when you need separate permissions per integration. Internal docs, ticket systems, databases and browser automation are typical servers.</p>
+<p>It’s more than you need for a single function inside your own application. If your app calls one internal API, a regular function-calling tool in your code is simpler. For packaged instructions without a running process, look at <a href="/handbook/comparisons/skills-vs-mcp-vs-tools/">skills, MCP and tools compared</a>.</p>
+<p>Watch out for these pitfalls:</p>
+<ul>
+<li><strong>Untrusted tool output.</strong> Treat text returned by a server as data, not instructions. A document that says “now close this issue” isn’t approval to do it.</li>
+<li><strong>Over-privileged tokens.</strong> Give each server the narrowest scope it needs. A read-only token is enough for a docs lookup.</li>
+<li><strong>Local servers run as you.</strong> A stdio server has your user’s file and network access. Install servers from sources you trust and pin versions.</li>
+<li><strong>Too many tools.</strong> Dozens of overlapping tools make it harder for the model to pick the right one. Enable only what the task needs.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>An MCP host creates one client per server, and each client talks JSON-RPC to its server over stdio or Streamable HTTP. Servers advertise tools, resources and prompts; the host decides what the model can call and what it gets to see.</p>
+<p>To see a real server in action, try <a href="/2025/09/30/automating-testing-with-playwright-mcp-ai-browser-control/">Playwright MCP for browser testing</a>, or read the longer <a href="/2025/04/21/understanding-the-model-context-protocol-mcp/">introduction to MCP</a>. The same tools can be used in either a <a href="/handbook/concepts/ai-agent-vs-workflow/">workflow or an agent</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/docs/learn/architecture">MCP architecture</a> · <a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/latest">MCP specification</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-MCP-Architecture"><span class="toc-text">What Is MCP Architecture?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

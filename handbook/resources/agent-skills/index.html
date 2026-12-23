@@ -1,0 +1,134 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Skills | Andrewsy&#39;s Space</title>
+  <meta name="description" content="A curated list of specifications, client guides and example collections for writing and reusing Agent Skills.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Agent Skills">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/resources/agent-skills/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="A curated list of specifications, client guides and example collections for writing and reusing Agent Skills.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-23T03:13:21.124Z">
+<meta property="article:modified_time" content="2026-08-21T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/resources/">Resources</a>
+    <h1>Agent Skills</h1>
+    
+    <div class="meta">AI &middot; Updated Aug 21, 2026</div>
+    
+    <div class="prose resources">
+      <p>An agent skill is a folder with a <code>SKILL.md</code> file: a name, a description that tells the agent when to use it, and instructions for a task you’d otherwise repeat in every prompt. Writing release notes, reviewing a migration script and formatting a changelog are all good candidates.</p>
+<p>This list covers the format itself, the documentation for the clients that load skills, and collections you can learn from. I picked resources that are maintained by the spec owners or the client vendors, explain <em>why</em> a rule exists rather than just listing fields, and show complete skills you can open and read. If you’re still deciding between a skill, an MCP server and a plain tool, read <a href="/handbook/comparisons/skills-vs-mcp-vs-tools/">Skills vs MCP vs Tools</a> first.</p>
+
+      
+      
+      <h2 id="Specification-and-Design"><a href="#Specification-and-Design" class="headerlink" title="Specification and Design"></a>Specification and Design</h2><h3 id="Agent-Skills-Specification"><a href="#Agent-Skills-Specification" class="headerlink" title="Agent Skills Specification"></a>Agent Skills Specification</h3><p>The <a target="_blank" rel="noopener" href="https://agentskills.io/specification">Agent Skills specification</a> is the open format definition for the <code>SKILL.md</code> file and the folder around it.</p>
+<p><strong>Best for:</strong> checking whether a skill is valid before you share it.</p>
+<p><strong>Why I recommend it:</strong> It’s short and precise. It tells you that <code>name</code> must match the folder, may only use lowercase letters, numbers and hyphens, and that <code>description</code> should say both what the skill does and when to use it. Those two fields decide whether an agent ever picks your skill up.</p>
+<p><strong>Start with:</strong> the <strong>Frontmatter</strong> table, then the optional <code>scripts/</code>, <code>references/</code> and <code>assets/</code> folders in <strong>Directory structure</strong>.</p>
+<h3 id="Equipping-Agents-for-the-Real-World-with-Agent-Skills"><a href="#Equipping-Agents-for-the-Real-World-with-Agent-Skills" class="headerlink" title="Equipping Agents for the Real World with Agent Skills"></a>Equipping Agents for the Real World with Agent Skills</h3><p>Anthropic’s <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills">engineering article on Agent Skills</a> explains the design behind the format.</p>
+<p><strong>Best for:</strong> understanding why skills are split into metadata, instructions and supporting files.</p>
+<p><strong>Why I recommend it:</strong> It walks through a real document-editing skill and explains progressive disclosure: the agent reads only the name and description up front and opens the rest when the task needs it. Once you see that, you’ll stop pasting long reference material straight into <code>SKILL.md</code>.</p>
+<p><strong>Start with:</strong> <strong>The anatomy of a skill</strong>, then <strong>Developing and evaluating skills</strong> and <strong>Security considerations when using Skills</strong>.</p>
+<h2 id="Client-Documentation"><a href="#Client-Documentation" class="headerlink" title="Client Documentation"></a>Client Documentation</h2><h3 id="Use-Agent-Skills-in-VS-Code"><a href="#Use-Agent-Skills-in-VS-Code" class="headerlink" title="Use Agent Skills in VS Code"></a>Use Agent Skills in VS Code</h3><p>The <a target="_blank" rel="noopener" href="https://code.visualstudio.com/docs/agent-customization/agent-skills">VS Code Agent Skills guide</a> documents how GitHub Copilot in VS Code discovers and loads skills.</p>
+<p><strong>Best for:</strong> sharing a skill with everyone who works in the same repository.</p>
+<p><strong>Why I recommend it:</strong> It compares skills with custom instructions, so you can tell whether a rule belongs in a skill at all. It also explains how to check that a skill is loaded, which is the first thing to look at when Copilot ignores it.</p>
+<p><strong>Start with:</strong> <strong>Agent Skills vs custom instructions</strong>, then <strong>Verify a skill</strong>.</p>
+<h3 id="GitHub-Copilot-Agent-Skills"><a href="#GitHub-Copilot-Agent-Skills" class="headerlink" title="GitHub Copilot Agent Skills"></a>GitHub Copilot Agent Skills</h3><p>GitHub’s <a target="_blank" rel="noopener" href="https://docs.github.com/en/copilot/concepts/customizations/agent-skills">Agent Skills concept page</a> covers skills across Copilot surfaces beyond the editor.</p>
+<p><strong>Best for:</strong> teams that use Copilot in the CLI or on GitHub as well as in VS Code.</p>
+<p><strong>Why I recommend it:</strong> Supported locations and optional features vary by client. Reading GitHub’s page alongside the VS Code guide shows you which parts of a skill will behave the same everywhere.</p>
+<p><strong>Start with:</strong> <strong>Where you can use agent skills</strong>, then <strong>Finding and storing skills</strong>.</p>
+<h3 id="Claude-Code-Skills"><a href="#Claude-Code-Skills" class="headerlink" title="Claude Code Skills"></a>Claude Code Skills</h3><p>The <a target="_blank" rel="noopener" href="https://code.claude.com/docs/en/skills">Claude Code skills documentation</a> describes how Claude Code finds, invokes and restricts skills.</p>
+<p><strong>Best for:</strong> terminal workflows where you also want to invoke a skill explicitly.</p>
+<p><strong>Why I recommend it:</strong> It documents client-specific frontmatter such as <code>disable-model-invocation</code>, which stops the model from running a skill on its own. That’s useful for skills that deploy or publish something.</p>
+<p><strong>Start with:</strong> <strong>Control who invokes a skill</strong>.</p>
+<h2 id="Example-Collections"><a href="#Example-Collections" class="headerlink" title="Example Collections"></a>Example Collections</h2><h3 id="Anthropic-Skills-Repository"><a href="#Anthropic-Skills-Repository" class="headerlink" title="Anthropic Skills Repository"></a>Anthropic Skills Repository</h3><p>The <a target="_blank" rel="noopener" href="https://github.com/anthropics/skills">anthropics&#x2F;skills</a> repository contains Anthropic’s example skills and a starter template.</p>
+<p><strong>Best for:</strong> seeing how larger skills organize scripts and reference files.</p>
+<p><strong>Why I recommend it:</strong> It includes the document skills behind Claude’s file creation features, so you can read production-sized examples rather than toy ones. Check the license in each folder before copying anything into your own project.</p>
+<p><strong>Start with:</strong> the <code>template</code> folder, then <code>skills/pdf</code> to see how a larger skill splits instructions from scripts.</p>
+<h3 id="Awesome-GitHub-Copilot"><a href="#Awesome-GitHub-Copilot" class="headerlink" title="Awesome GitHub Copilot"></a>Awesome GitHub Copilot</h3><p><a target="_blank" rel="noopener" href="https://github.com/github/awesome-copilot">Awesome GitHub Copilot</a> is a community collection of Copilot agents, instructions, skills and hooks.</p>
+<p><strong>Best for:</strong> finding a skill someone has already written for a common task.</p>
+<p><strong>Why I recommend it:</strong> The <a target="_blank" rel="noopener" href="https://github.com/github/awesome-copilot/tree/main/skills">skills folder</a> is large enough to compare several approaches to the same problem, such as how much detail to put in a description. Read any bundled scripts before you install a skill.</p>
+<p><strong>Start with:</strong> the <strong>Skills</strong> listing in the README.</p>
+<h2 id="How-to-Choose"><a href="#How-to-Choose" class="headerlink" title="How to Choose"></a>How to Choose</h2><p>If you’re writing your first skill, read the specification and the Anthropic article, then the guide for the client you actually use. That’s enough to write a <code>SKILL.md</code> with a sharp description and a short procedure.</p>
+<p>Use the example collections once you have a working skill and want to see how others handle supporting files or longer procedures. Borrow structure rather than whole skills: a skill encodes someone else’s conventions, and yours will differ.</p>
+<p>For a complete example on this blog, see how a video-rendering workflow is packaged as skills in <a href="/2026/08/13/hyperframes-html-to-video-with-ai-agent-skills/">HyperFrames: HTML to Video with AI Agent Skills</a>. When the skill needs live data such as issues or documentation, pair it with one of the <a href="/handbook/resources/mcp-servers/">MCP Servers</a>.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Specification-and-Design"><span class="toc-text">Specification and Design</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Agent-Skills-Specification"><span class="toc-text">Agent Skills Specification</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Equipping-Agents-for-the-Real-World-with-Agent-Skills"><span class="toc-text">Equipping Agents for the Real World with Agent Skills</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Client-Documentation"><span class="toc-text">Client Documentation</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Use-Agent-Skills-in-VS-Code"><span class="toc-text">Use Agent Skills in VS Code</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#GitHub-Copilot-Agent-Skills"><span class="toc-text">GitHub Copilot Agent Skills</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Claude-Code-Skills"><span class="toc-text">Claude Code Skills</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example-Collections"><span class="toc-text">Example Collections</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Anthropic-Skills-Repository"><span class="toc-text">Anthropic Skills Repository</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Awesome-GitHub-Copilot"><span class="toc-text">Awesome GitHub Copilot</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-to-Choose"><span class="toc-text">How to Choose</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

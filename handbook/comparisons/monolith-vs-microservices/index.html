@@ -1,0 +1,202 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monolith vs Microservices | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare a modular monolith with microservices on releases, consistency, scaling and operations, then book a veterinary appointment with a deposit in each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Monolith vs Microservices">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/monolith-vs-microservices/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare a modular monolith with microservices on releases, consistency, scaling and operations, then book a veterinary appointment with a deposit in each.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/monolith-vs-microservices-clinic.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2026-01-03T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/monolith-vs-microservices-clinic.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Monolith vs Microservices</h1>
+    
+    <div class="meta">Architecture &middot; Updated Jan 3, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>A veterinary clinic chain lets pet owners book appointments online. Booking reserves a vet’s time slot and holds a small deposit on the owner’s card. A day before the visit, the system sends an SMS reminder.</p>
+<p>Now the SMS provider changes its API, and the reminder fix has to wait for next week’s release because the billing team is still testing a new payment option. Would splitting the system into microservices help? Let’s look at what each architecture is, where they differ, and how each one handles the same booking.</p>
+<h2 id="What-Is-a-Monolith"><a href="#What-Is-a-Monolith" class="headerlink" title="What Is a Monolith?"></a>What Is a Monolith?</h2><p>A monolith is an application built and deployed as <strong>one unit</strong>. All modules run in the same process, call each other in memory and usually share one database. It’s the default way most applications start, and nothing about it is outdated. A <strong>modular monolith</strong> keeps that single deployment but draws firm boundaries inside it: each module owns its tables and exposes a small interface, so scheduling code can’t reach into billing’s internals. You get local transactions, simple debugging and one pipeline to run.</p>
+<h2 id="What-Is-a-Microservices-Architecture"><a href="#What-Is-a-Microservices-Architecture" class="headerlink" title="What Is a Microservices Architecture?"></a>What Is a Microservices Architecture?</h2><p><a target="_blank" rel="noopener" href="https://martinfowler.com/articles/microservices.html">Microservices</a> are an architectural style in which an application is split into small services, each organized around a business capability, <strong>deployed independently</strong> and owning its own data. The term was discussed by software architects in 2011 and popularized by James Lewis and Martin Fowler’s 2014 article. Services talk over the network, through synchronous calls such as HTTP or gRPC or through events on a message broker. The goal is to let separate teams change, release and scale their parts without coordinating with everyone else.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Modular monolith</th>
+<th>Microservices</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Deployment and release</td>
+<td>One deployable unit; every change ships together.</td>
+<td>Each service ships on its own schedule if contracts stay compatible.</td>
+</tr>
+<tr>
+<td>Data consistency</td>
+<td>One database transaction can cover several modules.</td>
+<td>Each service owns its data; cross-service changes need sagas, outbox and compensation.</td>
+</tr>
+<tr>
+<td>Performance</td>
+<td>In-process calls take nanoseconds.</td>
+<td>Network calls add latency, serialization and partial failures.</td>
+</tr>
+<tr>
+<td>Scaling</td>
+<td>Scale the whole application, or move hot work to background workers.</td>
+<td>Scale each service separately to its own load.</td>
+</tr>
+<tr>
+<td>Failure isolation</td>
+<td>A memory leak or exhausted pool can affect every module.</td>
+<td>A crashing service stays contained, unless synchronous calls spread the overload.</td>
+</tr>
+<tr>
+<td>Diagnosis</td>
+<td>A stack trace often covers the whole operation.</td>
+<td>Distributed tracing, correlation IDs and centralized logs become necessary.</td>
+</tr>
+<tr>
+<td>Team structure</td>
+<td>Works well for one or a few teams sharing a codebase.</td>
+<td>Fits several teams that each own a capability end to end.</td>
+</tr>
+<tr>
+<td>Operations and cost</td>
+<td>One runtime, one database, one pipeline to monitor.</td>
+<td>Many pipelines, a container platform, a broker and more on-call surface.</td>
+</tr>
+</tbody></table>
+<p>Notice the consistency row. It’s the one that decides how hard the split will be, because every transaction you break apart becomes a workflow you have to design and support. <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> covers that trade-off in more detail.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/monolith-vs-microservices-clinic.svg" alt="A modular monolith with scheduling" style="width:640px;"/></div><span class="image-caption">A modular monolith with scheduling</span></div>
+
+<p>The requirement: <strong>when an owner books a slot, hold the slot and the deposit together, then send a reminder 24 hours before the visit.</strong></p>
+<h3 id="Modular-Monolith"><a href="#Modular-Monolith" class="headerlink" title="Modular Monolith"></a>Modular Monolith</h3><p>Scheduling and billing live in the same application and the same database, so one transaction covers both. Here’s a Spring sketch:</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@Transactional</span></span><br><span class="line"><span class="keyword">public</span> Appointment <span class="title function_">book</span><span class="params">(BookingRequest request)</span> &#123;</span><br><span class="line">    <span class="type">Slot</span> <span class="variable">slot</span> <span class="operator">=</span> slots.lockAvailable(request.vetId(), request.startsAt());</span><br><span class="line">    <span class="type">Appointment</span> <span class="variable">appointment</span> <span class="operator">=</span> appointments.save(Appointment.pending(request, slot));</span><br><span class="line">    deposits.hold(appointment.id(), request.paymentToken());</span><br><span class="line">    events.publishEvent(<span class="keyword">new</span> <span class="title class_">AppointmentBooked</span>(appointment.id(), slot.startsAt()));</span><br><span class="line">    <span class="keyword">return</span> appointment.confirm();</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>If the deposit hold throws a runtime exception, Spring rolls back the transaction and the slot is free again. There’s no half-booked appointment to clean up. Notice that the hold is the last call that can fail: the payment provider isn’t part of the database transaction, so anything after it would leave a hold behind on rollback. The reminders module listens with <code>@TransactionalEventListener</code>, which by default runs only after the commit succeeds, and schedules the SMS.</p>
+<p>What about the SMS provider fix? Keep the provider client inside the reminders module, behind its own interface. The change still ships with the next release, but it only touches reminder code and tests. If the real delay is a slow shared test suite, splitting the deployment won’t fix that on its own.</p>
+<h3 id="Microservices"><a href="#Microservices" class="headerlink" title="Microservices"></a>Microservices</h3><p>Now scheduling, billing and reminders are separate services with their own databases. The single transaction is gone, so the booking becomes a small saga:</p>
+<ol>
+<li>Scheduling marks the slot <code>PENDING</code> and writes <code>SlotHeld</code> to an outbox table in the same local transaction.</li>
+<li>Billing consumes <code>SlotHeld</code>, holds the deposit and publishes <code>DepositHeld</code> or <code>DepositFailed</code>.</li>
+<li>Scheduling confirms the appointment, or releases the slot after a failure or a timeout.</li>
+<li>Reminders consumes <code>AppointmentConfirmed</code> and schedules the SMS.</li>
+</ol>
+<p>You may be wondering what the owner sees during step 2. A <strong>Pending</strong> badge, usually for a second or two. Decide what happens if billing is down for ten minutes: release the slot, or keep it held and retry? Make every consumer idempotent, because the broker may deliver the same event twice.</p>
+<p>In return, the reminders team can switch SMS providers tonight, deploy only their service and roll back without touching billing.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Shared transactions</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Monolith
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Independent releases</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Microservices
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose a <strong>monolith</strong>, ideally a modular one, when related changes must commit together, when one or two teams own the product and when you’d rather spend operations effort on features than on platform. Choose <strong>microservices</strong> when separate teams are regularly blocked by each other’s releases, when parts of the system have very different scaling or availability needs, and when you can staff the tracing, messaging and on-call work they require.</p>
+<p>For the clinic, start with the modular monolith and its single booking transaction. Extract reminders first if provider changes keep waiting on unrelated releases. It’s a good candidate because it only needs events, not a share in the booking transaction. Measure release wait times before and after the split. For guidance once you do split, see <a href="/handbook/best-practices/microservices-design-principles/">Microservices Design Principles</a> and <a href="/handbook/glossary/ddd/">DDD</a> for finding service boundaries.</p>
+<p><a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/">Microsoft architecture styles</a> · <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/microservices.html">Microservices by Lewis and Fowler</a> · <a target="_blank" rel="noopener" href="https://microservices.io/patterns/data/transactional-outbox.html">Transactional outbox pattern</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Monolith"><span class="toc-text">What Is a Monolith?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Microservices-Architecture"><span class="toc-text">What Is a Microservices Architecture?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Modular-Monolith"><span class="toc-text">Modular Monolith</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Microservices"><span class="toc-text">Microservices</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

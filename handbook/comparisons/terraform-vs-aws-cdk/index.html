@@ -1,0 +1,198 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terraform vs AWS CDK | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare Terraform and the AWS CDK on language, state, providers and refactoring, then build the same photo-thumbnail queue with a dead-letter queue and alarm in each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Terraform vs AWS CDK">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/terraform-vs-aws-cdk/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare Terraform and the AWS CDK on language, state, providers and refactoring, then build the same photo-thumbnail queue with a dead-letter queue and alarm in each.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/terraform-cdk-thumbnail-identity.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2025-12-03T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/terraform-cdk-thumbnail-identity.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Terraform vs AWS CDK</h1>
+    
+    <div class="meta">Cloud &middot; Updated Dec 3, 2025</div>
+    
+    <div class="prose comparisons">
+      <p>A photo-sharing app creates thumbnails in the background. Each upload puts a job on an Amazon SQS queue, a worker resizes the image, and failed jobs go to a dead-letter queue (DLQ) with an alarm. You want all of this in code so every environment looks the same.</p>
+<p>Terraform and the AWS Cloud Development Kit (CDK) are the two most common choices on AWS. Both will create the queue. The differences show up later: where the link to the real queue is stored, how you review a change and what happens when you rename something. Let’s look at each tool, then build the same pipeline in both.</p>
+<h2 id="What-Is-Terraform"><a href="#What-Is-Terraform" class="headerlink" title="What Is Terraform?"></a>What Is Terraform?</h2><p><a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/intro">Terraform</a> is an infrastructure as code (IaC) tool that HashiCorp first released in 2014. Its core model is <strong>declarative configuration plus state</strong>: you describe resources in HashiCorp Configuration Language (HCL), providers translate them into API calls, and a <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/state">state file</a> records which real object each resource address refers to. <code>terraform plan</code> compares the configuration, the state and the real infrastructure, and <code>terraform apply</code> makes the changes. Thousands of providers cover AWS, Azure, Google Cloud, DNS services, Kubernetes, GitHub and more. Since version 1.6 Terraform uses the Business Source License; the OpenTofu fork remains under MPL 2.0.</p>
+<h2 id="What-Is-AWS-CDK"><a href="#What-Is-AWS-CDK" class="headerlink" title="What Is AWS CDK?"></a>What Is AWS CDK?</h2><p>The <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/home.html">AWS CDK</a> is an open-source framework from AWS, generally available since 2019, with v2 released in late 2021. Its core model is <strong>code that synthesizes CloudFormation</strong>: you compose constructs in TypeScript, JavaScript, Python, Java, C# or Go, <code>cdk synth</code> turns them into CloudFormation templates, and <code>cdk deploy</code> hands those templates to CloudFormation, which tracks the deployed resources in a stack. Higher-level constructs bundle sensible defaults and permissions, so <code>queue.grantConsumeMessages(worker)</code> writes the IAM policy for you.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Terraform</th>
+<th>AWS CDK</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Language model</td>
+<td>Declarative HCL with modules, variables and loops.</td>
+<td>General-purpose programming languages with classes, tests and packages.</td>
+</tr>
+<tr>
+<td>Engine and state</td>
+<td>Terraform CLI calls provider APIs; you store and lock the state file.</td>
+<td>CloudFormation deploys stacks and keeps track of resources for you.</td>
+</tr>
+<tr>
+<td>Cloud coverage</td>
+<td>Many providers, inside and outside AWS.</td>
+<td>AWS resources; non-AWS actions need custom resources.</td>
+</tr>
+<tr>
+<td>Review</td>
+<td><code>terraform plan</code> shows creates, updates, replacements and deletes.</td>
+<td><code>cdk diff</code> plus CloudFormation change sets.</td>
+</tr>
+<tr>
+<td>Resource identity</td>
+<td>The resource address in state; <code>moved</code> blocks change it safely.</td>
+<td>The logical ID derived from the construct path.</td>
+</tr>
+<tr>
+<td>Reuse</td>
+<td>Modules from a registry or your own repositories.</td>
+<td>Construct libraries published as normal language packages.</td>
+</tr>
+<tr>
+<td>Speed and scale</td>
+<td>Parallel API calls; large states benefit from splitting.</td>
+<td>CloudFormation limits apply, such as 500 resources per stack.</td>
+</tr>
+<tr>
+<td>Operations and cost</td>
+<td>Protect the state backend and its credentials, or use a managed service such as HCP Terraform.</td>
+<td>No state backend to run; bootstrap each account and Region once.</td>
+</tr>
+</tbody></table>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>a <code>thumbnail-jobs</code> queue with a two-minute visibility timeout, a DLQ after five failed receives, and an alarm when the DLQ isn’t empty.</strong></p>
+<h3 id="Terraform"><a href="#Terraform" class="headerlink" title="Terraform"></a>Terraform</h3><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br></pre></td><td class="code"><pre><span class="line">resource &quot;aws_sqs_queue&quot; &quot;thumbnail_dlq&quot; &#123;</span><br><span class="line">  name                      = &quot;thumbnail-jobs-dlq&quot;</span><br><span class="line">  message_retention_seconds = 1209600</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">resource &quot;aws_sqs_queue&quot; &quot;thumbnail_jobs&quot; &#123;</span><br><span class="line">  name                       = &quot;thumbnail-jobs&quot;</span><br><span class="line">  visibility_timeout_seconds = 120</span><br><span class="line">  redrive_policy = jsonencode(&#123;</span><br><span class="line">    deadLetterTargetArn = aws_sqs_queue.thumbnail_dlq.arn</span><br><span class="line">    maxReceiveCount     = 5</span><br><span class="line">  &#125;)</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">resource &quot;aws_cloudwatch_metric_alarm&quot; &quot;thumbnail_dlq_not_empty&quot; &#123;</span><br><span class="line">  alarm_name          = &quot;thumbnail-jobs-dlq-not-empty&quot;</span><br><span class="line">  namespace           = &quot;AWS/SQS&quot;</span><br><span class="line">  metric_name         = &quot;ApproximateNumberOfMessagesVisible&quot;</span><br><span class="line">  dimensions          = &#123; QueueName = aws_sqs_queue.thumbnail_dlq.name &#125;</span><br><span class="line">  statistic           = &quot;Maximum&quot;</span><br><span class="line">  period              = 300</span><br><span class="line">  evaluation_periods  = 1</span><br><span class="line">  threshold           = 0</span><br><span class="line">  comparison_operator = &quot;GreaterThanThreshold&quot;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Everything is explicit: queue names, the redrive JSON and every alarm field. Run <code>terraform plan</code> and you’ll see three resources to add.</p>
+<h3 id="AWS-CDK-Python"><a href="#AWS-CDK-Python" class="headerlink" title="AWS CDK (Python)"></a>AWS CDK (Python)</h3><figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> aws_cdk <span class="keyword">import</span> App, Duration, Stack</span><br><span class="line"><span class="keyword">from</span> aws_cdk <span class="keyword">import</span> aws_cloudwatch <span class="keyword">as</span> cloudwatch</span><br><span class="line"><span class="keyword">from</span> aws_cdk <span class="keyword">import</span> aws_sqs <span class="keyword">as</span> sqs</span><br><span class="line"><span class="keyword">from</span> constructs <span class="keyword">import</span> Construct</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">ThumbnailStack</span>(<span class="title class_ inherited__">Stack</span>):</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self, scope: Construct, construct_id: <span class="built_in">str</span>, **kwargs</span>) -&gt; <span class="literal">None</span>:</span><br><span class="line">        <span class="built_in">super</span>().__init__(scope, construct_id, **kwargs)</span><br><span class="line">        dlq = sqs.Queue(self, <span class="string">&quot;ThumbnailDlq&quot;</span>, retention_period=Duration.days(<span class="number">14</span>))</span><br><span class="line">        sqs.Queue(</span><br><span class="line">            self,</span><br><span class="line">            <span class="string">&quot;ThumbnailJobs&quot;</span>,</span><br><span class="line">            visibility_timeout=Duration.minutes(<span class="number">2</span>),</span><br><span class="line">            dead_letter_queue=sqs.DeadLetterQueue(queue=dlq, max_receive_count=<span class="number">5</span>),</span><br><span class="line">        )</span><br><span class="line">        dlq.metric_approximate_number_of_messages_visible(</span><br><span class="line">            period=Duration.minutes(<span class="number">5</span>), statistic=<span class="string">&quot;Maximum&quot;</span></span><br><span class="line">        ).create_alarm(</span><br><span class="line">            self,</span><br><span class="line">            <span class="string">&quot;ThumbnailDlqNotEmpty&quot;</span>,</span><br><span class="line">            threshold=<span class="number">0</span>,</span><br><span class="line">            evaluation_periods=<span class="number">1</span>,</span><br><span class="line">            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,</span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">app = App()</span><br><span class="line">ThumbnailStack(app, <span class="string">&quot;ThumbnailStack&quot;</span>)</span><br><span class="line">app.synth()</span><br></pre></td></tr></table></figure>
+
+<p>The metric helper fills in the namespace and the <code>QueueName</code> dimension for you. Since we didn’t set <code>queue_name</code>, CloudFormation generates physical names. You could wrap all three resources in a <code>ThumbnailQueue</code> construct so the next worker gets its DLQ and alarm automatically.</p>
+<h3 id="Renaming-the-Queue"><a href="#Renaming-the-Queue" class="headerlink" title="Renaming the Queue"></a>Renaming the Queue</h3><p>Now the team renames the job from “thumbnail” to “resize”. In Terraform, renaming <code>aws_sqs_queue.thumbnail_jobs</code> to <code>aws_sqs_queue.resize_jobs</code> would plan a destroy and a create, losing any waiting jobs. A <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring"><code>moved</code> block</a> updates the state instead:</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">moved &#123;</span><br><span class="line">  from = aws_sqs_queue.thumbnail_jobs</span><br><span class="line">  to   = aws_sqs_queue.resize_jobs</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>In CDK, renaming a Python variable changes nothing, but changing the construct ID <code>ThumbnailJobs</code> changes the <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/identifiers.html">logical ID</a>, and CloudFormation plans a replacement. <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/refactor.html"><code>cdk refactor</code></a> can map the old ID to the new one. It’s still in preview and rejects the refactor if you’ve also added, removed or modified resources, so deploy those changes separately.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/terraform-cdk-thumbnail-identity.svg" alt="Terraform links a resource address to the queue through its state" style="width:640px;"/></div><span class="image-caption">Terraform links a resource address to the queue through its state</span></div>
+
+<p>Notice where each tool keeps the link to the real queue. Terraform stores it in state, so you edit the state mapping. CDK derives it from your code on every synth, so a new path means a new identity unless you refactor.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Cross-provider resources</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Terraform
+          </dd>
+        </div>
+      
+        <div>
+          <dt>AWS application stacks</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            AWS CDK
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>Terraform</strong> when your infrastructure spans more than AWS (DNS hosting, monitoring SaaS, other clouds), when a platform team wants one declarative language and plan format across everything, or when you already have modules and state in place. Choose the <strong>AWS CDK</strong> when an application team ships AWS-only stacks, wants to write infrastructure in the same language as the app and benefits from high-level constructs that wire permissions and defaults for them.</p>
+<p>Mixed setups are common: a platform team manages shared networking and DNS with Terraform, and application teams deploy their queues and workers with CDK, passing values between them as outputs. Whichever you pick, try the rename on a disposable queue with a test message in it. If you can explain the preview and still receive that message afterwards, you understand the tool well enough to trust it. For more, see the <a href="/handbook/cheat-sheets/terraform/">Terraform cheat sheet</a>, <a href="/handbook/snippets/terraform-examples/">Terraform examples</a> and <a href="/2021/07/13/iac-tools-terraform-vs-pulumi/">an earlier comparison of Terraform and Pulumi</a> (in Chinese).</p>
+<p><a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/state">Terraform state</a> · <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Terraform module refactoring</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/identifiers.html">AWS CDK identifiers</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/refactor.html">CDK refactoring</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Terraform"><span class="toc-text">What Is Terraform?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-AWS-CDK"><span class="toc-text">What Is AWS CDK?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Terraform"><span class="toc-text">Terraform</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#AWS-CDK-Python"><span class="toc-text">AWS CDK (Python)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Renaming-the-Queue"><span class="toc-text">Renaming the Queue</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

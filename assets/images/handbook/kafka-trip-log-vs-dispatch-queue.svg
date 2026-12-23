@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" role="img" aria-labelledby="title desc">
+  <title id="title">Kafka trip-event log compared with a RabbitMQ dispatch queue</title>
+  <desc id="desc">Top: a Kafka topic named trip-events keeps records at offsets 0 to 7. The surge-backfill group reads from offset 1 while the fraud group is caught up at offset 7; reading does not remove records. Bottom: a RabbitMQ exchange routes dispatch jobs to the city 17 quorum queue, one dispatcher takes a job, and the job leaves the queue after the acknowledgement.</desc>
+  <rect width="640" height="320" rx="14" fill="#f1f6ff"/>
+  <g font-family="sans-serif" fill="#09142c" font-size="14" text-anchor="middle">
+    <text x="24" y="32" text-anchor="start" font-weight="bold" font-size="15">Kafka topic trip-events: records stay after reading</text>
+    <g fill="#fff" stroke="#0053ed" stroke-width="2">
+      <rect x="40" y="46" width="54" height="34" rx="6"/><rect x="102" y="46" width="54" height="34" rx="6"/>
+      <rect x="164" y="46" width="54" height="34" rx="6"/><rect x="226" y="46" width="54" height="34" rx="6"/>
+      <rect x="288" y="46" width="54" height="34" rx="6"/><rect x="350" y="46" width="54" height="34" rx="6"/>
+      <rect x="412" y="46" width="54" height="34" rx="6"/><rect x="474" y="46" width="54" height="34" rx="6"/>
+    </g>
+    <text x="67" y="68">0</text><text x="129" y="68">1</text><text x="191" y="68">2</text><text x="253" y="68">3</text>
+    <text x="315" y="68">4</text><text x="377" y="68">5</text><text x="439" y="68">6</text><text x="501" y="68">7</text>
+    <text x="580" y="68" fill="#536787">newer</text>
+    <path d="M129 112V88m-7 8 7-8 7 8" stroke="#93441a" stroke-width="3" fill="none"/>
+    <text x="129" y="130" fill="#93441a" font-weight="bold">surge-backfill</text>
+    <text x="129" y="148" font-size="13">replaying last week</text>
+    <path d="M501 112V88m-7 8 7-8 7 8" stroke="#0053ed" stroke-width="3" fill="none"/>
+    <text x="501" y="130" fill="#0053ed" font-weight="bold">fraud</text>
+    <text x="501" y="148" font-size="13">caught up</text>
+
+    <path d="M24 170H616" stroke="#95b4df" stroke-width="2" stroke-dasharray="5 6" fill="none"/>
+
+    <text x="24" y="196" text-anchor="start" font-weight="bold" font-size="15">RabbitMQ: a dispatch job leaves the queue after its ack</text>
+    <g fill="#fff" stroke="#0053ed" stroke-width="2">
+      <rect x="24" y="216" width="96" height="44" rx="8"/>
+      <rect x="150" y="216" width="170" height="44" rx="8"/>
+      <rect x="350" y="216" width="136" height="44" rx="8"/>
+    </g>
+    <text x="72" y="243">Exchange</text>
+    <text x="235" y="236">Quorum queue</text>
+    <text x="235" y="253" font-size="12">dispatch.city-17</text>
+    <text x="418" y="236">Dispatcher</text>
+    <text x="418" y="253" font-size="12">offers trip t-9031</text>
+    <g stroke="#0053ed" stroke-width="3" fill="none">
+      <path d="M120 238H142m-8-6 8 6-8 6"/>
+      <path d="M320 238H342m-8-6 8 6-8 6"/>
+    </g>
+    <path d="M486 238H506m-8-6 8 6-8 6" stroke="#93441a" stroke-width="3" fill="none"/>
+    <rect x="512" y="220" width="104" height="36" rx="6" fill="none" stroke="#93441a" stroke-width="2" stroke-dasharray="5 5"/>
+    <text x="564" y="243" fill="#93441a">Ack: removed</text>
+    <text x="320" y="294" font-size="13" fill="#536787">Each queued job goes to one dispatcher at a time.</text>
+  </g>
+</svg>

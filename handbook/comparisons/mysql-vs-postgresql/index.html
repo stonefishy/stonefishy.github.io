@@ -1,0 +1,200 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MySQL vs PostgreSQL | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare MySQL and PostgreSQL on concurrency, data types, constraints and operations, then prevent double-booked meeting rooms in each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MySQL vs PostgreSQL">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/mysql-vs-postgresql/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare MySQL and PostgreSQL on concurrency, data types, constraints and operations, then prevent double-booked meeting rooms in each.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/booking-ranges.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2026-04-27T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/booking-ranges.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>MySQL vs PostgreSQL</h1>
+    
+    <div class="meta">Databases &middot; Updated Apr 27, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>You book a meeting room from 10:00 to 11:00. A colleague books the same room from 10:15 to 10:45. Both of you get a confirmation email.</p>
+<p>Didn’t we add a unique key on <code>(room_id, starts_at)</code>? We did, but 10:00 and 10:15 are different values. MySQL and PostgreSQL can both store the bookings. They differ in how much of this rule the database can enforce for you. Let’s see what each one is, where they differ, and how we’d stop the double booking in both.</p>
+<h2 id="What-Is-MySQL"><a href="#What-Is-MySQL" class="headerlink" title="What Is MySQL?"></a>What Is MySQL?</h2><p><a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/">MySQL</a> is an open-source relational database first released by MySQL AB in 1995, acquired by Sun in 2008 and maintained by Oracle since 2010. Its core model is a SQL server with pluggable storage engines. InnoDB, the default engine since MySQL 5.5, provides transactions, row-level locking, multi-version concurrency control (MVCC) and foreign keys. MySQL is known for simple setup, fast primary-key lookups and mature replication. Oracle now ships long-term support releases such as 8.4 alongside shorter-lived Innovation releases.</p>
+<h2 id="What-Is-PostgreSQL"><a href="#What-Is-PostgreSQL" class="headerlink" title="What Is PostgreSQL?"></a>What Is PostgreSQL?</h2><p><a target="_blank" rel="noopener" href="https://www.postgresql.org/about/">PostgreSQL</a> grew out of the POSTGRES project at the University of California, Berkeley, started in 1986. SQL support arrived with Postgres95, and the project took its current name in 1996. It’s developed by a community rather than a single vendor. Its core model is an extensible object-relational database: you can add data types, operators, index methods and extensions. It also uses MVCC, keeping old row versions until <code>VACUUM</code> reclaims them. PostgreSQL 18, released in September 2025, added asynchronous I&#x2F;O and temporal constraints.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>MySQL (InnoDB)</th>
+<th>PostgreSQL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Concurrency model</td>
+<td>MVCC with undo logs; default isolation is Repeatable Read, with gap and next-key locks for locking reads.</td>
+<td>MVCC with row versions in the table; default isolation is Read Committed.</td>
+</tr>
+<tr>
+<td>Data types</td>
+<td>Standard SQL types plus <code>JSON</code>; index JSON fields through generated columns.</td>
+<td>Rich built-in types: ranges, arrays, <code>jsonb</code>, network types, plus custom types.</td>
+</tr>
+<tr>
+<td>Constraints</td>
+<td>Primary, unique, foreign key and <code>CHECK</code> (enforced since 8.0.16).</td>
+<td>All of those plus exclusion constraints and, since 18, <code>WITHOUT OVERLAPS</code> keys.</td>
+</tr>
+<tr>
+<td>Indexing</td>
+<td>B-tree, full-text and spatial; functional indexes on expressions.</td>
+<td>B-tree, hash, GiST, SP-GiST, GIN and BRIN; partial and expression indexes.</td>
+</tr>
+<tr>
+<td>Performance and scale</td>
+<td>Thread per connection; strong for simple, high-volume OLTP reads and writes.</td>
+<td>Process per connection, so pooling (such as PgBouncer) matters; strong planner for complex queries.</td>
+</tr>
+<tr>
+<td>Replication</td>
+<td>Binary log replication, Group Replication and InnoDB Cluster.</td>
+<td>Streaming (physical) and logical replication.</td>
+</tr>
+<tr>
+<td>Ecosystem</td>
+<td>Huge hosting footprint; Aurora MySQL, Cloud SQL, Azure Database for MySQL.</td>
+<td>Large extension ecosystem (PostGIS, pgvector); Aurora PostgreSQL, Cloud SQL, Azure Database for PostgreSQL.</td>
+</tr>
+<tr>
+<td>Operations and cost</td>
+<td>Tune the InnoDB buffer pool and redo log; existing backup tooling often carries over.</td>
+<td>Monitor autovacuum and table bloat; check extension availability on your managed service.</td>
+</tr>
+</tbody></table>
+<p>The isolation row is the one that surprises people moving between the two. The same “read, check, then insert” code can behave differently under each default. If you want a refresher, see <a href="/handbook/concepts/isolation-levels/">Isolation Levels</a>.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>no two bookings for the same room may overlap</strong>, even when two people click <strong>Book</strong> at the same moment.</p>
+<h3 id="MySQL-Turn-Time-Into-Rows"><a href="#MySQL-Turn-Time-Into-Rows" class="headerlink" title="MySQL: Turn Time Into Rows"></a>MySQL: Turn Time Into Rows</h3><p>If the calendar only lets you pick 15-minute blocks, store each block as a row. Your 10:00–11:00 booking takes four rows, and a primary key on <code>(room_id, block_start)</code> does exactly what we want:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> room_block (</span><br><span class="line">  room_id     <span class="type">INT</span>      <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  block_start DATETIME <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  booking_id  <span class="type">BIGINT</span>   <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  <span class="keyword">PRIMARY</span> KEY (room_id, block_start),</span><br><span class="line">  <span class="keyword">CHECK</span> (<span class="keyword">MINUTE</span>(block_start) <span class="operator">%</span> <span class="number">15</span> <span class="operator">=</span> <span class="number">0</span> <span class="keyword">AND</span> <span class="keyword">SECOND</span>(block_start) <span class="operator">=</span> <span class="number">0</span>)</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line"><span class="keyword">START</span> TRANSACTION;</span><br><span class="line"><span class="keyword">INSERT</span> <span class="keyword">INTO</span> room_block (room_id, block_start, booking_id) <span class="keyword">VALUES</span></span><br><span class="line">  (<span class="number">7</span>, <span class="string">&#x27;2026-12-22 10:00:00&#x27;</span>, <span class="number">501</span>), (<span class="number">7</span>, <span class="string">&#x27;2026-12-22 10:15:00&#x27;</span>, <span class="number">501</span>),</span><br><span class="line">  (<span class="number">7</span>, <span class="string">&#x27;2026-12-22 10:30:00&#x27;</span>, <span class="number">501</span>), (<span class="number">7</span>, <span class="string">&#x27;2026-12-22 10:45:00&#x27;</span>, <span class="number">501</span>);</span><br><span class="line"><span class="keyword">COMMIT</span>;</span><br></pre></td></tr></table></figure>
+
+<p>Now your colleague tries 10:15–10:45. The first insert fails with <code>ERROR 1062 (23000): Duplicate entry &#39;7-2026-12-22 10:15:00&#39; for key &#39;room_block.PRIMARY&#39;</code>. One detail that’s easy to miss: if a booking from 9:45 succeeds on its first row and fails on the second, roll back the <strong>whole transaction</strong>, or you’ll hold a room for a meeting that was never booked.</p>
+<h3 id="PostgreSQL-Store-the-Interval"><a href="#PostgreSQL-Store-the-Interval" class="headerlink" title="PostgreSQL: Store the Interval"></a>PostgreSQL: Store the Interval</h3><p>What if the meeting starts at 10:07? Rounding to blocks could give the room away before the meeting ends. In PostgreSQL we can store the real interval as a <code>tstzrange</code> and let an exclusion constraint compare it with every other booking for that room. The <code>btree_gist</code> extension lets the GiST index handle the plain <code>room_id</code> column:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> EXTENSION IF <span class="keyword">NOT</span> <span class="keyword">EXISTS</span> btree_gist;</span><br><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> booking (</span><br><span class="line">  id <span class="type">bigint</span> GENERATED ALWAYS <span class="keyword">AS</span> <span class="keyword">IDENTITY</span> <span class="keyword">PRIMARY</span> KEY,</span><br><span class="line">  room_id <span class="type">integer</span> <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  slot tstzrange <span class="keyword">NOT</span> <span class="keyword">NULL</span> <span class="keyword">CHECK</span> (<span class="keyword">NOT</span> isempty(slot)),</span><br><span class="line">  EXCLUDE <span class="keyword">USING</span> gist (room_id <span class="keyword">WITH</span> <span class="operator">=</span>, slot <span class="keyword">WITH</span> <span class="operator">&amp;&amp;</span>)</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line"><span class="keyword">INSERT</span> <span class="keyword">INTO</span> booking (room_id, slot) <span class="keyword">VALUES</span></span><br><span class="line">  (<span class="number">7</span>, <span class="string">&#x27;[2026-12-22 10:00+00,2026-12-22 11:00+00)&#x27;</span>),</span><br><span class="line">  (<span class="number">7</span>, <span class="string">&#x27;[2026-12-22 11:00+00,2026-12-22 11:30+00)&#x27;</span>);</span><br></pre></td></tr></table></figure>
+
+<p>The last line of the table checks two things together: are the room IDs equal (<code>=</code>), and do the ranges overlap (<code>&amp;&amp;</code>)? Notice the <code>)</code> at the end of each range. The first meeting doesn’t include 11:00, so the second one can start then. Now try your colleague’s booking:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">INSERT</span> <span class="keyword">INTO</span> booking (room_id, slot) <span class="keyword">VALUES</span></span><br><span class="line">  (<span class="number">7</span>, <span class="string">&#x27;[2026-12-22 10:15+00,2026-12-22 10:45+00)&#x27;</span>);</span><br></pre></td></tr></table></figure>
+
+<p>PostgreSQL rejects it with <code>conflicting key value violates exclusion constraint &quot;booking_room_id_slot_excl&quot;</code> (SQLSTATE <code>23P01</code>). Have the application turn that error into a “room already booked” message.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/booking-ranges.svg" alt="A 10:00 to 11:00 booking blocks 10:15 to 10:45 but allows 11:00 to 11:30" style="width:640px;"/></div><span class="image-caption">A 10:00 to 11:00 booking blocks 10:15 to 10:45 but allows 11:00 to 11:30</span></div>
+
+<p>On PostgreSQL 18 you can express the same rule as a <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-createtable.html">temporal primary key</a>: <code>PRIMARY KEY (room_id, slot WITHOUT OVERLAPS)</code>. It still needs <code>btree_gist</code> for <code>room_id</code>, and it rejects the overlap with the same <code>23P01</code> error, this time naming the <code>booking_pkey</code> constraint. Check that your managed database service allows the extension before relying on either form.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Existing InnoDB platform</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            MySQL
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Specialized constraints</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            PostgreSQL
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>MySQL</strong> when you already run InnoDB with working backups, replication and on-call knowledge, and your rules fit well into keys and rows, like fixed booking blocks. Choose <strong>PostgreSQL</strong> when the database itself should enforce richer rules (overlapping ranges, partial uniqueness, custom types) or when you expect complex reporting queries and extensions such as PostGIS.</p>
+<p>For fixed slots in an existing MySQL application, keep MySQL and use the block table. For arbitrary intervals in a new application, the exclusion constraint is a strong reason to start on PostgreSQL. Either way, run the overlapping bookings from two connections at once, check the calendar query plan and restore a backup before you switch engines.</p>
+<p><a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">InnoDB isolation</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT">PostgreSQL range constraints</a> · <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-MySQL"><span class="toc-text">What Is MySQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-PostgreSQL"><span class="toc-text">What Is PostgreSQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#MySQL-Turn-Time-Into-Rows"><span class="toc-text">MySQL: Turn Time Into Rows</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#PostgreSQL-Store-the-Interval"><span class="toc-text">PostgreSQL: Store the Interval</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

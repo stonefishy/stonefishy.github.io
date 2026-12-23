@@ -1,0 +1,120 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CQRS | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how CQRS uses one model to enforce changes and another to answer queries.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CQRS">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/glossary/cqrs/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how CQRS uses one model to enforce changes and another to answer queries.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/cqrs-seat-reservation.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.123Z">
+<meta property="article:modified_time" content="2025-09-10T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/cqrs-seat-reservation.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/glossary/">Glossary</a>
+    <h1>CQRS</h1>
+    <p class="subtitle">Command Query Responsibility Segregation</p>
+    <div class="meta">Architecture &middot; Updated Sep 10, 2025</div>
+    
+    <div class="prose glossary">
+      <p><strong>Command Query Responsibility Segregation (CQRS)</strong> is a pattern that uses one model to change data and a separate model to read it.</p>
+<p>A command such as <code>ReserveSeat</code> expresses an intent to change state. Its model loads only what it needs to enforce the business rules, such as “a seat has at most one active reservation”, and then commits the change or rejects it. A query such as <code>GetSeatMap</code> changes nothing. Its model returns data already shaped for the screen that displays it.</p>
+<p>Splitting the two lets each side evolve on its own. You can add a denormalized view, a cache or a search index for reads without touching the code that protects your rules, and you can scale reads and writes separately. The cost is more code and, if the read model is updated asynchronously, a window in which queries return stale data.</p>
+<p>CQRS doesn’t require two databases, event sourcing or a message broker. Both models can read the same tables. If your screens just edit and display the same few fields, a single model is usually simpler.</p>
+
+      
+      
+      <h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Two passengers see seat 12A in green on an airline seat map and click <strong>Reserve</strong> at the same moment. The seat map is a query model, so it can’t decide who gets the seat. The <code>ReserveSeat</code> command does, backed by a PostgreSQL partial unique index:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">UNIQUE</span> INDEX one_active_seat</span><br><span class="line">    <span class="keyword">ON</span> reservations (flight_id, seat)</span><br><span class="line">    <span class="keyword">WHERE</span> status <span class="operator">=</span> <span class="string">&#x27;active&#x27;</span>;</span><br></pre></td></tr></table></figure>
+
+<p>The second insert fails with SQLSTATE <code>23505</code> (<code>unique_violation</code>), and the command turns it into a <strong>Seat taken</strong> message.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/cqrs-seat-reservation.svg" alt="Both reservations hit the unique index in the command model; one is confirmed" style="width:640px;"/></div><span class="image-caption">Both reservations hit the unique index in the command model; one is confirmed</span></div>
+
+<p>Notice that the map may keep showing 12A in green until its view refreshes. Show the passenger the confirmation from the command instead of reading the map again.</p>
+<h2 id="Related"><a href="#Related" class="headerlink" title="Related"></a>Related</h2><ul>
+<li><a href="/handbook/concepts/cqrs/">CQRS concept guide</a></li>
+<li><a href="/handbook/glossary/ddd/">DDD</a></li>
+<li><a target="_blank" rel="noopener" href="https://martinfowler.com/bliki/CQRS.html">Martin Fowler: CQRS</a></li>
+<li><a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs">Azure Architecture Center: CQRS pattern</a></li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Related"><span class="toc-text">Related</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,204 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TCP Three-Way Handshake | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how SYN, SYN-ACK and ACK open a TCP connection, how sequence and acknowledgment numbers line up, and how to observe the handshake from your own code.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TCP Three-Way Handshake">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/tcp-handshake/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how SYN, SYN-ACK and ACK open a TCP connection, how sequence and acknowledgment numbers line up, and how to observe the handshake from your own code.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/tcp-handshake-sequence-numbers.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.123Z">
+<meta property="article:modified_time" content="2025-11-09T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/tcp-handshake-sequence-numbers.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>TCP Three-Way Handshake</h1>
+    
+    <div class="meta">Networking &middot; Updated Nov 9, 2025</div>
+    
+    <div class="prose concepts">
+      <p>When your browser opens a new TCP connection to a web server, your computer sends a <code>SYN</code> and the server replies with a <code>SYN, ACK</code>. At that point we’ve already sent a message and received a response. Why do we still need a third message?</p>
+<p>That question gets to the heart of how TCP sets up a connection. Let’s see what the three-way handshake is, follow the sequence numbers through a web request, and then watch the handshake finish before the server application has done anything at all.</p>
+<h2 id="What-Is-the-TCP-Three-Way-Handshake"><a href="#What-Is-the-TCP-Three-Way-Handshake" class="headerlink" title="What Is the TCP Three-Way Handshake?"></a>What Is the TCP Three-Way Handshake?</h2><p>The three-way handshake is how two hosts open a TCP connection. It’s defined in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.5">RFC 9293</a>, which in 2022 replaced the original TCP specification, RFC 793 from 1981. The three segments are:</p>
+<ol>
+<li><strong>SYN</strong>: the client asks to open a connection and announces its initial sequence number (ISN).</li>
+<li><strong>SYN, ACK</strong>: the server acknowledges the client’s ISN and announces its own.</li>
+<li><strong>ACK</strong>: the client acknowledges the server’s ISN.</li>
+</ol>
+<p>After the third segment, both sides consider the connection <em>established</em> and can send data in either direction.</p>
+<p>The handshake also lets both sides exchange options such as the maximum segment size and window scaling. Those options only appear in <code>SYN</code> segments.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>TCP promises an ordered, reliable byte stream over a network that can lose, delay, duplicate and reorder packets. To do that, each side numbers every byte it sends, and the other side acknowledges those numbers. Before any data flows, both sides need to agree on where each numbering starts.</p>
+<p>Each direction has its own sequence space, so there are two starting numbers to confirm. Two messages can carry both numbers, but only three can confirm both. After the <code>SYN, ACK</code>, the client knows the server received its ISN. The server still doesn’t know whether its own ISN reached the client. The final <code>ACK</code> closes that gap.</p>
+<p>There’s a second reason. RFC 9293 says the principal purpose of the three-way handshake is to stop <em>old duplicate</em> connection attempts from causing confusion. A delayed <code>SYN</code> from a previous connection might arrive long after the client gave up. When the server replies, the client sees an acknowledgment that doesn’t match anything it sent and answers with a reset (<code>RST</code>) instead of an <code>ACK</code>. No phantom connection is created.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Client sends SYN, server replies with SYN and ACK, and client acknowledges the server&#39;s SYN.">
+  
+    <text x="42" y="22">Client</text><text x="278" y="22">Server</text>
+    <path d="M42 30v109M278 30v109" stroke-dasharray="4 4"/>
+    <path d="M42 40l236 18-7-7m7 7-8 5M278 76L42 94l8-7m-8 7 8 5M42 112l236 18-7-7m7 7-8 5"/>
+    <text x="160" y="42">SYN</text><text x="160" y="78">SYN + ACK</text><text x="160" y="114">ACK</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the three arrows. Let’s add the numbers. We’ll use <code>100</code> for the client and <code>500</code> for the server to keep them readable. Real stacks pick hard-to-guess ISNs, so you’ll see much larger values in a capture.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/tcp-handshake-sequence-numbers.svg" alt="SYN seq 100" style="width:640px;"/></div><span class="image-caption">SYN seq 100</span></div>
+
+<table>
+<thead>
+<tr>
+<th>Direction</th>
+<th>Flags</th>
+<th align="right">Sequence</th>
+<th align="right">Acknowledgment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client to server</td>
+<td>SYN</td>
+<td align="right">100</td>
+<td align="right">Not used</td>
+</tr>
+<tr>
+<td>Server to client</td>
+<td>SYN, ACK</td>
+<td align="right">500</td>
+<td align="right">101</td>
+</tr>
+<tr>
+<td>Client to server</td>
+<td>ACK</td>
+<td align="right">101</td>
+<td align="right">501</td>
+</tr>
+</tbody></table>
+<p>Notice that the first acknowledgment is <code>101</code>, not <code>100</code>. The server is saying, “I’ve received your SYN. The next sequence number I expect from you is 101.” A <code>SYN</code> takes up one position in the sequence space. A plain <code>ACK</code> with no data doesn’t, so the client’s next segment still starts at <code>101</code>.</p>
+<p>Below the “connection established” line, the client sends a 20-byte HTTP request. Those bytes use sequence numbers <code>101</code> through <code>120</code>, so the server acknowledges <code>121</code> once it receives all of them in order.</p>
+<p>One detail that’s easy to miss is <em>who</em> sends these segments. The operating system’s TCP stack handles the whole handshake. The server application only calls <code>listen()</code> and later <code>accept()</code>. Completed connections wait in an accept queue until the application picks them up.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>We can see that from code. This Python script opens a listening socket, connects to it, and sends a request without the server ever calling <code>accept()</code>. Save it as <code>tcp_handshake.py</code> and run <code>python tcp_handshake.py</code>. It works on Windows, Linux and macOS.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> socket</span><br><span class="line"></span><br><span class="line">server = socket.socket()</span><br><span class="line">server.bind((<span class="string">&quot;127.0.0.1&quot;</span>, <span class="number">0</span>))</span><br><span class="line">server.listen()                      <span class="comment"># the OS now answers SYNs for this port</span></span><br><span class="line">port = server.getsockname()[<span class="number">1</span>]</span><br><span class="line"></span><br><span class="line">client = socket.create_connection((<span class="string">&quot;127.0.0.1&quot;</span>, port), timeout=<span class="number">2</span>)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;connect() returned: handshake done, accept() not called yet&quot;</span>)</span><br><span class="line"></span><br><span class="line">client.sendall(<span class="string">b&quot;GET / HTTP/1.1\r\nHost: localhost\r\n\r\n&quot;</span>)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;sendall() returned: bytes handed to the OS, nobody has read them&quot;</span>)</span><br><span class="line"></span><br><span class="line">conn, peer = server.accept()</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;accept() handed over a connection from&quot;</span>, peer[<span class="number">0</span>])</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;server reads:&quot;</span>, conn.recv(<span class="number">1024</span>).split(<span class="string">b&quot;\r\n&quot;</span>)[<span class="number">0</span>])</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> s <span class="keyword">in</span> (conn, client, server):</span><br><span class="line">    s.close()</span><br></pre></td></tr></table></figure>
+
+<p>You should see:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">connect() returned: handshake done, accept() not called yet</span><br><span class="line">sendall() returned: bytes handed to the OS, nobody has read them</span><br><span class="line">accept() handed over a connection from 127.0.0.1</span><br><span class="line">server reads: b&#x27;GET / HTTP/1.1&#x27;</span><br></pre></td></tr></table></figure>
+
+<p><code>connect()</code> returns only after the handshake completes, and it did so before the server application accepted anything. The request bytes also reached the server’s TCP stack before any application code asked for them: <code>recv()</code> found them already waiting. Keep that in mind: a TCP <code>ACK</code> means the peer’s stack received the bytes, not that the application processed the request. For that you still need the application’s response.</p>
+<p>Want to see the actual segments? On Linux or macOS, start a capture in one terminal and run <code>curl -4 -sI https://example.com</code> in another:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo tcpdump -n -S -c 3 <span class="string">&#x27;tcp port 443 and host example.com&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>The <code>-S</code> option prints absolute sequence numbers, and <code>-c 3</code> stops after three packets. Look for the flags <code>[S]</code>, <code>[S.]</code> and <code>[.]</code>, which are SYN, SYN-ACK and ACK. Check that each <code>ack</code> value is the other side’s <code>seq</code> plus one, just like <code>101</code> and <code>501</code> in our table. On Windows, Wireshark shows the same exchange.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>You don’t configure the handshake, but knowing it helps whenever a connection misbehaves:</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>What the handshake tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Connection timed out</td>
+<td>The <code>SYN</code> got no answer. Often a firewall or security group silently drops it.</td>
+</tr>
+<tr>
+<td>Connection refused</td>
+<td>The host answered the <code>SYN</code> with <code>RST</code>. Nothing is listening on that port.</td>
+</tr>
+<tr>
+<td>Slow first request</td>
+<td>The handshake costs one round trip before any data, plus the TLS handshake for HTTPS.</td>
+</tr>
+<tr>
+<td>Clients hang under load</td>
+<td>The server’s accept queue may be full because the application isn’t calling <code>accept()</code> fast enough.</td>
+</tr>
+</tbody></table>
+<p>Watch out for these pitfalls:</p>
+<ul>
+<li><strong>Opening a new connection per request.</strong> Each one pays the handshake round trip. Use HTTP keep-alive and connection pools.</li>
+<li><strong>Confusing TCP and TLS.</strong> For HTTPS over TCP, the TLS handshake runs after the TCP handshake and adds at least one more round trip.</li>
+<li><strong>Looking for this handshake in HTTP&#x2F;3.</strong> HTTP&#x2F;3 runs over QUIC on UDP, which combines transport and TLS setup. You won’t find <code>SYN</code> packets for those connections.</li>
+<li><strong>Ignoring SYN floods.</strong> An attacker can send many <code>SYN</code>s without completing the handshake to fill the server’s queue. Operating systems mitigate this with SYN cookies, and load balancers often absorb it before it reaches you.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>The three-way handshake exchanges and confirms both initial sequence numbers, rejects stale connection attempts, and leaves both sides ready to send data. The OS handles it entirely, before your server code calls <code>accept()</code>.</p>
+<p>Next time a client reports a timeout, check whether the <code>SYN</code> got any answer at all. If it got a <code>RST</code>, look for the missing listener instead of the firewall.</p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.5">RFC 9293: Establishing a connection</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-the-TCP-Three-Way-Handshake"><span class="toc-text">What Is the TCP Three-Way Handshake?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

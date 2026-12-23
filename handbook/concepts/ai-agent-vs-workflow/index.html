@@ -1,0 +1,152 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Agent vs AI Workflow | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn the difference between an AI workflow and an AI agent, who decides the next step in each, and how to choose between them using an IT support ticket triage example.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AI Agent vs AI Workflow">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/ai-agent-vs-workflow/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn the difference between an AI workflow and an AI agent, who decides the next step in each, and how to choose between them using an IT support ticket triage example.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/ai-agent-vs-workflow-triage.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-12-14T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/ai-agent-vs-workflow-triage.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>AI Agent vs AI Workflow</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 14, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Let’s say you’re automating triage for your IT help desk. A ticket comes in: “Since this morning the VPN says ‘authentication failed’.” Your service asks a large language model (LLM) to classify the ticket, looks up the user’s account and routes the ticket to a queue.</p>
+<p>You’ve used an LLM and a couple of tools. Have you built an AI agent? Not necessarily. The difference comes down to one question: who decides what happens next, your code or the model?</p>
+<h2 id="What-Are-AI-Agents-and-AI-Workflows"><a href="#What-Are-AI-Agents-and-AI-Workflows" class="headerlink" title="What Are AI Agents and AI Workflows?"></a>What Are AI Agents and AI Workflows?</h2><p>An <strong>AI workflow</strong> is a system in which LLM calls and tools run along paths you define in code. The model may classify, summarize or draft text at specific steps, but the sequence and the branches are fixed. A workflow can have many branches; you still wrote the rules that choose between them.</p>
+<p>An <strong>AI agent</strong> is a system in which the model decides the next step itself. It receives a goal and a set of tools, chooses an action, observes the result and decides again, in a loop, until it finishes or hits a limit.</p>
+<p>Anthropic’s <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/building-effective-agents">Building effective agents</a> draws the same line: workflows orchestrate LLMs and tools “through predefined code paths,” while agents “dynamically direct their own processes and tool usage.” Both are <em>agentic systems</em>; they differ in where control lives.</p>
+<h2 id="Why-Do-We-Need-Them"><a href="#Why-Do-We-Need-Them" class="headerlink" title="Why Do We Need Them?"></a>Why Do We Need Them?</h2><p>Both exist because they solve different kinds of problems.</p>
+<p>Workflows give you predictability. When the steps are known, such as classify the ticket, look up the asset, route by category, you want the same input to take the same path every time. That makes them cheaper, faster, and easy to test and audit.</p>
+<p>Agents give you flexibility. Some tickets can’t be routed by fixed rules: “VPN fails” might be a network outage, an expired password or a broken client certificate. You don’t know which lookup is useful until you see the previous result. An agent can follow the evidence instead of following a script.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Workflow steps are defined in code. An agent can choose the next action based on observations.">
+  
+    <text x="66" y="26">Workflow</text><text x="250" y="26">Agent</text>
+    <path d="M20 75h92l-6-5m6 5-6 5M160 16v118"/>
+    <circle cx="22" cy="75" r="8"/><circle cx="66" cy="75" r="8"/><circle cx="112" cy="75" r="8"/>
+    <path d="M218 49c-36 0-36 60 0 60l-6-6m6 6-6 6M277 109c36 0 36-60 0-60l6-6m-6 6 6 6"/>
+    <text x="247" y="54">Decide</text><text x="247" y="114">Observe</text><text x="66" y="114">Fixed steps</text>
+  
+</svg>
+
+      
+      <p>The diagram above puts the two side by side. On the left, the workflow is a straight line of fixed steps. On the right, the agent runs a loop: decide on an action, perform it, observe the result, decide again.</p>
+<p>Here’s the same help-desk ticket handled both ways:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/ai-agent-vs-workflow-triage.svg" alt="The workflow classifies the ticket and routes it by a table; the agent loops through decide" style="width:640px;"/></div><span class="image-caption">The workflow classifies the ticket and routes it by a table; the agent loops through decide</span></div>
+
+<p>Both designs share the same building blocks:</p>
+<ul>
+<li><strong>Model calls</strong>: in the workflow, the LLM fills in one step (the category). In the agent, it also picks the next action.</li>
+<li><strong>Tools</strong>: functions such as <code>check_account</code> or <code>search_kb</code>. With <a href="/handbook/concepts/mcp-architecture/">MCP</a>, they can come from separate servers; the same tools work in either design.</li>
+<li><strong>Control logic</strong>: a routing table in the workflow; a loop with a step limit and a stop condition in the agent.</li>
+<li><strong>Guardrails</strong>: allowed tools, read-only versus write permissions, step and cost limits, and an escalation path to a human.</li>
+</ul>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>The following script runs the VPN ticket through both designs. The <code>classify</code> and <code>decide</code> functions are deterministic stand-ins for LLM calls, so the output is reproducible; in a real system each would be a model request. Run it with Python 3.8 or later.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br></pre></td><td class="code"><pre><span class="line">ticket = &#123;<span class="string">&quot;id&quot;</span>: <span class="string">&quot;INC-2041&quot;</span>, <span class="string">&quot;user&quot;</span>: <span class="string">&quot;m.rossi&quot;</span>,</span><br><span class="line">          <span class="string">&quot;text&quot;</span>: <span class="string">&quot;Since this morning the VPN says &#x27;authentication failed&#x27;.&quot;</span>&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># Read-only tools. In a real system these call your directory, logs and knowledge base.</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">check_account</span>(<span class="params">user</span>):</span><br><span class="line">    <span class="keyword">return</span> &#123;<span class="string">&quot;locked&quot;</span>: <span class="literal">False</span>, <span class="string">&quot;password_expired&quot;</span>: <span class="literal">True</span>&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">search_kb</span>(<span class="params">query</span>):</span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;KB-0042: VPN uses your directory password. Reset it in the self-service portal.&quot;</span></span><br><span class="line"></span><br><span class="line">TOOLS = &#123;<span class="string">&quot;check_account&quot;</span>: check_account, <span class="string">&quot;search_kb&quot;</span>: search_kb&#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="comment"># --- Workflow: the code decides every step ---------------------------------</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">classify</span>(<span class="params">text</span>):  <span class="comment"># stands in for one LLM call that returns a label</span></span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;network&quot;</span> <span class="keyword">if</span> <span class="string">&quot;vpn&quot;</span> <span class="keyword">in</span> text.lower() <span class="keyword">else</span> <span class="string">&quot;general&quot;</span></span><br><span class="line"></span><br><span class="line">ROUTES = &#123;<span class="string">&quot;network&quot;</span>: <span class="string">&quot;Network team&quot;</span>, <span class="string">&quot;general&quot;</span>: <span class="string">&quot;Service desk&quot;</span>&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">run_workflow</span>(<span class="params">t</span>):</span><br><span class="line">    category = classify(t[<span class="string">&quot;text&quot;</span>])</span><br><span class="line">    <span class="keyword">return</span> <span class="string">f&quot;<span class="subst">&#123;t[<span class="string">&#x27;id&#x27;</span>]&#125;</span> -&gt; <span class="subst">&#123;ROUTES[category]&#125;</span> (category: <span class="subst">&#123;category&#125;</span>)&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="comment"># --- Agent: the model picks the next step from what it has observed --------</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">decide</span>(<span class="params">t, history</span>):  <span class="comment"># stands in for an LLM that returns the next action</span></span><br><span class="line">    seen = &#123;name <span class="keyword">for</span> name, _ <span class="keyword">in</span> history&#125;</span><br><span class="line">    <span class="keyword">if</span> <span class="string">&quot;check_account&quot;</span> <span class="keyword">not</span> <span class="keyword">in</span> seen:</span><br><span class="line">        <span class="keyword">return</span> (<span class="string">&quot;check_account&quot;</span>, t[<span class="string">&quot;user&quot;</span>])</span><br><span class="line">    account = <span class="built_in">dict</span>(history)[<span class="string">&quot;check_account&quot;</span>]</span><br><span class="line">    <span class="keyword">if</span> account[<span class="string">&quot;password_expired&quot;</span>] <span class="keyword">and</span> <span class="string">&quot;search_kb&quot;</span> <span class="keyword">not</span> <span class="keyword">in</span> seen:</span><br><span class="line">        <span class="keyword">return</span> (<span class="string">&quot;search_kb&quot;</span>, <span class="string">&quot;vpn authentication failed expired password&quot;</span>)</span><br><span class="line">    <span class="keyword">if</span> account[<span class="string">&quot;password_expired&quot;</span>]:</span><br><span class="line">        <span class="keyword">return</span> (<span class="string">&quot;finish&quot;</span>, <span class="string">&quot;Service desk: password expired, send KB-0042&quot;</span>)</span><br><span class="line">    <span class="keyword">return</span> (<span class="string">&quot;finish&quot;</span>, <span class="string">&quot;Network team: account is fine&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">run_agent</span>(<span class="params">t, max_steps=<span class="number">3</span></span>):</span><br><span class="line">    history = []</span><br><span class="line">    <span class="keyword">for</span> step <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">1</span>, max_steps + <span class="number">1</span>):</span><br><span class="line">        action, arg = decide(t, history)</span><br><span class="line">        <span class="keyword">if</span> action == <span class="string">&quot;finish&quot;</span>:</span><br><span class="line">            <span class="keyword">return</span> <span class="string">f&quot;<span class="subst">&#123;t[<span class="string">&#x27;id&#x27;</span>]&#125;</span> -&gt; <span class="subst">&#123;arg&#125;</span> (after <span class="subst">&#123;step - <span class="number">1</span>&#125;</span> tool calls)&quot;</span></span><br><span class="line">        <span class="keyword">if</span> action <span class="keyword">not</span> <span class="keyword">in</span> TOOLS:</span><br><span class="line">            <span class="keyword">break</span></span><br><span class="line">        result = TOOLS[action](arg)</span><br><span class="line">        <span class="built_in">print</span>(<span class="string">f&quot;  step <span class="subst">&#123;step&#125;</span>: <span class="subst">&#123;action&#125;</span>(<span class="subst">&#123;arg!r&#125;</span>) -&gt; <span class="subst">&#123;result&#125;</span>&quot;</span>)</span><br><span class="line">        history.append((action, result))</span><br><span class="line">    <span class="keyword">return</span> <span class="string">f&quot;<span class="subst">&#123;t[<span class="string">&#x27;id&#x27;</span>]&#125;</span> -&gt; Service desk (escalated: step limit reached)&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Workflow:&quot;</span>, run_workflow(ticket))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Agent:&quot;</span>)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;  result:&quot;</span>, run_agent(ticket))</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">Workflow: INC-2041 -&gt; Network team (category: network)</span><br><span class="line">Agent:</span><br><span class="line">  step 1: check_account(&#x27;m.rossi&#x27;) -&gt; &#123;&#x27;locked&#x27;: False, &#x27;password_expired&#x27;: True&#125;</span><br><span class="line">  step 2: search_kb(&#x27;vpn authentication failed expired password&#x27;) -&gt; KB-0042: VPN uses your directory password. Reset it in the self-service portal.</span><br><span class="line">  result: INC-2041 -&gt; Service desk: password expired, send KB-0042 (after 2 tool calls)</span><br></pre></td></tr></table></figure>
+
+<p>Let’s take a look at what happened. The workflow saw “VPN” and sent the ticket to the network team, exactly as its rules say. The agent checked the account first, found an expired password, looked up the matching article and routed the ticket to the service desk with a fix.</p>
+<p>Notice the guardrails in <code>run_agent</code>. Only tools in <code>TOOLS</code> can run, all of them are read-only, and after three calls the ticket is escalated instead of looping forever.</p>
+<p>Now imagine this pattern shows up in most VPN tickets. You could add “check the account” as a fixed step before routing, and the workflow would get the same answer without an agent.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Choose a <strong>workflow</strong> when the steps are known in advance, when the same input must take the same path for compliance or auditing, or when latency and cost matter. Ticket classification, routing, form extraction and scheduled reports fit well.</p>
+<p>Choose an <strong>agent</strong> when the next useful step depends on what the last one returned and the number of possible paths is too large to write down. Diagnosing unusual tickets, exploring logs and multi-step research are typical cases.</p>
+<p>Many production systems combine both: a workflow handles intake, verification and routing, and calls an agent only for the cases its rules can’t resolve. The agent hands its evidence and a draft back to the workflow, which still owns actions such as resetting a password or closing the ticket.</p>
+<p>Watch out for these pitfalls:</p>
+<ul>
+<li><strong>Calling everything an agent.</strong> An LLM step inside fixed code is a workflow, and that’s often the better design.</li>
+<li><strong>Unbounded loops.</strong> Always set a step or cost limit and an escalation path.</li>
+<li><strong>Write access.</strong> Start agents with read-only tools. Require approval for actions that change accounts or systems.</li>
+<li><strong>No baseline.</strong> Replay a set of resolved tickets, with personal details removed, through both designs. If the agent rarely changes the outcome, keep the workflow.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>The difference between an AI workflow and an AI agent isn’t whether you use an LLM or tools. It’s who decides the next step. Workflows put that decision in your code; agents give it to the model, inside limits you set.</p>
+<p>Start with a workflow. When you find tickets your rules keep routing wrong, add an agent for exactly those cases and measure whether it helps.</p>
+<p>For a longer walkthrough, see <a href="/2026/02/11/ai-agent-vs-ai-workflow/">AI Agent vs. AI Workflow: What to Build and When</a> and the <a href="/handbook/comparisons/ai-agent-vs-ai-workflow/">side-by-side comparison</a>.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-AI-Agents-and-AI-Workflows"><span class="toc-text">What Are AI Agents and AI Workflows?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-Them"><span class="toc-text">Why Do We Need Them?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

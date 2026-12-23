@@ -1,0 +1,212 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>REST vs GraphQL vs gRPC | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare REST, GraphQL and gRPC on contracts, caching, streaming and tooling, then serve departures and live bus positions in a public transit app.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="REST vs GraphQL vs gRPC">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/rest-vs-graphql-vs-grpc/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare REST, GraphQL and gRPC on contracts, caching, streaming and tooling, then serve departures and live bus positions in a public transit app.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/rest-graphql-grpc-transit.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.121Z">
+<meta property="article:modified_time" content="2026-04-20T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/rest-graphql-grpc-transit.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>REST vs GraphQL vs gRPC</h1>
+    
+    <div class="meta">APIs &middot; Updated Apr 20, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>You’re standing at a bus stop and open the transit app. The phone shows the next three departures. The departure board in the station hall shows twelve, with platforms and route colors. Meanwhile, every bus on the road reports its GPS position every few seconds.</p>
+<p>That’s three API consumers with very different needs. REST, GraphQL and gRPC can each serve all of them, but not equally well. Let’s look at what each one is, how they differ, and how they’d handle the same transit feature.</p>
+<h2 id="What-Is-REST"><a href="#What-Is-REST" class="headerlink" title="What Is REST?"></a>What Is REST?</h2><p>REST (Representational State Transfer) is an architectural style that Roy Fielding described in his 2000 doctoral dissertation, based on how the web itself works. Its core model is <strong>resources</strong> identified by URLs, such as <code>/stops/4821/departures</code>, manipulated through a uniform interface: the HTTP methods <code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code> and <code>DELETE</code>. Requests are stateless, and responses carry representations (usually JSON) with standard status codes and <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">cache headers</a>. Because it reuses plain HTTP, browsers, CDNs and proxies understand it without extra libraries.</p>
+<h2 id="What-Is-GraphQL"><a href="#What-Is-GraphQL" class="headerlink" title="What Is GraphQL?"></a>What Is GraphQL?</h2><p><a target="_blank" rel="noopener" href="https://graphql.org/learn/">GraphQL</a> is a query language and runtime that Facebook built in 2012 for its mobile apps and open-sourced in 2015. It’s now maintained under the GraphQL Foundation. Its core model is a <strong>typed schema</strong> exposed through a single endpoint: the client sends a query naming exactly the fields it wants, and resolvers on the server fetch each field. Queries read data, mutations change it and subscriptions push updates. The schema doubles as documentation, and tools can validate queries before they ever reach production.</p>
+<h2 id="What-Is-gRPC"><a href="#What-Is-gRPC" class="headerlink" title="What Is gRPC?"></a>What Is gRPC?</h2><p><a target="_blank" rel="noopener" href="https://grpc.io/docs/what-is-grpc/core-concepts/">gRPC</a> is a remote procedure call framework that Google open-sourced in 2015, based on its internal RPC system, and later donated to the Cloud Native Computing Foundation. Its core model is a <strong>service contract</strong> written in Protocol Buffers: you define methods and messages in a <code>.proto</code> file and generate typed clients and servers in many languages. Calls run over HTTP&#x2F;2 with a compact binary encoding and support four shapes: unary, server streaming, client streaming and bidirectional streaming.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>REST</th>
+<th>GraphQL</th>
+<th>gRPC</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Contract</td>
+<td>Resources and representations; often described with OpenAPI.</td>
+<td>One typed schema; the client chooses fields.</td>
+<td>Protobuf services and messages with generated code.</td>
+</tr>
+<tr>
+<td>Transport and payload</td>
+<td>HTTP&#x2F;1.1 or later, usually JSON.</td>
+<td>Usually HTTP <code>POST</code> (or <code>GET</code>) with JSON.</td>
+<td>HTTP&#x2F;2 with binary Protobuf.</td>
+</tr>
+<tr>
+<td>Performance and scale</td>
+<td>Shared caches and CDNs can reuse eligible <code>GET</code> responses.</td>
+<td>One round trip per screen, but resolvers can fan out into many backend reads.</td>
+<td>Small payloads and multiplexed long-lived connections; efficient between services.</td>
+</tr>
+<tr>
+<td>Streaming</td>
+<td>Server-Sent Events or WebSockets alongside the API.</td>
+<td>Subscriptions, typically over WebSockets.</td>
+<td>Built-in client, server and bidirectional streams.</td>
+</tr>
+<tr>
+<td>Browser support</td>
+<td>Native.</td>
+<td>Native over HTTP.</td>
+<td>Needs gRPC-Web and a proxy or compatible server; streaming support is limited.</td>
+</tr>
+<tr>
+<td>Ecosystem</td>
+<td>Universal tooling, API gateways, OpenAPI generators.</td>
+<td>Apollo, Relay, schema registries and codegen.</td>
+<td>Code generators for many languages; a natural fit with service meshes.</td>
+</tr>
+<tr>
+<td>Operations and cost</td>
+<td>Version and evolve endpoints; caching cuts load.</td>
+<td>Limit query depth and cost; batch resolver calls.</td>
+<td>Manage <code>.proto</code> compatibility, deadlines and load balancing of long connections.</td>
+</tr>
+</tbody></table>
+<p>The browser row matters more than it looks. If the consumer is a web page, gRPC usually needs an extra translation layer, while REST and GraphQL work directly.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/rest-graphql-grpc-transit.svg" alt="A browser reads cached REST departures through a CDN" style="width:640px;"/></div><span class="image-caption">A browser reads cached REST departures through a CDN</span></div>
+
+<p>The requirement: <strong>show live departures for stop <code>4821</code>, using real-time bus positions.</strong> Let’s solve the read side with REST and GraphQL, then the bus side with gRPC.</p>
+<h3 id="REST-Cache-the-Departures"><a href="#REST-Cache-the-Departures" class="headerlink" title="REST: Cache the Departures"></a>REST: Cache the Departures</h3><p>The departure board and the website ask for the same resource:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">GET</span> <span class="string">/stops/4821/departures?limit=12</span> <span class="meta">HTTP/1.1</span></span><br><span class="line"><span class="attribute">Host</span><span class="punctuation">: </span>api.transit.example</span><br></pre></td></tr></table></figure>
+
+<p>The server replies with <code>Cache-Control: public, max-age=15</code> and an <code>ETag</code>. Hundreds of riders at the same stop now hit the CDN instead of your API, and after 15 seconds the CDN can revalidate with <code>If-None-Match</code> and get a <code>304 Not Modified</code> if nothing changed. Is 15 seconds too stale for a bus that’s two minutes away? That’s a product decision, but it’s an easy one to tune.</p>
+<h3 id="GraphQL-Let-Each-Screen-Pick-Its-Fields"><a href="#GraphQL-Let-Each-Screen-Pick-Its-Fields" class="headerlink" title="GraphQL: Let Each Screen Pick Its Fields"></a>GraphQL: Let Each Screen Pick Its Fields</h3><p>The phone only needs three departures and route numbers. The station board wants platforms and colors too. With a schema that exposes <code>stop</code>, the mobile app sends:</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">query StopBoard($id: ID!) &#123;</span><br><span class="line">  stop(id: $id) &#123;</span><br><span class="line">    name</span><br><span class="line">    departures(limit: 3) &#123;</span><br><span class="line">      route &#123; shortName &#125;</span><br><span class="line">      expectedAt</span><br><span class="line">    &#125;</span><br><span class="line">  &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>The station board sends the same query with <code>limit: 12</code> and adds <code>platform</code> and <code>route &#123; color &#125;</code>. Neither client needs a new endpoint. One detail that’s easy to miss: if the <code>route</code> resolver loads one route per departure, twelve departures mean twelve database calls. Batch them with a loader and check the query count. Caching is harder too, because every query is a <code>POST</code> to <code>/graphql</code>.</p>
+<h3 id="gRPC-Stream-the-Bus-Positions"><a href="#gRPC-Stream-the-Bus-Positions" class="headerlink" title="gRPC: Stream the Bus Positions"></a>gRPC: Stream the Bus Positions</h3><p>Each bus sends a GPS fix every few seconds. Opening a new HTTP request per fix wastes bandwidth on a mobile data connection. A client-streaming RPC keeps one connection open:</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line">syntax = &quot;proto3&quot;;</span><br><span class="line"></span><br><span class="line">package transit.v1;</span><br><span class="line"></span><br><span class="line">import &quot;google/protobuf/timestamp.proto&quot;;</span><br><span class="line"></span><br><span class="line">service VehicleTracking &#123;</span><br><span class="line">  rpc ReportPositions(stream PositionReport) returns (ReportSummary);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">message PositionReport &#123;</span><br><span class="line">  string vehicle_id = 1;</span><br><span class="line">  double latitude = 2;</span><br><span class="line">  double longitude = 3;</span><br><span class="line">  google.protobuf.Timestamp recorded_at = 4;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">message ReportSummary &#123;</span><br><span class="line">  uint32 accepted = 1;</span><br><span class="line">  google.protobuf.Timestamp last_recorded_at = 2;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Generate the client for the on-board computer and the server for the tracking service from this one file. When the bus loses signal in a tunnel, the stream breaks. The <code>last_recorded_at</code> in the summary tells the bus where to resume. The tracking service then updates expected arrival times, and the REST and GraphQL reads above pick them up.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Cacheable resources</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            REST
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Client-selected fields</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            GraphQL
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Typed streaming calls</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            gRPC
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>REST</strong> for public, resource-shaped data that many clients read the same way and that benefits from HTTP caching, like departures. Choose <strong>GraphQL</strong> when several clients need different slices of related data and you want them to evolve without new endpoints. Choose <strong>gRPC</strong> for internal service-to-service calls and device streams where typed contracts, low overhead and streaming matter more than browser access.</p>
+<p>You don’t have to pick one for the whole system. Start with REST for the public API. Add GraphQL when you notice a new endpoint for every new screen, and use gRPC behind the scenes where streams and strict contracts pay off. For REST conventions, see <a href="/handbook/best-practices/rest-api-design-guidelines/">REST API Design Guidelines</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">HTTP caching</a> · <a target="_blank" rel="noopener" href="https://graphql.org/learn/queries/">GraphQL queries</a> · <a target="_blank" rel="noopener" href="https://grpc.io/docs/what-is-grpc/core-concepts/">gRPC core concepts</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-REST"><span class="toc-text">What Is REST?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-GraphQL"><span class="toc-text">What Is GraphQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-gRPC"><span class="toc-text">What Is gRPC?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#REST-Cache-the-Departures"><span class="toc-text">REST: Cache the Departures</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#GraphQL-Let-Each-Screen-Pick-Its-Fields"><span class="toc-text">GraphQL: Let Each Screen Pick Its Fields</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#gRPC-Stream-the-Bus-Positions"><span class="toc-text">gRPC: Stream the Bus Positions</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -63,6 +63,18 @@ function setupReading() {
 
 if (document.querySelector('article')) setupReading();
 
+const checklist = document.querySelector('.best-practices #Checklist + ul');
+if (checklist) {
+  checklist.classList.add('practice-checks');
+  for (const item of checklist.children) {
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    label.append(checkbox, ...item.childNodes);
+    item.append(label);
+  }
+}
+
 const dialog = document.querySelector('#search');
 const input = dialog.querySelector('input');
 const results = dialog.querySelector('#results');

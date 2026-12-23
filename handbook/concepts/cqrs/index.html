@@ -1,0 +1,178 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CQRS | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what Command Query Responsibility Segregation is, how separate write and read models stay in sync through events, and when the extra moving parts are worth it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CQRS">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/cqrs/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what Command Query Responsibility Segregation is, how separate write and read models stay in sync through events, and when the extra moving parts are worth it.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/cqrs-clinic-flow.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.122Z">
+<meta property="article:modified_time" content="2026-03-18T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/cqrs-clinic-flow.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>CQRS</h1>
+    
+    <div class="meta">Architecture &middot; Updated Mar 18, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Picture a clinic’s appointment system. The front desk books, moves and cancels appointments, and every booking has to respect rules: one patient per doctor per slot, no bookings outside opening hours. Meanwhile, hundreds of patients open the portal to see which slots are still free.</p>
+<p>Those two jobs pull a single data model in opposite directions. Command Query Responsibility Segregation (CQRS) splits them. Let’s see what CQRS is, how the two sides stay in sync, and build a small version of the clinic in Java.</p>
+<h2 id="What-Is-CQRS"><a href="#What-Is-CQRS" class="headerlink" title="What Is CQRS?"></a>What Is CQRS?</h2><p>CQRS is an architectural pattern that uses one model to <em>change</em> data and a separate model to <em>read</em> it.</p>
+<ul>
+<li>A <strong>command</strong> expresses an intention to change something, such as <code>BookAppointment</code>. It can be rejected, and it returns little more than success or a reason for failure.</li>
+<li>A <strong>query</strong> asks a question, such as <code>GetOpenSlots</code>. It never changes state, and it returns data shaped for the screen that asked.</li>
+</ul>
+<p>The idea grew out of Bertrand Meyer’s Command-Query Separation principle, which says a method should either change state or return data, not both. Greg Young applied it at the level of whole models around 2010 and gave it the CQRS name. Martin Fowler’s <a target="_blank" rel="noopener" href="https://martinfowler.com/bliki/CQRS.html">CQRS article</a> is a good short introduction.</p>
+<p>For a one-paragraph definition, see the <a href="/handbook/glossary/cqrs/">CQRS glossary entry</a>.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>In a classic CRUD design, the same entity serves both sides. An <code>Appointment</code> class validates bookings <em>and</em> feeds the portal’s slot list. That works until the two sides want different things:</p>
+<ul>
+<li><strong>Different shapes.</strong> The write side thinks in appointments and rules. The portal wants “free slots per doctor for next week”, which means joining schedules, appointments and holidays on every request.</li>
+<li><strong>Different load.</strong> Patients browse far more often than the front desk books. You may want to scale or cache the read side without touching the write side.</li>
+<li><strong>Different change rates.</strong> Adding a new portal screen shouldn’t risk breaking booking rules.</li>
+</ul>
+<p>CQRS lets each side have the model that suits it. The write model stays small and focused on invariants. The read model is denormalized, precomputed and cheap to query.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A command updates the write model, which emits an event that updates the read model used by queries.">
+  
+    <rect x="10" y="14" width="96" height="34" rx="7"/><rect x="214" y="14" width="96" height="34" rx="7"/>
+    <rect x="10" y="98" width="96" height="34" rx="7"/><rect x="214" y="98" width="96" height="34" rx="7"/>
+    <text x="58" y="36">Command</text><text x="262" y="36">Write model</text>
+    <text x="58" y="120">Query</text><text x="262" y="120">Read model</text>
+    <path d="M106 31h108l-6-5m6 5-6 5M262 48v50l-5-6m5 6 5-6M214 115H106l6-5m-6 5 6 5"/>
+    <text x="296" y="78">event</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the core loop. A command goes to the write model. When the write model accepts the change, it publishes an <em>event</em> describing what happened. Something listens for that event and updates the read model. Queries go only to the read model.</p>
+<p>Here’s the same flow for our clinic:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/cqrs-clinic-flow.svg" alt="The front desk sends BookAppointment to the write model" style="width:640px;"/></div><span class="image-caption">The front desk sends BookAppointment to the write model</span></div>
+
+<ol>
+<li><strong>The front desk</strong> sends <code>BookAppointment</code>. The write model checks that the slot exists and isn’t taken, then stores the appointment. The front desk gets <code>booked</code> or <code>slot taken</code> back immediately.</li>
+<li><strong>In the same commit</strong>, the write model records an <code>AppointmentBooked</code> event. Writing both together means we never store a booking without its event. That’s the transactional outbox described in <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a>.</li>
+<li><strong>A projector</strong> reads new events and updates <code>open_slots</code>, a table with one row per free slot.</li>
+<li><strong>The patient portal</strong> runs <code>GetOpenSlots</code>, which is a simple lookup on <code>open_slots</code>.</li>
+</ol>
+<p>Notice the dashed arrow labeled “async, may lag”. Between steps 2 and 3, the portal can still show a slot that was just booked. The read model is eventually consistent. That’s the main cost of CQRS, and the reason the write model, not the read model, must enforce the rules.</p>
+<p>The two models don’t need separate databases. They can be two sets of tables in one database, or the read model can be a view. Separate stores, such as a relational write side and a search index for reads, are an option, not a requirement. Likewise, CQRS doesn’t require event sourcing. Event sourcing stores the events as the source of truth, but our write model here stores the appointments themselves.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This Java 21 program keeps everything in memory so you can run it as a single file. It uses records for commands and events, a sealed interface so the projector’s <code>switch</code> covers every event type, and a projector that remembers how far it has read. Save it as <code>ClinicBooking.java</code> and run <code>java ClinicBooking.java</code>.</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> java.util.*;</span><br><span class="line"></span><br><span class="line"><span class="keyword">public</span> <span class="keyword">class</span> <span class="title class_">ClinicBooking</span> &#123;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Events: the only thing the write side shares with the read side.</span></span><br><span class="line">    <span class="keyword">sealed</span> <span class="keyword">interface</span> <span class="title class_">Event</span> <span class="keyword">permits</span> SlotOpened, AppointmentBooked &#123;&#125;</span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">SlotOpened</span><span class="params">(String doctor, String slot)</span> <span class="keyword">implements</span> <span class="title class_">Event</span> &#123;&#125;</span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">AppointmentBooked</span><span class="params">(String doctor, String slot, String patient)</span> <span class="keyword">implements</span> <span class="title class_">Event</span> &#123;&#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Commands: intentions that may be rejected.</span></span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">OpenSlot</span><span class="params">(String doctor, String slot)</span> &#123;&#125;</span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">BookAppointment</span><span class="params">(String doctor, String slot, String patient)</span> &#123;&#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Write model: enforces &quot;one patient per doctor per slot&quot;.</span></span><br><span class="line">    <span class="keyword">static</span> <span class="keyword">class</span> <span class="title class_">Schedule</span> &#123;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> Map&lt;String, String&gt; bookings = <span class="keyword">new</span> <span class="title class_">HashMap</span>&lt;&gt;();</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> Set&lt;String&gt; scheduledSlots = <span class="keyword">new</span> <span class="title class_">HashSet</span>&lt;&gt;();</span><br><span class="line">        <span class="keyword">final</span> List&lt;Event&gt; log = <span class="keyword">new</span> <span class="title class_">ArrayList</span>&lt;&gt;();</span><br><span class="line"></span><br><span class="line">        <span class="keyword">void</span> <span class="title function_">handle</span><span class="params">(OpenSlot c)</span> &#123;</span><br><span class="line">            <span class="keyword">if</span> (scheduledSlots.add(c.doctor() + <span class="string">&quot;@&quot;</span> + c.slot())) &#123;</span><br><span class="line">                log.add(<span class="keyword">new</span> <span class="title class_">SlotOpened</span>(c.doctor(), c.slot()));</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        String <span class="title function_">handle</span><span class="params">(BookAppointment c)</span> &#123;</span><br><span class="line">            <span class="type">String</span> <span class="variable">key</span> <span class="operator">=</span> c.doctor() + <span class="string">&quot;@&quot;</span> + c.slot();</span><br><span class="line">            <span class="keyword">if</span> (!scheduledSlots.contains(key)) <span class="keyword">return</span> <span class="string">&quot;rejected: no such slot&quot;</span>;</span><br><span class="line">            <span class="keyword">if</span> (bookings.putIfAbsent(key, c.patient()) != <span class="literal">null</span>) <span class="keyword">return</span> <span class="string">&quot;rejected: slot taken&quot;</span>;</span><br><span class="line">            log.add(<span class="keyword">new</span> <span class="title class_">AppointmentBooked</span>(c.doctor(), c.slot(), c.patient()));</span><br><span class="line">            <span class="keyword">return</span> <span class="string">&quot;booked&quot;</span>;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// Read model: a list per doctor, shaped for the patient portal.</span></span><br><span class="line">    <span class="keyword">static</span> <span class="keyword">class</span> <span class="title class_">OpenSlotsView</span> &#123;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">final</span> Map&lt;String, SortedSet&lt;String&gt;&gt; byDoctor = <span class="keyword">new</span> <span class="title class_">HashMap</span>&lt;&gt;();</span><br><span class="line">        <span class="keyword">private</span> <span class="type">int</span> <span class="variable">position</span> <span class="operator">=</span> <span class="number">0</span>;</span><br><span class="line"></span><br><span class="line">        <span class="keyword">void</span> <span class="title function_">catchUp</span><span class="params">(List&lt;Event&gt; log)</span> &#123;</span><br><span class="line">            <span class="keyword">for</span> (; position &lt; log.size(); position++) &#123;</span><br><span class="line">                <span class="keyword">switch</span> (log.get(position)) &#123;</span><br><span class="line">                    <span class="keyword">case</span> SlotOpened e -&gt;</span><br><span class="line">                        byDoctor.computeIfAbsent(e.doctor(), d -&gt; <span class="keyword">new</span> <span class="title class_">TreeSet</span>&lt;&gt;()).add(e.slot());</span><br><span class="line">                    <span class="keyword">case</span> AppointmentBooked e -&gt;</span><br><span class="line">                        byDoctor.getOrDefault(e.doctor(), <span class="keyword">new</span> <span class="title class_">TreeSet</span>&lt;&gt;()).remove(e.slot());</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        SortedSet&lt;String&gt; <span class="title function_">query</span><span class="params">(String doctor)</span> &#123;</span><br><span class="line">            <span class="keyword">return</span> byDoctor.getOrDefault(doctor, <span class="keyword">new</span> <span class="title class_">TreeSet</span>&lt;&gt;());</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">public</span> <span class="keyword">static</span> <span class="keyword">void</span> <span class="title function_">main</span><span class="params">(String[] args)</span> &#123;</span><br><span class="line">        <span class="type">var</span> <span class="variable">schedule</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">Schedule</span>();</span><br><span class="line">        <span class="type">var</span> <span class="variable">view</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">OpenSlotsView</span>();</span><br><span class="line"></span><br><span class="line">        <span class="keyword">for</span> (String slot : List.of(<span class="string">&quot;09:00&quot;</span>, <span class="string">&quot;09:30&quot;</span>, <span class="string">&quot;10:00&quot;</span>)) &#123;</span><br><span class="line">            schedule.handle(<span class="keyword">new</span> <span class="title class_">OpenSlot</span>(<span class="string">&quot;dr-okafor&quot;</span>, slot));</span><br><span class="line">        &#125;</span><br><span class="line">        view.catchUp(schedule.log);</span><br><span class="line">        System.out.println(<span class="string">&quot;Portal shows:     &quot;</span> + view.query(<span class="string">&quot;dr-okafor&quot;</span>));</span><br><span class="line"></span><br><span class="line">        System.out.println(<span class="string">&quot;P-104 at 09:30:   &quot;</span> + schedule.handle(<span class="keyword">new</span> <span class="title class_">BookAppointment</span>(<span class="string">&quot;dr-okafor&quot;</span>, <span class="string">&quot;09:30&quot;</span>, <span class="string">&quot;P-104&quot;</span>)));</span><br><span class="line">        System.out.println(<span class="string">&quot;P-221 at 09:30:   &quot;</span> + schedule.handle(<span class="keyword">new</span> <span class="title class_">BookAppointment</span>(<span class="string">&quot;dr-okafor&quot;</span>, <span class="string">&quot;09:30&quot;</span>, <span class="string">&quot;P-221&quot;</span>)));</span><br><span class="line">        System.out.println(<span class="string">&quot;Before catch-up:  &quot;</span> + view.query(<span class="string">&quot;dr-okafor&quot;</span>));</span><br><span class="line"></span><br><span class="line">        view.catchUp(schedule.log);</span><br><span class="line">        System.out.println(<span class="string">&quot;After catch-up:   &quot;</span> + view.query(<span class="string">&quot;dr-okafor&quot;</span>));</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>You should see:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">Portal shows:     [09:00, 09:30, 10:00]</span><br><span class="line">P-104 at 09:30:   booked</span><br><span class="line">P-221 at 09:30:   rejected: slot taken</span><br><span class="line">Before catch-up:  [09:00, 09:30, 10:00]</span><br><span class="line">After catch-up:   [09:00, 10:00]</span><br></pre></td></tr></table></figure>
+
+<p>Let’s walk through it:</p>
+<ul>
+<li>Both patients try to book 09:30. The write model’s <code>putIfAbsent</code> lets only the first one through, so <code>P-221</code> is rejected at the moment of booking. In a database, a unique constraint on <code>(doctor, slot)</code> plays this role.</li>
+<li><code>Before catch-up</code> still lists 09:30. The event is in the log, but the projector hasn’t processed it. That’s the lag from the diagram.</li>
+<li>After <code>catchUp</code>, the read model drops 09:30. Because the projector stores its <code>position</code>, calling it again won’t apply the same event twice.</li>
+</ul>
+<p>In production, the log would be an outbox table or a broker such as Kafka. See <a href="/handbook/comparisons/kafka-vs-rabbitmq/">Kafka vs RabbitMQ</a> if you’re choosing one. The projector would run as a background worker that saves its position together with its updates.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>CQRS is a good fit when:</p>
+<ul>
+<li>Reads and writes have very different shapes, such as a booking workflow versus a searchable timetable.</li>
+<li>Read traffic is much heavier than write traffic and needs its own scaling or caching.</li>
+<li>The domain has rich rules worth isolating in a focused write model. CQRS pairs naturally with <a href="/handbook/concepts/domain-driven-design/">Domain-Driven Design</a>, where commands map to aggregate operations.</li>
+<li>Several read models are needed from the same data, such as a portal view, a doctor’s daily list and a reporting export.</li>
+</ul>
+<p>It’s a poor fit when:</p>
+<ul>
+<li>The screens edit and display the same few fields. Plain CRUD is simpler and immediately consistent.</li>
+<li>Users must see their own change instantly everywhere, and you can’t design the UI around the lag.</li>
+<li>The team doesn’t have a reason to operate projectors, event delivery and replays.</li>
+</ul>
+<p>Watch out for these pitfalls:</p>
+<ul>
+<li><strong>Validating against the read model.</strong> If <code>BookAppointment</code> checks <code>open_slots</code> before booking, two requests can both see 09:30 free. Enforce rules in the write model.</li>
+<li><strong>Re-querying after a command.</strong> Show the front desk the command’s result, not a fresh read that may not include the change yet.</li>
+<li><strong>Non-idempotent projectors.</strong> Events are usually delivered at least once. Track the last processed position or event ID.</li>
+<li><strong>No way to rebuild.</strong> Keep enough events, or a full rebuild query, to recreate a read model after a bug fix.</li>
+<li><strong>Applying CQRS everywhere.</strong> Use it for the parts of the system that need it. The clinic’s staff settings page can stay CRUD.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>CQRS separates the model that accepts changes from the model that answers questions. Commands go through a write model that enforces the rules; events update one or more read models shaped for queries. You gain focused models and independent scaling, and you pay with eventual consistency and extra moving parts.</p>
+<p>Start with one screen where reads and writes clearly disagree, like the clinic’s open-slot list. Keep the booking rules in the write model, project the list from events, and tell the front desk the result of the command rather than what the portal shows.</p>
+<p><a target="_blank" rel="noopener" href="https://martinfowler.com/bliki/CQRS.html">Martin Fowler on CQRS</a> · <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs">Azure CQRS pattern</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-CQRS"><span class="toc-text">What Is CQRS?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

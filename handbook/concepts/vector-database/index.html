@@ -1,0 +1,158 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vector Database | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what a vector database stores, how embeddings and nearest-neighbor search find related help-center articles, and when exact or approximate search is the right choice.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Vector Database">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/vector-database/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what a vector database stores, how embeddings and nearest-neighbor search find related help-center articles, and when exact or approximate search is the right choice.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/vector-database-pipeline.svg">
+<meta property="article:published_time" content="2026-12-23T03:13:21.123Z">
+<meta property="article:modified_time" content="2026-10-28T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/vector-database-pipeline.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Vector Database</h1>
+    
+    <div class="meta">AI &middot; Updated Oct 28, 2026</div>
+    
+    <div class="prose concepts">
+      <p>If you search your help center for “recover my account,” which article would you expect to see first? Probably “Reset a forgotten password.” Now try to find a word that appears in both phrases. There isn’t one, so a keyword search can easily miss it.</p>
+<p>A vector database is built for this kind of search. In this entry we’ll look at what it stores, how it finds related articles, and when you actually need one.</p>
+<h2 id="What-Is-a-Vector-Database"><a href="#What-Is-a-Vector-Database" class="headerlink" title="What Is a Vector Database?"></a>What Is a Vector Database?</h2><p>A vector database stores <em>embeddings</em>, lists of numbers that represent the meaning of a piece of text, an image or other data, and finds the stored vectors closest to a query vector. Each vector is saved with an ID and metadata, such as the article title, locale or product area, so you can filter results and look up the original content.</p>
+<p>Embeddings come from an embedding model. The model is trained so that texts with similar meanings end up close together, even when they share no words. “Recover my account” and “Reset a forgotten password” get vectors pointing in a similar direction; “Download your invoices” points somewhere else.</p>
+<p>The term covers dedicated products such as Pinecone, Qdrant, Weaviate and Milvus, and extensions such as <a target="_blank" rel="noopener" href="https://github.com/pgvector/pgvector">pgvector</a> that add vector columns and indexes to an existing database. The problem they solve is the same: search by meaning, quickly, across many items.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>You could keep the vectors in a list and compare the query with every one of them. With a few hundred help articles, that’s perfectly fine. With millions of support conversations, each with 1,536 numbers, comparing every vector on every search gets slow and expensive.</p>
+<p>A vector database adds three things you’d otherwise build yourself:</p>
+<ul>
+<li><strong>Storage</strong> for vectors next to their IDs and metadata, with updates and deletes.</li>
+<li><strong>Indexes</strong> that find nearest neighbors without scanning everything.</li>
+<li><strong>Filtering</strong> so “only English articles” or “only articles this user can see” is part of the same query.</li>
+</ul>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="The query direction is closer to one document vector than another under cosine similarity.">
+  
+    <path d="M28 12v119h271M28 131L242 54M28 131L238 33" />
+    <path d="M28 131L62 25" stroke-dasharray="5 5"/>
+    <circle cx="242" cy="54" r="5"/><circle cx="238" cy="33" r="5"/><circle cx="62" cy="25" r="5"/>
+    <text x="117" y="27">Unrelated</text><text x="275" y="33">Query</text><text x="275" y="72">Close</text>
+  
+</svg>
+
+      
+      <p>The diagram above compares directions. The query arrow is close to one document and far from the unrelated one. Cosine similarity measures exactly that: the smaller the angle, the higher the score. Length doesn’t matter, only direction.</p>
+<p>A complete search has two paths:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/vector-database-pipeline.svg" alt="Articles pass through an embedding model into a vector store; search text passes through the same model and a nearest-neighbor search with a filter returns the top-k IDs" style="width:640px;"/></div><span class="image-caption">Articles pass through an embedding model into a vector store; search text passes through the same model and a nearest-neighbor search with a filter returns the top-k IDs</span></div>
+
+<p>The top path runs when an article changes. The bottom path runs on every search. Notice that both use the <em>same</em> embedding model. Vectors from two different models live in different spaces, and comparing them gives meaningless scores.</p>
+<p>The core parts are:</p>
+<ul>
+<li><strong>Embedding model</strong>: turns text into a fixed-length vector. Every vector in one index must have the same number of dimensions.</li>
+<li><strong>Distance metric</strong>: cosine distance, inner product or Euclidean (L2) distance. Use the one your embedding model recommends.</li>
+<li><strong>Index</strong>: either exact search, which compares every vector, or an approximate nearest neighbor (ANN) index such as HNSW or IVFFlat, which trades a little accuracy for a lot of speed.</li>
+<li><strong>Query</strong>: “give me the top k vectors closest to this one, where locale is <code>en</code>.”</li>
+</ul>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>We can try the whole idea without installing anything. The vectors below are hand-picked three-dimensional values, not the output of a real embedding model, so you can see how the ranking works. Run it with Python 3.8 or later.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> math <span class="keyword">import</span> sqrt</span><br><span class="line"></span><br><span class="line"><span class="comment"># Hand-picked 3-dimensional vectors for illustration, not real embeddings.</span></span><br><span class="line">articles = [</span><br><span class="line">    &#123;<span class="string">&quot;id&quot;</span>: <span class="number">101</span>, <span class="string">&quot;title&quot;</span>: <span class="string">&quot;Reset a forgotten password&quot;</span>, <span class="string">&quot;locale&quot;</span>: <span class="string">&quot;en&quot;</span>, <span class="string">&quot;vector&quot;</span>: (<span class="number">0.9</span>, <span class="number">0.1</span>, <span class="number">0.1</span>)&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;id&quot;</span>: <span class="number">102</span>, <span class="string">&quot;title&quot;</span>: <span class="string">&quot;Change your sign-in email&quot;</span>, <span class="string">&quot;locale&quot;</span>: <span class="string">&quot;en&quot;</span>, <span class="string">&quot;vector&quot;</span>: (<span class="number">0.6</span>, <span class="number">0.6</span>, <span class="number">0.2</span>)&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;id&quot;</span>: <span class="number">103</span>, <span class="string">&quot;title&quot;</span>: <span class="string">&quot;Download your invoices&quot;</span>, <span class="string">&quot;locale&quot;</span>: <span class="string">&quot;en&quot;</span>, <span class="string">&quot;vector&quot;</span>: (<span class="number">0.1</span>, <span class="number">0.9</span>, <span class="number">0.2</span>)&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;id&quot;</span>: <span class="number">104</span>, <span class="string">&quot;title&quot;</span>: <span class="string">&quot;Passwort zurücksetzen&quot;</span>, <span class="string">&quot;locale&quot;</span>: <span class="string">&quot;de&quot;</span>, <span class="string">&quot;vector&quot;</span>: (<span class="number">0.9</span>, <span class="number">0.1</span>, <span class="number">0.2</span>)&#125;,</span><br><span class="line">]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">cosine</span>(<span class="params">a, b</span>):</span><br><span class="line">    dot = <span class="built_in">sum</span>(x * y <span class="keyword">for</span> x, y <span class="keyword">in</span> <span class="built_in">zip</span>(a, b))</span><br><span class="line">    <span class="keyword">return</span> dot / (sqrt(<span class="built_in">sum</span>(x * x <span class="keyword">for</span> x <span class="keyword">in</span> a)) * sqrt(<span class="built_in">sum</span>(y * y <span class="keyword">for</span> y <span class="keyword">in</span> b)))</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">search</span>(<span class="params">query_vector, locale, k=<span class="number">3</span></span>):</span><br><span class="line">    candidates = [a <span class="keyword">for</span> a <span class="keyword">in</span> articles <span class="keyword">if</span> a[<span class="string">&quot;locale&quot;</span>] == locale]</span><br><span class="line">    scored = [(cosine(query_vector, a[<span class="string">&quot;vector&quot;</span>]), a) <span class="keyword">for</span> a <span class="keyword">in</span> candidates]</span><br><span class="line">    scored.sort(key=<span class="keyword">lambda</span> pair: pair[<span class="number">0</span>], reverse=<span class="literal">True</span>)</span><br><span class="line">    <span class="keyword">return</span> scored[:k]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">query = (<span class="number">0.8</span>, <span class="number">0.2</span>, <span class="number">0.0</span>)  <span class="comment"># pretend embedding of &quot;recover my account&quot;</span></span><br><span class="line"><span class="keyword">for</span> score, article <span class="keyword">in</span> search(query, locale=<span class="string">&quot;en&quot;</span>):</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&#x27;<span class="subst">&#123;article[<span class="string">&quot;id&quot;</span>]&#125;</span>  <span class="subst">&#123;score:<span class="number">.3</span>f&#125;</span>  <span class="subst">&#123;article[<span class="string">&quot;title&quot;</span>]&#125;</span>&#x27;</span>)</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">101  0.985  Reset a forgotten password</span><br><span class="line">102  0.835  Change your sign-in email</span><br><span class="line">103  0.340  Download your invoices</span><br></pre></td></tr></table></figure>
+
+<p>The password article comes first, and the German article never appears because the locale filter removed it before ranking. Try changing <code>(0.9, 0.1, 0.1)</code> to <code>(1.8, 0.2, 0.2)</code>. The arrow is twice as long but points the same way, so the score stays at <code>0.985</code>. Also notice that <code>0.985</code> isn’t a probability. It only tells you the order.</p>
+<p>In PostgreSQL with pgvector, the same search looks like this. The <code>&lt;=&gt;</code> operator is cosine distance, so <code>1 - distance</code> gives the similarity:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> EXTENSION IF <span class="keyword">NOT</span> <span class="keyword">EXISTS</span> vector;</span><br><span class="line"></span><br><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> articles (</span><br><span class="line">    id <span class="type">bigint</span> <span class="keyword">PRIMARY</span> KEY,</span><br><span class="line">    title text <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">    locale text <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">    embedding vector(<span class="number">3</span>)</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line"><span class="keyword">SELECT</span> id, title, <span class="number">1</span> <span class="operator">-</span> (embedding <span class="operator">&lt;=&gt;</span> <span class="string">&#x27;[0.8,0.2,0.0]&#x27;</span>) <span class="keyword">AS</span> similarity</span><br><span class="line"><span class="keyword">FROM</span> articles</span><br><span class="line"><span class="keyword">WHERE</span> locale <span class="operator">=</span> <span class="string">&#x27;en&#x27;</span></span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> embedding <span class="operator">&lt;=&gt;</span> <span class="string">&#x27;[0.8,0.2,0.0]&#x27;</span></span><br><span class="line">LIMIT <span class="number">3</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">CREATE</span> INDEX <span class="keyword">ON</span> articles <span class="keyword">USING</span> hnsw (embedding vector_cosine_ops);</span><br></pre></td></tr></table></figure>
+
+<p>Without the index, PostgreSQL does an exact scan. With the HNSW index, it can answer much faster but may occasionally miss a true neighbor.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>A vector database fits when users describe things in their own words: help-center and documentation search, “similar tickets” suggestions, recommendations, and the retrieval step of a <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG application</a>.</p>
+<p>It’s a poor fit for exact lookups. Searching for an order number, an error code like <code>E1043</code> or a SKU works better with ordinary indexes or keyword search. Many teams combine both in a <em>hybrid search</em> and merge the rankings.</p>
+<p>Here are the pitfalls to check:</p>
+<ul>
+<li><strong>Mixed models.</strong> Re-embed everything when you change the embedding model, and don’t mix vectors from two models in one index.</li>
+<li><strong>Approximate recall.</strong> Before switching to an ANN index, run the same queries both ways. If the approximate search finds eight of the ten IDs returned by the exact search, recall@10 for that query is <code>0.8</code>.</li>
+<li><strong>Filters and permissions.</strong> Apply locale and access filters in the query, not after you’ve sent results to a user or a model. With ANN indexes, a strict filter can also return fewer than k rows.</li>
+<li><strong>Chunking.</strong> Long articles are usually split into passages before embedding. Chunks that are too large blur the meaning; chunks that are too small lose context.</li>
+</ul>
+<p>If you’re building a <a href="/2025/01/23/rag-chatbot-base-on-azure-openai/">RAG chatbot</a>, print the passages returned for a test query before sending them to the model. Did the password reset instructions even make it into the results? That’s the first thing to check when the chatbot answers the wrong question.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A vector database stores embeddings with metadata and returns the nearest ones to a query vector. The quality of the results depends mostly on the embedding model and on using it consistently; the index mainly decides speed and recall.</p>
+<p>Start with exact search or pgvector on the database you already run. Move to an ANN index or a dedicated product when your measurements show you need it.</p>
+<p><a target="_blank" rel="noopener" href="https://github.com/pgvector/pgvector">pgvector: Distance operators and indexing</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Vector-Database"><span class="toc-text">What Is a Vector Database?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>
