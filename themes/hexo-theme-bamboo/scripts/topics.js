@@ -22,6 +22,16 @@ hexo.extend.helper.register('series_posts', function (post) {
 hexo.extend.helper.register('featured_posts', function () {
   return this.site.posts.filter(post => post.featured === true && inTopic(post)).sort('-date');
 });
+// Homepage: newest featured post per topic artwork, so the three cards never share an icon.
+hexo.extend.helper.register('home_featured_posts', function () {
+  const arts = new Set();
+  return this.site.posts.filter(post => post.featured === true && inTopic(post)).sort('-date').toArray().filter(post => {
+    const {art} = postTopic(post);
+    if (arts.has(art) || arts.size === 3) return false;
+    arts.add(art);
+    return true;
+  });
+});
 
 hexo.extend.generator.register('topics', ({ categories, tags }) => {
   const subjects = categories.toArray()

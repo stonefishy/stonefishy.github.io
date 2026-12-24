@@ -139,6 +139,26 @@ Close with the useful takeaway. A compact list works for a fix or feature tour;
 a decision table helps a comparison. Avoid adding several repetitive conclusion
 sections merely because some longer posts have them.
 
+## Featured posts
+
+Mark a post with `featured: true` and an optional short `featuredTitle` only
+when the user asks. The homepage shows three featured cards, and each card's
+icon comes from the post's topic (`art` in `themes/hexo-theme-bamboo/_config.yml`),
+so posts in the same topic share an icon.
+
+**The three homepage cards must always show different icons.** The
+`home_featured_posts` helper enforces this: it takes the newest featured post
+for each topic icon and skips older ones whose icon is already shown. When you
+feature a new post:
+
+- Check that the featured posts still cover at least three different topics;
+  otherwise the homepage shows fewer than three cards. Ask the user which post
+  from another topic to feature rather than choosing one yourself.
+- Expect a new featured post to replace the older card of the same topic, not
+  the oldest card overall. Preview the homepage to confirm the three cards and
+  their icons.
+- Leave older posts marked `featured: true`; they remain listed at `/featured/`.
+
 ## Handbook entries
 
 The Handbook (`source/handbook/<section>/<slug>/index.md`) uses the same voice
@@ -202,6 +222,7 @@ what the reader will learn. Section-specific fields drive the theme:
 | `diagramSection` | Any | Heading text under which the front-matter diagram appears |
 | `language` | Snippets | Language filter on the section page |
 | `expansion` | Glossary | Full name shown under the acronym |
+| `pinned` | Any | Lists the entry before the alphabetical entries in its section; a number such as `1` or `2` sets the order among pinned entries |
 
 ## Style evidence is not a correctness rule
 
