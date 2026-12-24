@@ -3,6 +3,8 @@ title: 'AI Agent vs. AI Workflow: What to Build and When'
 date: 2026-02-11 16:32:41
 categories: AI
 tags: [AI, AI Agents]
+featured: true
+featuredTitle: AI Agent vs. AI Workflow
 ---
 
 A customer writes to your support team: **"My order says delivered, but I never received it."**

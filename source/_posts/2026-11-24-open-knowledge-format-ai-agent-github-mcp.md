@@ -3,6 +3,8 @@ title: 'Open Knowledge Format: Building a Knowledge-Grounded AI Agent with GitHu
 date: 2026-11-24 15:05:31
 categories: AI
 tags: [AI, AI Agents, GitHub Copilot, MCP, OKF]
+featured: true
+featuredTitle: Open Knowledge Format with GitHub MCP
 ---
 An AI agent can search a repository and still give a weak answer if the relevant knowledge is scattered across Markdown files, old notes, and undocumented assumptions. Open Knowledge Format (OKF) offers a lightweight way to organize that knowledge so people and agents can find its sources, understand its status, and navigate related concepts.
 

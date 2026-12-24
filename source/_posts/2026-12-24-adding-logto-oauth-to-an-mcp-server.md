@@ -3,6 +3,8 @@ title: Adding Logto OAuth to an MCP Server
 date: 2026-12-24 16:08:58
 categories: AI
 tags: [AI, MCP, Logto, Python, OAuth]
+featured: true
+featuredTitle: Adding Logto OAuth to MCP
 ---
 
 Recently, we've been working on adding Logto OAuth sign-in to an MCP server. Along the way, we ran into a few details that aren't obvious from the documentation, so we've summed up what we learned in this post.

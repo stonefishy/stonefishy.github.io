@@ -1,7 +1,7 @@
 ---
 title: SQL 中的 IS DISTINCT FROM 语法详解
 date: 2024-08-16 09:22:15
-categories: Backend
+categories: Data
 tags: [SQL, MySQL, Big Data]
 ---
 

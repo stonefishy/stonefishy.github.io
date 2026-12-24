@@ -199,9 +199,10 @@ deployment to GitHub Pages.
 ### Taxonomy
 
 - `categories` is one scalar string, not an array or a hierarchy.
-- For new posts, choose one approved category: `AI`, `Backend`, `Frontend`,
-  `Mobile`, `Others`, `Resources`, `Testing`, `Tools`, `中间件`, `云计算`,
-  `大数据`, `数据库`, `算法`, or `设计模式`.
+- For new posts, choose one approved category: `AI`, `Backend`, `Data`,
+  `Frontend`, `Mobile`, `Others`, `Resources`, `Tools`, `中间件`, `云计算`,
+  `大数据`, `数据库`, `算法`, or `设计模式`. `Data` is the Big Data
+  topic; testing posts belong to the topic they test (for example `Tools` or `AI`).
 - Older posts also contain legacy categories such as `AI/ML` and `Cloud Native`.
   Preserve them when editing those posts; do not migrate them without a request.
 - `tags` is an inline YAML array, for example `[Java, Spring]`. Reuse existing

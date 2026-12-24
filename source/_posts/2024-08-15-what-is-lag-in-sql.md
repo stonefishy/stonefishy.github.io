@@ -1,7 +1,7 @@
 ---
 title: 详解 SQL 中的 LAG 函数
 date: 2024-08-15 09:24:21
-categories: Backend
+categories: Data
 tags: [SQL, MySQL, Big Data]
 ---
 

@@ -3,7 +3,7 @@
 title: "What is cucumber"
 date: 2014-12-23 00:23:25 +0800
 comments: true
-categories: Testing
+categories: Tools
 tags: [Cucumber]
 ---
 

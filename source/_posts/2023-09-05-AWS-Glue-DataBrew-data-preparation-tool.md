@@ -1,7 +1,7 @@
 ---
 title: AWS Glue DataBrew - 简化数据准备的利器
 date: 2023-09-05 23:21:33
-categories: Cloud Native
+categories: Data
 tags: [Big Data, AWS, Cloud]
 ---
 

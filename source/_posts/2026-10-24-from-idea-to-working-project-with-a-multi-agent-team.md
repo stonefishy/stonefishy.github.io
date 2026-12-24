@@ -3,6 +3,8 @@ title: From Idea to Working Project with a Multi-Agent Team
 date: 2026-10-24 13:58:01
 categories: AI
 tags: [AI, AI Agents, GitHub Copilot, Playwright]
+featured: true
+featuredTitle: From Idea to Project with Multi-Agents
 ---
 
 "Build a reminder app" sounds like a straightforward request. But before writing a component, someone needs to decide what happens when the page closes, whether reminders survive a refresh, and how to prove a notification actually reached the desktop.

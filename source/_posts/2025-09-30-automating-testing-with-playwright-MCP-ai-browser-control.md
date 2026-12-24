@@ -1,7 +1,7 @@
 ---
 title: Automation Testing with Playwright MCP AI Browser Control
 date: 2025-09-30 16:03:15
-categories: Testing
+categories: AI
 featured: true
 featuredTitle: Testing with Playwright MCP
 tags: [AI, MCP, Playwright, Automation Testing, GitHub Copilot, Goose]

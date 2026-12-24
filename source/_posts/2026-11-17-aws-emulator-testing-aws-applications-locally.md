@@ -1,8 +1,10 @@
 ---
 title: 'AWS Emulator - Testing AWS Applications Locally Without a Cloud Account'
 date: 2026-11-17 10:48:23
-categories: Testing
+categories: Cloud Native
 tags: [AWS, Cloud, Docker, Python]
+featured: true
+featuredTitle: Testing AWS Apps Locally
 ---
 
 Testing an application that calls AWS APIs often means choosing between hand-written mocks and deploying resources to a real AWS account. Mocks are fast, but they can miss request validation and state changes. Real AWS testing is still necessary, but deploying resources for every small change can slow down the development loop.

@@ -1,7 +1,7 @@
 ---
 title: 数据湖（Data Lake）vs 数据仓库（Data Warehouse）
 date: 2020-06-13 15:46:12
-categories: Backend
+categories: Data
 tags: [Data Lake, Data Warehouse]
 ---
 

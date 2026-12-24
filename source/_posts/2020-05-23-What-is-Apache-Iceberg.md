@@ -1,7 +1,7 @@
 ---
 title: Apache Iceberg 分析介绍以及使用场景
 date: 2020-05-23 10:10:02
-categories: Backend
+categories: Data
 tags: [Iceberg, Spark, Big Data]
 ---
 

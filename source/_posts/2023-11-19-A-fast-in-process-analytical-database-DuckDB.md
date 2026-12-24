@@ -1,7 +1,7 @@
 ---
 title: A fast in-process analytical database - DuckDB
 date: 2023-11-19 15:48:56
-categories: Backend
+categories: Data
 tags: [DataBase, Parquet, DuckDB, Python]
 ---
 
