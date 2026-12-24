@@ -1,0 +1,294 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adding Logto OAuth to an MCP Server | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Recently, we’ve been working on adding Logto OAuth sign-in to an MCP server. Along the way, we ran into a few details that aren’t obvious from the documentation, so we’ve summed up what we learned in">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Adding Logto OAuth to an MCP Server">
+<meta property="og:url" content="https://stonefishy.github.io/2026/12/24/adding-logto-oauth-to-an-mcp-server/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Recently, we’ve been working on adding Logto OAuth sign-in to an MCP server. Along the way, we ran into a few details that aren’t obvious from the documentation, so we’ve summed up what we learned in">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/logto/mcp-oauth-proxy-overview.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/logto/mcp-oauth-sign-in-sequence.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/logto/mcp-oauth-request-check.svg">
+<meta property="article:published_time" content="2026-12-24T16:08:58.000Z">
+<meta property="article:modified_time" content="2026-12-24T09:28:50.348Z">
+<meta property="article:author" content="Andrewsy">
+<meta property="article:tag" content="AI">
+<meta property="article:tag" content="Python">
+<meta property="article:tag" content="MCP">
+<meta property="article:tag" content="Logto">
+<meta property="article:tag" content="OAuth">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/logto/mcp-oauth-proxy-overview.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" aria-current="true">Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" >Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    <a href="/archives/">Blog</a>
+    
+      / <a href="/categories/AI/">AI</a>
+    
+    <h1>Adding Logto OAuth to an MCP Server</h1>
+    <div class="meta">Dec 24, 2026 &middot; 17 min read</div>
+    <div class="prose"><p>Recently, we’ve been working on adding Logto OAuth sign-in to an MCP server. Along the way, we ran into a few details that aren’t obvious from the documentation, so we’ve summed up what we learned in this post.</p>
+<p>Let’s say you’ve built a Model Context Protocol (MCP) server that runs over HTTP. It works in VS Code, and now your teammates want to use it from Claude and their own editors. You can’t leave the endpoint open, and your users already sign in with <a target="_blank" rel="noopener" href="https://docs.logto.io/introduction">Logto</a>. So can you just point the MCP client at Logto?</p>
+<p>You can, but there’s a catch. If you follow the <a target="_blank" rel="noopener" href="https://docs.logto.io/use-cases/ai/mcp-server-add-auth">Logto MCP guide</a> with a self-hosted Logto, VS Code asks each user for a <strong>Client ID</strong> when the OAuth flow starts. That’s fine for a developer, but not for someone who just wants to paste a URL and sign in.</p>
+<p>In this blog, we’ll add Logto sign-in to a Python MCP server with <a target="_blank" rel="noopener" href="https://gofastmcp.com/docs/servers/auth/oidc-proxy">FastMCP’s <code>OIDCProxy</code></a>. The user adds the server URL, clicks <strong>Authenticate</strong>, signs in on the Logto page, and that’s it. We’ll build a small “team notes” server, run it on <code>127.0.0.1</code>, and connect VS Code to it.</p>
+<span id="more"></span>
+
+<h2 id="How-an-MCP-client-finds-the-sign-in-page"><a href="#How-an-MCP-client-finds-the-sign-in-page" class="headerlink" title="How an MCP client finds the sign-in page"></a>How an MCP client finds the sign-in page</h2><p>Before we write any code, let’s look at what the client expects. The <a target="_blank" rel="noopener" href="https://modelcontextprotocol.io/specification/draft/basic/authorization">MCP authorization specification</a> builds on OAuth 2.1. When a client calls a protected server without a token, this is what happens:</p>
+<ol>
+<li>The server answers <code>401</code> with a <code>WWW-Authenticate</code> header that points to its <strong>protected resource metadata</strong> (<a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/html/rfc9728">RFC 9728</a>).</li>
+<li>That document names the <strong>authorization server</strong>. The client reads the authorization server’s metadata (<a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/html/rfc8414">RFC 8414</a>) to find the authorize, token, and registration endpoints.</li>
+<li>The client needs a client ID. It either registers itself with <strong>Dynamic Client Registration</strong> (DCR, <a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/html/rfc7591">RFC 7591</a>) or uses a URL to its own <strong>Client ID Metadata Document</strong> (CIMD).</li>
+<li>The client runs the authorization code flow with PKCE and sends the access token as a <code>Bearer</code> header.</li>
+</ol>
+<p>Step 3 is where a self-hosted Logto gets in the way. In the open-source edition used for this walkthrough (Logto OSS 1.46.0), Logto supports neither DCR nor CIMD. The client has no way to get a client ID on its own, so it asks the user.</p>
+<p>The current draft of the specification recommends CIMD and keeps DCR for backward compatibility. VS Code registers with DCR, and Claude can use CIMD. Ideally, your server supports both.</p>
+<h2 id="Put-an-OAuth-proxy-in-front-of-Logto"><a href="#Put-an-OAuth-proxy-in-front-of-Logto" class="headerlink" title="Put an OAuth proxy in front of Logto"></a>Put an OAuth proxy in front of Logto</h2><p>Here’s the idea. If Logto can’t register MCP clients, let the MCP server do it.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/logto/mcp-oauth-proxy-overview.svg" alt="An MCP server running an OAuth proxy in front of Logto" style="width:960px;"/></div><span class="image-caption">An MCP server running an OAuth proxy in front of Logto</span></div>
+
+<p>Notice that the MCP server has two faces:</p>
+<ul>
+<li><strong>Toward MCP clients</strong>, it’s the authorization server. It publishes the metadata, accepts DCR and CIMD registrations, shows a consent page, and issues its own tokens.</li>
+<li><strong>Toward Logto</strong>, it’s one ordinary application. You register a single <strong>Native app</strong> in Logto, and every MCP client signs in through it.</li>
+</ul>
+<p>Logto still does the real work. It shows the sign-in page, checks the password, and puts the permissions from the user’s roles into an audience-bound JWT. The proxy keeps that JWT on the server, encrypted, and hands the client a FastMCP token instead. On every request, the proxy looks up the matching Logto JWT and validates it against Logto’s JSON Web Key Set (JWKS).</p>
+<p>You may be wondering whether the server is still stateless. It isn’t. Client registrations and token mappings live in a storage directory, so plan for a single instance or shared storage. Losing that directory isn’t a disaster, though: users only have to connect again.</p>
+<h2 id="The-sign-in-flow"><a href="#The-sign-in-flow" class="headerlink" title="The sign-in flow"></a>The sign-in flow</h2><p>Let’s follow a user who connects for the first time.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/logto/mcp-oauth-sign-in-sequence.svg" alt="Sequence diagram of an MCP client signing in through the OAuth proxy and Logto" style="width:960px;"/></div><span class="image-caption">Sequence diagram of an MCP client signing in through the OAuth proxy and Logto</span></div>
+
+<p>The flow falls into four parts:</p>
+<ul>
+<li><strong>Discovery (1–4)</strong>: The client gets a <code>401</code>, reads both metadata documents, and registers. All of this happens without the user.</li>
+<li><strong>Consent and sign-in (5–10)</strong>: The browser opens the proxy’s <code>/authorize</code> endpoint. The proxy shows a consent page once per browser, then redirects to Logto with the parameters Logto needs. We’ll configure them shortly.</li>
+<li><strong>Code exchange (11–13)</strong>: Logto redirects back to <code>/auth/callback</code>. The proxy exchanges the code, receives a Logto JWT and a refresh token, and stores them encrypted.</li>
+<li><strong>Client tokens (14–18)</strong>: The client receives a code from the proxy, exchanges it at the proxy’s <code>/token</code> endpoint, and calls <code>/mcp</code> with the FastMCP token.</li>
+</ul>
+<p>One detail that’s easy to miss: the Logto tokens never reach the client. If a client token leaks, it’s useless without the proxy’s state.</p>
+<h2 id="1-Configure-Logto"><a href="#1-Configure-Logto" class="headerlink" title="1. Configure Logto"></a>1. Configure Logto</h2><p>Our example server runs at <code>http://127.0.0.1:8001</code>, and the MCP endpoint is <code>http://127.0.0.1:8001/mcp</code>. Keep these two URLs in mind. Logto compares them exactly, including the scheme and port.</p>
+<p>In the Logto Admin Console:</p>
+<ol>
+<li><strong>API resources &gt; Create API resource</strong>. Set <strong>API identifier</strong> to <code>http://127.0.0.1:8001/mcp</code>. This value becomes the <code>aud</code> claim of the access token. Set <strong>Access token expiration time</strong> to <code>3600</code> seconds.</li>
+<li>In the resource’s <strong>Permissions</strong> tab, add <code>notes:read</code> and <code>notes:write</code>.</li>
+<li><strong>Roles &gt; Create role</strong>. Create a <code>notes-viewer</code> role with <code>notes:read</code>, and a <code>notes-editor</code> role with both permissions. Leave them as non-default roles, so access is granted only by assignment.</li>
+<li><strong>Applications &gt; Create application &gt; Native app</strong>. Native apps are public clients that use PKCE and have no secret. Add one <strong>Redirect URI</strong>: <code>http://127.0.0.1:8001/auth/callback</code>. Under <strong>Refresh token</strong>, enable <strong>Always issue refresh token</strong> and <strong>Refresh token rotation</strong>. Copy the <strong>App ID</strong>.</li>
+<li>In <strong>User management</strong>, create a user and assign one of the roles. A user without a role is useful for testing too.</li>
+</ol>
+<p>Then check that Logto publishes its OpenID Connect discovery document and keys. Replace <code>auth.example.com</code> with your Logto endpoint:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">curl -s https://auth.example.com/oidc/.well-known/openid-configuration</span><br><span class="line">curl -s https://auth.example.com/oidc/jwks</span><br></pre></td></tr></table></figure>
+
+<p>The issuer is <code>https://auth.example.com/oidc</code>. By default, Logto signs access tokens with ES384, so you should see an <code>EC</code> key in the JWKS.</p>
+<h2 id="2-Write-the-server"><a href="#2-Write-the-server" class="headerlink" title="2. Write the server"></a>2. Write the server</h2><p>Install FastMCP. The code below was checked against FastMCP 4.1.3, which requires Python 3.10 or later:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">pip install <span class="string">&quot;fastmcp&gt;=4.1,&lt;5&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>Here’s the complete <code>server.py</code>. It has two tools: anyone with <code>notes:read</code> can list notes, and only <code>notes:write</code> can add one.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> os</span><br><span class="line"></span><br><span class="line"><span class="keyword">from</span> fastmcp <span class="keyword">import</span> FastMCP</span><br><span class="line"><span class="keyword">from</span> fastmcp.server.auth <span class="keyword">import</span> require_scopes</span><br><span class="line"><span class="keyword">from</span> fastmcp.server.auth.oidc_proxy <span class="keyword">import</span> OIDCProxy</span><br><span class="line"><span class="keyword">from</span> fastmcp.server.auth.providers.jwt <span class="keyword">import</span> JWTVerifier</span><br><span class="line"></span><br><span class="line">ISSUER = os.environ[<span class="string">&quot;LOGTO_ISSUER&quot;</span>]          <span class="comment"># e.g. https://auth.example.com/oidc</span></span><br><span class="line">PUBLIC_URL = os.environ[<span class="string">&quot;MCP_PUBLIC_URL&quot;</span>]    <span class="comment"># e.g. http://127.0.0.1:8001</span></span><br><span class="line">RESOURCE = <span class="string">f&quot;<span class="subst">&#123;PUBLIC_URL&#125;</span>/mcp&quot;</span>               <span class="comment"># must equal the Logto API identifier</span></span><br><span class="line">SCOPES = [<span class="string">&quot;notes:read&quot;</span>, <span class="string">&quot;notes:write&quot;</span>]</span><br><span class="line"></span><br><span class="line">verifier = JWTVerifier(</span><br><span class="line">    jwks_uri=<span class="string">f&quot;<span class="subst">&#123;ISSUER&#125;</span>/jwks&quot;</span>,</span><br><span class="line">    issuer=ISSUER,</span><br><span class="line">    audience=RESOURCE,</span><br><span class="line">    algorithm=<span class="string">&quot;ES384&quot;</span>,</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">auth = OIDCProxy(</span><br><span class="line">    config_url=<span class="string">f&quot;<span class="subst">&#123;ISSUER&#125;</span>/.well-known/openid-configuration&quot;</span>,</span><br><span class="line">    client_id=os.environ[<span class="string">&quot;LOGTO_APP_ID&quot;</span>],</span><br><span class="line">    token_endpoint_auth_method=<span class="string">&quot;none&quot;</span>,</span><br><span class="line">    jwt_signing_key=os.environ[<span class="string">&quot;MCP_JWT_SIGNING_KEY&quot;</span>],</span><br><span class="line">    token_verifier=verifier,</span><br><span class="line">    base_url=PUBLIC_URL,</span><br><span class="line">    valid_scopes=SCOPES,</span><br><span class="line">    require_authorization_consent=<span class="string">&quot;remember&quot;</span>,</span><br><span class="line">    forward_resource=<span class="literal">False</span>,</span><br><span class="line">    extra_authorize_params=&#123;</span><br><span class="line">        <span class="string">&quot;resource&quot;</span>: RESOURCE,</span><br><span class="line">        <span class="string">&quot;scope&quot;</span>: <span class="string">&quot;openid offline_access &quot;</span> + <span class="string">&quot; &quot;</span>.join(SCOPES),</span><br><span class="line">        <span class="string">&quot;prompt&quot;</span>: <span class="string">&quot;login consent&quot;</span>,</span><br><span class="line">    &#125;,</span><br><span class="line">    extra_token_params=&#123;<span class="string">&quot;resource&quot;</span>: RESOURCE&#125;,</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line">mcp = FastMCP(<span class="string">&quot;Team Notes&quot;</span>, auth=auth)</span><br><span class="line">NOTES: <span class="built_in">list</span>[<span class="built_in">str</span>] = [<span class="string">&quot;Release checklist is in the wiki&quot;</span>]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="meta">@mcp.tool(<span class="params">auth=require_scopes(<span class="params"><span class="string">&quot;notes:read&quot;</span></span>)</span>)</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">list_notes</span>() -&gt; <span class="built_in">list</span>[<span class="built_in">str</span>]:</span><br><span class="line">    <span class="string">&quot;&quot;&quot;List the team&#x27;s notes.&quot;&quot;&quot;</span></span><br><span class="line">    <span class="keyword">return</span> NOTES</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="meta">@mcp.tool(<span class="params">auth=require_scopes(<span class="params"><span class="string">&quot;notes:write&quot;</span></span>)</span>)</span></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">add_note</span>(<span class="params">text: <span class="built_in">str</span></span>) -&gt; <span class="built_in">str</span>:</span><br><span class="line">    <span class="string">&quot;&quot;&quot;Add a note for the team.&quot;&quot;&quot;</span></span><br><span class="line">    NOTES.append(text)</span><br><span class="line">    <span class="keyword">return</span> <span class="string">f&quot;Saved. There are now <span class="subst">&#123;<span class="built_in">len</span>(NOTES)&#125;</span> notes.&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">if</span> __name__ == <span class="string">&quot;__main__&quot;</span>:</span><br><span class="line">    mcp.run(transport=<span class="string">&quot;http&quot;</span>, host=<span class="string">&quot;127.0.0.1&quot;</span>, port=<span class="number">8001</span>)</span><br></pre></td></tr></table></figure>
+
+<p>Most of these arguments are standard FastMCP settings. The ones you’ll want to understand are the Logto-specific parameters:</p>
+<ul>
+<li><strong><code>resource</code> on authorize and token requests</strong>: Logto issues a signed JWT for an API only when the request names the API resource (<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8707.html">RFC 8707</a>). Without it, you get an opaque token that the verifier can’t check. <code>extra_token_params</code> sends it on the code exchange and on refresh.</li>
+<li><strong><code>forward_resource=False</code></strong>: The proxy always sends its own fixed resource rather than whatever the client asked for.</li>
+<li><strong><code>openid offline_access</code> with <code>prompt=consent</code></strong>: In the Logto version used here, this combination was needed to get a refresh token. Without one, users have to sign in again when the Logto token expires.</li>
+<li><strong><code>prompt=login</code></strong>: Logto shows the sign-in page even if the browser already has a Logto session. This comes in handy when you want to switch to another account.</li>
+<li><strong><code>token_endpoint_auth_method=&quot;none&quot;</code></strong>: The Native app has no secret, so the proxy uses PKCE alone toward Logto.</li>
+<li><strong><code>require_authorization_consent=&quot;remember&quot;</code></strong>: The proxy shows its consent page once and skips it on return visits from an approved client. FastMCP warns at startup that <code>True</code>, which asks every time, gives the strongest protection. Use <code>True</code> if the extra click is acceptable.</li>
+<li><strong><code>jwt_signing_key</code></strong>: The proxy signs its own tokens with this key and derives the storage encryption key from it. Treat it as a secret and keep it stable. If you change it, everyone is signed out.</li>
+</ul>
+<p>There’s one more thing to notice in the tool decorators. <code>require_scopes(&quot;notes:write&quot;)</code> doesn’t only block the call. Users without that scope don’t see <code>add_note</code> in the tool list at all.</p>
+<h2 id="3-Run-it-locally"><a href="#3-Run-it-locally" class="headerlink" title="3. Run it locally"></a>3. Run it locally</h2><p>The server reads its settings from environment variables. Generate a random signing key once and store it outside the repository. In PowerShell:</p>
+<figure class="highlight powershell"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="variable">$bytes</span> = <span class="built_in">New-Object</span> byte[] <span class="number">48</span></span><br><span class="line">[<span class="type">Security.Cryptography.RandomNumberGenerator</span>]::Create().GetBytes(<span class="variable">$bytes</span>)</span><br><span class="line"><span class="variable">$env:MCP_JWT_SIGNING_KEY</span> = [<span class="type">Convert</span>]::ToBase64String(<span class="variable">$bytes</span>)</span><br><span class="line"></span><br><span class="line"><span class="variable">$env:LOGTO_ISSUER</span>   = <span class="string">&quot;https://auth.example.com/oidc&quot;</span></span><br><span class="line"><span class="variable">$env:MCP_PUBLIC_URL</span> = <span class="string">&quot;http://127.0.0.1:8001&quot;</span></span><br><span class="line"><span class="variable">$env:LOGTO_APP_ID</span>   = <span class="string">&quot;&lt;your Logto App ID&gt;&quot;</span></span><br><span class="line"><span class="variable">$env:FASTMCP_HOME</span>   = <span class="string">&quot;<span class="variable">$PWD</span>\.fastmcp-local&quot;</span></span><br><span class="line">python server.py</span><br></pre></td></tr></table></figure>
+
+<p>On Linux or macOS, use <code>export</code> and generate the key with <code>openssl rand -base64 48</code>. <code>FASTMCP_HOME</code> is where the proxy keeps its encrypted state. Add <code>.fastmcp-local/</code> to <code>.gitignore</code>.</p>
+<p>Remember the two URLs we registered in Logto? The port must stay <code>8001</code>. If you start the server on another port, Logto rejects the redirect URI.</p>
+<p>Now check the server from another terminal before you involve a client:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">curl -si -X POST http://127.0.0.1:8001/mcp</span><br><span class="line">curl -s http://127.0.0.1:8001/.well-known/oauth-protected-resource/mcp</span><br><span class="line">curl -s http://127.0.0.1:8001/.well-known/oauth-authorization-server</span><br></pre></td></tr></table></figure>
+
+<p>The first request should return <code>401</code> with this header:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">www-authenticate: Bearer resource_metadata=&quot;http://127.0.0.1:8001/.well-known/oauth-protected-resource/mcp&quot;</span><br></pre></td></tr></table></figure>
+
+<p>There’s the pointer the client follows in step 1 of the sign-in flow. The protected resource metadata names the proxy itself as the authorization server:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;resource&quot;</span><span class="punctuation">:</span> <span class="string">&quot;http://127.0.0.1:8001/mcp&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;authorization_servers&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;http://127.0.0.1:8001/&quot;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;scopes_supported&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;notes:read&quot;</span><span class="punctuation">,</span> <span class="string">&quot;notes:write&quot;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;bearer_methods_supported&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;header&quot;</span><span class="punctuation">]</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>In the authorization server metadata, look for <code>registration_endpoint</code> and <code>&quot;client_id_metadata_document_supported&quot;: true</code>. Those two fields are why the client won’t ask for a client ID.</p>
+<h2 id="4-Connect-VS-Code"><a href="#4-Connect-VS-Code" class="headerlink" title="4. Connect VS Code"></a>4. Connect VS Code</h2><p>Add the server to <code>.vscode/mcp.json</code>:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;servers&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;team-notes&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;http&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;url&quot;</span><span class="punctuation">:</span> <span class="string">&quot;http://127.0.0.1:8001/mcp&quot;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Start the server from the editor. When VS Code says the server needs authentication, click <strong>Authenticate</strong>. The browser opens the proxy’s consent page. Click <strong>Allow Access</strong>, then sign in on the Logto page. Back in VS Code, try a prompt such as:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">List the team notes, then add a note: &quot;Demo moved to Friday&quot;.</span><br></pre></td></tr></table></figure>
+
+<p>With the <code>notes-editor</code> role, the assistant can call both tools. Sign in as a <code>notes-viewer</code> user, and you’ll see that only <code>list_notes</code> is available.</p>
+<p>What if VS Code still asks for a client ID? It probably cached an earlier failed attempt. Run <strong>MCP: Remove Dynamic Authentication Providers</strong>, remove the entry for <code>127.0.0.1:8001</code>, and start the server again.</p>
+<p>For Claude, add the server URL as a custom connector, keep the default OAuth settings, and click <strong>Connect</strong>. Claude can’t reach a server on your own <code>127.0.0.1</code>, though, so you’ll need a public HTTPS URL first. We’ll come to that at the end.</p>
+<h2 id="How-each-request-is-authorized"><a href="#How-each-request-is-authorized" class="headerlink" title="How each request is authorized"></a>How each request is authorized</h2><p>After sign-in, every call to <code>/mcp</code> goes through the same checks:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/logto/mcp-oauth-request-check.svg" alt="Flowchart of the token and scope checks for each MCP request" style="width:960px;"/></div><span class="image-caption">Flowchart of the token and scope checks for each MCP request</span></div>
+
+<p>The FastMCP token only proves that the client signed in through the proxy. The decision is based on the Logto JWT behind it: the signature from the JWKS, the issuer, the audience, and the expiry. When the Logto token expires, the proxy refreshes it with the stored refresh token. As long as the user still exists in Logto, the client doesn’t notice.</p>
+<p>The scopes in the token come from the user’s roles:</p>
+<table>
+<thead>
+<tr>
+<th>Logto role</th>
+<th>Scopes in the token</th>
+<th>What the user can do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>notes-editor</code></td>
+<td><code>notes:read notes:write</code></td>
+<td>List and add notes</td>
+</tr>
+<tr>
+<td><code>notes-viewer</code></td>
+<td><code>notes:read</code></td>
+<td>List notes only; <code>add_note</code> is hidden</td>
+</tr>
+<tr>
+<td>No role</td>
+<td>None of the <code>notes:*</code> scopes</td>
+<td>Sign-in succeeds, but no tools are available</td>
+</tr>
+</tbody></table>
+<p>The last row is worth a closer look. Because the proxy always requests <code>openid</code>, Logto lets a user without a role sign in. This user sees an empty tool list, which can be confusing in a chat. If you’d rather explain the problem, add a FastMCP middleware that raises a <code>ToolError</code> with a message such as “Ask an administrator to assign a notes role” when <code>notes:read</code> is missing. In that case, keep the tools visible to such users so the call reaches the middleware.</p>
+<p>To revoke access, remove the role or suspend the user in Logto. The next refresh returns a token without the scope or fails, so the change takes effect within the token lifetime (3600 seconds in our setup). To sign out everyone at once, rotate <code>MCP_JWT_SIGNING_KEY</code> or delete the <code>FASTMCP_HOME</code> directory.</p>
+<h2 id="Troubleshooting"><a href="#Troubleshooting" class="headerlink" title="Troubleshooting"></a>Troubleshooting</h2><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Logto says <code>redirect_uri</code> didn’t match</td>
+<td>The redirect URI in Logto differs from <code>&lt;MCP_PUBLIC_URL&gt;/auth/callback</code></td>
+<td>Match the scheme, host, port, and path exactly</td>
+</tr>
+<tr>
+<td>Logto rejects the resource or target</td>
+<td>The API identifier differs from <code>&lt;MCP_PUBLIC_URL&gt;/mcp</code></td>
+<td>Fix the API identifier</td>
+</tr>
+<tr>
+<td>Sign-in works, but every request is <code>401</code></td>
+<td>Audience, issuer, or algorithm mismatch, or the server can’t reach <code>&lt;issuer&gt;/jwks</code></td>
+<td>Check the API identifier, the <code>algorithm</code>, and outbound HTTPS</td>
+</tr>
+<tr>
+<td>Users must sign in again after about an hour</td>
+<td>Logto didn’t issue a refresh token</td>
+<td>Enable <strong>Always issue refresh token</strong> and keep <code>offline_access</code> with <code>prompt=consent</code></td>
+</tr>
+<tr>
+<td>Everyone is signed out after a restart</td>
+<td>The signing key changed or <code>FASTMCP_HOME</code> was empty</td>
+<td>Keep both stable</td>
+</tr>
+</tbody></table>
+<h2 id="Before-you-leave-localhost"><a href="#Before-you-leave-localhost" class="headerlink" title="Before you leave localhost"></a>Before you leave localhost</h2><p>Running on <code>127.0.0.1</code> keeps the example simple. When you’re ready to share the server, choose a platform that gives you HTTPS and a persistent volume, and check these points:</p>
+<ul>
+<li>Use an HTTPS public URL, and create a separate Logto API resource and redirect URI for it. Set <code>MCP_PUBLIC_URL</code> to the new base URL.</li>
+<li>Store <code>MCP_JWT_SIGNING_KEY</code> in a secret manager, not in the image or the repository.</li>
+<li>Mount <code>FASTMCP_HOME</code> on a private, persistent volume. Run a single instance, or configure shared storage with the <code>client_storage</code> option.</li>
+<li>Route every path to the server, not only <code>/mcp</code>. The OAuth endpoints are <code>/authorize</code>, <code>/consent</code>, <code>/token</code>, <code>/register</code>, <code>/auth/callback</code>, and <code>/.well-known/*</code>.</li>
+<li>Verify with the same three <code>curl</code> commands, using the public URL.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>If your identity provider can’t register MCP clients, the MCP server can do it for them. FastMCP’s <code>OIDCProxy</code> speaks DCR and CIMD to the client and talks to Logto as one Native app, while Logto keeps users, roles, and sign-in. Most of the effort goes into a few Logto details: send <code>resource</code> everywhere, ask for <code>offline_access</code> with consent, and keep the URLs identical in Logto and the server.</p>
+<p>The trade-off is state. The proxy holds encrypted tokens, so treat its signing key and storage directory like any other credential store. Once that’s in place, try it with a second test user: assign <code>notes-viewer</code>, sign in again, and confirm that <code>add_note</code> has disappeared from the tool list.</p>
+</div>
+    <div class="chips">
+  
+    <a href="/tags/AI/">AI</a>
+  
+    <a href="/tags/Python/">Python</a>
+  
+    <a href="/tags/MCP/">MCP</a>
+  
+    <a href="/tags/Logto/">Logto</a>
+  
+    <a href="/tags/OAuth/">OAuth</a>
+  
+</div>
+
+    
+    
+    <div class="neighbors">
+      
+      <a href="/2026/12/16/exploring-gpt-6-3-astra/"><small>Next &rarr;</small><br>Exploring GPT-6.3 Astra: What&#39;s New and What It Can Actually Do</a>
+    </div>
+  </article>
+  
+    <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#How-an-MCP-client-finds-the-sign-in-page"><span class="toc-text">How an MCP client finds the sign-in page</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Put-an-OAuth-proxy-in-front-of-Logto"><span class="toc-text">Put an OAuth proxy in front of Logto</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#The-sign-in-flow"><span class="toc-text">The sign-in flow</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Configure-Logto"><span class="toc-text">1. Configure Logto</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Write-the-server"><span class="toc-text">2. Write the server</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Run-it-locally"><span class="toc-text">3. Run it locally</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Connect-VS-Code"><span class="toc-text">4. Connect VS Code</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-each-request-is-authorized"><span class="toc-text">How each request is authorized</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Troubleshooting"><span class="toc-text">Troubleshooting</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Before-you-leave-localhost"><span class="toc-text">Before you leave localhost</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

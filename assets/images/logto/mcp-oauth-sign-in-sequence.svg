@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="874" viewBox="0 0 960 874" role="img" aria-labelledby="title desc">
+  <title id="title">Signing in to an MCP server through a Logto OAuth proxy</title>
+  <desc id="desc">The MCP client discovers the proxy, registers, and opens the browser. The user approves consent and signs in to Logto. The proxy exchanges the code, stores the Logto tokens, and gives the client its own tokens for calling /mcp.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path fill="#35566d" d="M0 0 10 5 0 10Z"/></marker>
+    <style>
+      text{font:15px Arial,sans-serif;text-anchor:middle;fill:#17364c}
+      .head{font-weight:bold;font-size:18px}.small{font-size:13px}.num{font-weight:bold;fill:#cc821b}
+      .msg{stroke:#35566d;stroke-width:1.8;fill:none;marker-end:url(#tip)}
+      .ret{stroke-dasharray:6 4}
+      .lbl{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+      .life{stroke:#9bb3c4;stroke-width:1.5;stroke-dasharray:4 4}
+    </style>
+  </defs>
+  <rect width="960" height="874" rx="18" fill="#fff"/>
+  <line class="life" x1="110" y1="76" x2="110" y2="854"/>
+  <rect x="15" y="20" width="190" height="56" rx="10" fill="#f3f3f3" stroke="#7a7a7a" stroke-width="2"/>
+  <text x="110" y="44" class="head">User</text><text x="110" y="66" class="small">browser</text>
+  <line class="life" x1="330" y1="76" x2="330" y2="854"/>
+  <rect x="235" y="20" width="190" height="56" rx="10" fill="#eeeaff" stroke="#8270c3" stroke-width="2"/>
+  <text x="330" y="44" class="head">MCP client</text><text x="330" y="66" class="small">VS Code / Claude</text>
+  <line class="life" x1="590" y1="76" x2="590" y2="854"/>
+  <rect x="495" y="20" width="190" height="56" rx="10" fill="#ffefd4" stroke="#cc821b" stroke-width="2"/>
+  <text x="590" y="44" class="head">MCP server</text><text x="590" y="66" class="small">OAuth proxy + /mcp</text>
+  <line class="life" x1="850" y1="76" x2="850" y2="854"/>
+  <rect x="755" y="20" width="190" height="56" rx="10" fill="#e1edff" stroke="#4077bb" stroke-width="2"/>
+  <text x="850" y="44" class="head">Logto</text><text x="850" y="66" class="small">OIDC provider</text>
+  <path class="msg" d="M334 112H586"/>
+  <text class="lbl" x="460" y="105"><tspan class="num">1.</tspan> POST /mcp (no token)</text>
+  <path class="msg ret" d="M586 150H334"/>
+  <text class="lbl" x="460" y="143"><tspan class="num">2.</tspan> 401 + resource_metadata URL</text>
+  <path class="msg" d="M334 188H586"/>
+  <text class="lbl" x="460" y="181"><tspan class="num">3.</tspan> GET /.well-known/* metadata</text>
+  <path class="msg" d="M334 226H586"/>
+  <text class="lbl" x="460" y="219"><tspan class="num">4.</tspan> Register (DCR or CIMD)</text>
+  <path class="msg" d="M326 264H114"/>
+  <text class="lbl" x="220" y="257"><tspan class="num">5.</tspan> Open the browser</text>
+  <path class="msg" d="M114 302H586"/>
+  <text class="lbl" x="350" y="295"><tspan class="num">6.</tspan> GET /authorize (PKCE challenge)</text>
+  <path class="msg ret" d="M586 340H114"/>
+  <text class="lbl" x="350" y="333"><tspan class="num">7.</tspan> Consent page (first time per browser)</text>
+  <path class="msg" d="M114 378H586"/>
+  <text class="lbl" x="350" y="371"><tspan class="num">8.</tspan> Allow access</text>
+  <path class="msg ret" d="M586 416H114"/>
+  <text class="lbl" x="350" y="409"><tspan class="num">9.</tspan> Redirect: resource, scope, prompt=login consent</text>
+  <path class="msg" d="M114 454H846"/>
+  <text class="lbl" x="480" y="447"><tspan class="num">10.</tspan> Username and password</text>
+  <path class="msg ret" d="M846 492H594"/>
+  <text class="lbl" x="720" y="485"><tspan class="num">11.</tspan> /auth/callback?code=…</text>
+  <path class="msg" d="M594 530H846"/>
+  <text class="lbl" x="720" y="523"><tspan class="num">12.</tspan> Exchange code (PKCE + resource)</text>
+  <path class="msg ret" d="M846 568H594"/>
+  <text class="lbl" x="720" y="561"><tspan class="num">13.</tspan> Logto JWT + refresh token</text>
+  <rect x="440" y="586" width="300" height="28" rx="6" fill="#fff8e8" stroke="#cc821b"/>
+  <text x="590" y="605" class="small">Encrypt and store the Logto tokens</text>
+  <path class="msg ret" d="M586 644H334"/>
+  <text class="lbl" x="460" y="637"><tspan class="num">14.</tspan> Redirect with a proxy code</text>
+  <path class="msg" d="M334 682H586"/>
+  <text class="lbl" x="460" y="675"><tspan class="num">15.</tspan> POST /token</text>
+  <path class="msg ret" d="M586 720H334"/>
+  <text class="lbl" x="460" y="713"><tspan class="num">16.</tspan> FastMCP access + refresh token</text>
+  <path class="msg" d="M334 758H586"/>
+  <text class="lbl" x="460" y="751"><tspan class="num">17.</tspan> POST /mcp + Bearer token</text>
+  <path class="msg ret" d="M586 796H334"/>
+  <text class="lbl" x="460" y="789"><tspan class="num">18.</tspan> Tool result</text>
+</svg>
