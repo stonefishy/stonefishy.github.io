@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="700" viewBox="0 0 960 700" role="img" aria-labelledby="title desc">
+  <title id="title">How the MCP server authorizes each request</title>
+  <desc id="desc">The server checks the FastMCP token, then the stored Logto JWT, refreshing it from Logto when it has expired, and finally checks whether the token's scopes allow the requested tool.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path fill="#35566d" d="M0 0 10 5 0 10Z"/></marker>
+    <style>
+      text{font:16px Arial,sans-serif;text-anchor:middle;fill:#17364c}
+      .head{font-weight:bold;font-size:17px}.small{font-size:14px}.yes{fill:#26836f;font-weight:bold}.no{fill:#b8452f;font-weight:bold}
+      .flow{stroke:#35566d;stroke-width:2;fill:none;marker-end:url(#tip)}
+      .step{fill:#e1edff;stroke:#4077bb;stroke-width:2}.ask{fill:#ffefd4;stroke:#cc821b;stroke-width:2}
+      .ok{fill:#def6ee;stroke:#26836f;stroke-width:2}.bad{fill:#fde8e4;stroke:#b8452f;stroke-width:2}
+    </style>
+  </defs>
+  <rect width="960" height="700" rx="18" fill="#fff"/>
+
+  <rect class="step" x="250" y="24" width="220" height="48" rx="10"/>
+  <text x="360" y="54" class="head">Request to /mcp</text>
+  <path class="flow" d="M360 72V108"/>
+
+  <polygon class="ask" points="360,110 520,160 360,210 200,160"/>
+  <text x="360" y="156" class="head">Valid FastMCP</text>
+  <text x="360" y="176" class="head">token?</text>
+
+  <rect class="bad" x="640" y="132" width="250" height="56" rx="10"/>
+  <text x="765" y="156" class="head">401 Unauthorized</text>
+  <text x="765" y="177" class="small">Client asks you to sign in again</text>
+  <path class="flow" d="M520 160H638"/>
+  <text x="578" y="150" class="no">No</text>
+
+  <path class="flow" d="M360 210V248"/>
+  <text x="380" y="235" class="yes">Yes</text>
+
+  <polygon class="ask" points="360,250 520,305 360,360 200,305"/>
+  <text x="360" y="292" class="head">Stored Logto JWT</text>
+  <text x="360" y="312" class="head">valid?</text>
+  <text x="360" y="332" class="small">signature · iss · aud · exp</text>
+
+  <polygon class="ask" points="765,255 885,305 765,355 645,305"/>
+  <text x="765" y="301" class="head">Refresh</text>
+  <text x="765" y="321" class="head">token?</text>
+  <path class="flow" d="M520 305H643"/>
+  <text x="582" y="295" class="no">Expired</text>
+
+  <path class="flow" d="M765 255V190"/>
+  <text x="785" y="228" class="no">No</text>
+
+  <rect class="step" x="655" y="398" width="220" height="56" rx="10"/>
+  <text x="765" y="422" class="head">Refresh from Logto</text>
+  <text x="765" y="443" class="small">resource=…/mcp</text>
+  <path class="flow" d="M765 355V396"/>
+  <text x="787" y="382" class="yes">Yes</text>
+  <path class="flow" d="M655 426H470L425 340"/>
+  <text x="560" y="416" class="small">New Logto JWT</text>
+
+  <path class="flow" d="M360 360V478"/>
+  <text x="384" y="400" class="yes">Valid</text>
+
+  <polygon class="ask" points="360,480 520,535 360,590 200,535"/>
+  <text x="360" y="525" class="head">Token has the</text>
+  <text x="360" y="545" class="head">tool's scope?</text>
+
+  <rect class="bad" x="640" y="507" width="250" height="56" rx="10"/>
+  <text x="765" y="531" class="head">Tool hidden</text>
+  <text x="765" y="552" class="small">A direct call returns an error</text>
+  <path class="flow" d="M520 535H638"/>
+  <text x="578" y="525" class="no">No</text>
+
+  <path class="flow" d="M360 590V626"/>
+  <text x="380" y="614" class="yes">Yes</text>
+  <rect class="ok" x="250" y="628" width="220" height="48" rx="10"/>
+  <text x="360" y="658" class="head">Run the tool</text>
+</svg>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440" role="img" aria-labelledby="title desc">
+  <title id="title">An MCP server acting as an OAuth proxy in front of Logto</title>
+  <desc id="desc">The MCP client registers with and gets tokens from the MCP server's OAuth proxy. The proxy signs users in through one Logto native application, keeps the Logto tokens encrypted on the server, and checks scopes before running tools.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#35566d" d="M0 0 10 5 0 10Z"/></marker>
+    <style>
+      text{font:16px Arial,sans-serif;text-anchor:middle;fill:#17364c}
+      .head{font-weight:bold;font-size:19px}.small{font-size:14px}.mono{font:14px Consolas,monospace}
+      .flow{stroke:#35566d;stroke-width:2;fill:none;marker-end:url(#tip)}
+      .both{marker-start:url(#tip)}
+      .client{fill:#eeeaff;stroke:#8270c3}.proxy{fill:#ffefd4;stroke:#cc821b}
+      .store{fill:#f3f3f3;stroke:#7a7a7a}.tools{fill:#def6ee;stroke:#26836f}.idp{fill:#e1edff;stroke:#4077bb}
+    </style>
+  </defs>
+  <rect width="960" height="440" rx="18" fill="#fff"/>
+
+  <rect class="client" x="20" y="150" width="170" height="140" rx="12" stroke-width="2"/>
+  <text x="105" y="190" class="head">MCP client</text>
+  <text x="105" y="220">VS Code, Claude,</text>
+  <text x="105" y="242">other MCP hosts</text>
+  <text x="105" y="272" class="small">No client ID to enter</text>
+
+  <rect x="320" y="30" width="320" height="380" rx="16" fill="#f7fbfd" stroke="#35566d" stroke-width="2"/>
+  <text x="480" y="60" class="head">MCP server (FastMCP)</text>
+
+  <rect class="proxy" x="336" y="78" width="288" height="128" rx="10" stroke-width="2"/>
+  <text x="480" y="104" class="head">OAuth proxy (OIDCProxy)</text>
+  <text x="480" y="130" class="mono">/.well-known/*  /register</text>
+  <text x="480" y="152" class="mono">/authorize  /consent  /token</text>
+  <text x="480" y="174" class="mono">/auth/callback</text>
+  <text x="480" y="196" class="small">Issues its own FastMCP tokens</text>
+
+  <rect class="store" x="336" y="220" width="288" height="62" rx="10" stroke-width="2"/>
+  <text x="480" y="246" class="head">Encrypted state</text>
+  <text x="480" y="270" class="small">Clients + Logto tokens in FASTMCP_HOME</text>
+
+  <rect class="tools" x="336" y="296" width="288" height="98" rx="10" stroke-width="2"/>
+  <text x="480" y="322" class="head">/mcp</text>
+  <text x="480" y="348" class="small">Verify Logto JWT: JWKS, iss, aud, exp</text>
+  <text x="480" y="372" class="small">List only tools the scopes allow</text>
+
+  <rect class="idp" x="780" y="110" width="160" height="220" rx="12" stroke-width="2"/>
+  <text x="860" y="146" class="head">Logto</text>
+  <text x="860" y="178">Sign-in page</text>
+  <text x="860" y="204">Users and roles</text>
+  <text x="860" y="230">API resource</text>
+  <text x="860" y="252" class="mono">&#8230;/mcp</text>
+  <text x="860" y="280">One Native app</text>
+  <text x="860" y="302" class="small">public client, PKCE</text>
+
+  <text x="255" y="130" class="small">Register</text>
+  <text x="255" y="148" class="small">DCR / CIMD</text>
+  <text x="255" y="166" class="small">PKCE</text>
+  <path class="flow both" d="M190 180H334"/>
+  <text x="255" y="318" class="small">Bearer</text>
+  <text x="255" y="336" class="small">FastMCP token</text>
+  <path class="flow" d="M190 346H334"/>
+
+  <text x="710" y="112" class="small">resource=&#8230;/mcp</text>
+  <text x="710" y="130" class="small">PKCE</text>
+  <path class="flow both" d="M624 150H778"/>
+  <text x="710" y="172" class="small">Logto JWT +</text>
+  <text x="710" y="190" class="small">refresh token</text>
+  <path class="flow" d="M778 300H626"/>
+  <text x="710" y="290" class="small">JWKS</text>
+</svg>

@@ -42,6 +42,12 @@ Paths below are relative to this reference file.
 - Start close to the reader's work. A question works when the next sentence
   makes the problem concrete. An error message or a small task can work just
   as well. Skip broad claims about how quickly technology is changing.
+- When the post grows out of work the author has actually done, say so in one
+  or two sentences at the very start, before the reader scenario: what we've
+  been working on recently, and that this post sums up what we learned. Phrase
+  it freshly for each post rather than reusing a fixed line, and keep it
+  sanitized: no project, customer or internal system names. Add it only when the
+  user supplies that context; never invent the experience.
 - Address a developer as a peer: explain what a tool does, why it is useful,
   and how to try it. Expand unfamiliar acronyms when first needed.
 - Prefer short paragraphs around substantive examples. Use lists for features,
@@ -79,6 +85,17 @@ revolutionizing the debugging experience."
 
 Prefer: "Have you ever tried to report a UI issue with a screenshot? By the
 time you press Print Screen, the error message is gone."
+
+**Context from recent work** (only when supplied)
+
+Avoid: "At Acme, our team spent three sprints migrating the billing service..."
+or the same stock sentence in every post.
+
+Prefer one short, sanitized lead-in that fits the topic, for example: "Recently,
+we've been adding Logto sign-in to an MCP server, and a few details tripped us
+up. This post collects what we learned." Another post might say: "We moved a
+few scheduled jobs to virtual threads last month. Here's what changed and what
+didn't." Then continue with the reader's problem.
 
 **Explaining a capability**
 
