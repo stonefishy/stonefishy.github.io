@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main  # default branch
+  schedule:
+    - cron: '0 2 * * *'  # daily at 02:00 UTC to refresh the AI leaderboard data
+  workflow_dispatch:
 
 jobs:
   pages:
@@ -29,6 +32,10 @@ jobs:
             ${{ runner.OS }}-npm-cache
       - name: Install Dependencies
         run: npm install
+      - name: Fetch AI leaderboard data
+        env:
+          AA_API_KEY: ${{ secrets.AA_API_KEY }}
+        run: node tools/fetch-ai-leaderboard.mjs
       - name: Build
         run: npm run build
       - name: Deploy

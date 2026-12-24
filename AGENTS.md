@@ -48,7 +48,8 @@ site: do not run `hexo init` or scaffold another site inside it. A request to
 | `themes/hexo-theme-bamboo/_config.yml` | Theme UI: menus, sidebar, social links, and appearance. |
 | `themes/hexo-theme-bamboo/` | Theme templates, scripts, styles, and assets; edit only for explicit theme work. |
 | `package.json`, `package-lock.json` | npm scripts and dependency definitions; keep consistent when dependencies change. |
-| `.github/workflows/pages.yml` | GitHub Pages build and deployment workflow. |
+| `.github/workflows/pages.yml` | GitHub Pages build and deployment workflow; also runs daily to refresh leaderboard data. |
+| `source/ai-leaderboard/`, `tools/fetch-ai-leaderboard.mjs` | AI model leaderboard page. The script writes the git-ignored `data.json` from the Artificial Analysis API using the `AA_API_KEY` secret; never commit the key or the data file. |
 | `_config.landscape.yml` | Unused configuration for a different theme; leave alone. |
 | `public/`, `db.json` | Generated site and Hexo cache; never hand-edit or commit. |
 
