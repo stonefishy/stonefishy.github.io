@@ -1,0 +1,292 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Statsig: Feature Flags, Experiments and Analytics in One Platform | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Let’s say your team has rebuilt the checkout page. The old one has three steps; the new one fits on a single page. It looks better in the design review, but two questions are left. How do you release">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Statsig: Feature Flags, Experiments and Analytics in One Platform">
+<meta property="og:url" content="https://stonefishy.github.io/2026/05/19/statsig-feature-flags-experiments-and-analytics/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Let’s say your team has rebuilt the checkout page. The old one has three steps; the new one fits on a single page. It looks better in the design review, but two questions are left. How do you release">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/statsig/statsig-platform.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/statsig/statsig-rollout.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/statsig/statsig-sdk-flow.svg">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/statsig/statsig-experiment.svg">
+<meta property="article:published_time" content="2026-05-19T10:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-24T08:01:24.206Z">
+<meta property="article:author" content="Andrewsy">
+<meta property="article:tag" content="JavaScript">
+<meta property="article:tag" content="React">
+<meta property="article:tag" content="Statsig">
+<meta property="article:tag" content="Feature Flags">
+<meta property="article:tag" content="A&#x2F;B Testing">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/statsig/statsig-platform.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" aria-current="true">Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" >Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    <a href="/archives/">Blog</a>
+    
+      / <a href="/categories/Tools/">Developer Tools</a>
+    
+    <h1>Statsig: Feature Flags, Experiments and Analytics in One Platform</h1>
+    <div class="meta">May 19, 2026 &middot; 14 min read</div>
+    <div class="prose"><p>Let’s say your team has rebuilt the checkout page. The old one has three steps; the new one fits on a single page. It looks better in the design review, but two questions are left. How do you release it without betting every order on the first deploy? And after it’s live, how do you know it actually sold more?</p>
+<p><a target="_blank" rel="noopener" href="https://statsig.com/">Statsig</a> answers both questions in one place. It’s a product development platform that combines feature flags, A&#x2F;B testing and product analytics. You ship the new checkout behind a flag, turn it on for a few users at a time, run it as an experiment, and read the effect on purchases in the same console.</p>
+<p>In this blog, we’ll take a look at what Statsig is, its main features, when it’s worth using, and how to integrate it into a React frontend and a Node.js backend using the checkout page as our running example.</p>
+<span id="more"></span>
+
+<h2 id="What-is-Statsig"><a href="#What-is-Statsig" class="headerlink" title="What is Statsig?"></a>What is Statsig?</h2><p>Statsig was founded in 2021 by Vijaye Raji, who previously spent a decade leading engineering at Facebook (Meta), with the goal of giving other teams the kind of experimentation tooling large tech companies build internally. <a target="_blank" rel="noopener" href="https://openai.com/index/vijaye-raji-to-become-cto-of-applications-with-acquisition-of-statsig/">OpenAI acquired Statsig</a> in September 2025, and in May 2026 <a target="_blank" rel="noopener" href="https://www.statsig.com/blog/statsig-amplitude-phase-1">Statsig joined Amplitude</a>. The platform and SDKs keep running as Statsig.</p>
+<p>The core idea is simple: the code that decides <strong>what a user sees</strong> and the data that shows <strong>what the user did</strong> should share the same user identity. When they do, every release can be measured.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/statsig/statsig-platform.svg" alt="Statsig platform overview: an app uses the SDK to ask for gates" style="width:960px;"/></div><span class="image-caption">Statsig platform overview: an app uses the SDK to ask for gates</span></div>
+
+<p>Let’s walk through the diagram:</p>
+<ol>
+<li>Your app calls the Statsig SDK with a user, for example <code>checkGate(user, &#39;new_one_page_checkout&#39;)</code>.</li>
+<li>The release tools in the top row (gates, configs, experiments) decide what this particular user gets.</li>
+<li>Your app also calls <code>logEvent()</code> for things you care about, such as <code>purchase</code>.</li>
+<li>The analytics tools in the middle row turn those events into experiment results, funnels and session recordings.</li>
+<li>The bottom row is about where the data lives. With <strong>Statsig Cloud</strong>, Statsig stores the events for you. With <a target="_blank" rel="noopener" href="https://docs.statsig.com/statsig-warehouse-native/introduction">Warehouse Native</a>, the analysis runs on the data already in your own warehouse, such as Snowflake, BigQuery or Redshift.</li>
+</ol>
+<h2 id="Main-features"><a href="#Main-features" class="headerlink" title="Main features"></a>Main features</h2><p>Statsig lists more than a handful of products on its homepage. Here are the ones you’ll use most as a developer.</p>
+<h3 id="Feature-Gates"><a href="#Feature-Gates" class="headerlink" title="Feature Gates"></a>Feature Gates</h3><p>A <a target="_blank" rel="noopener" href="https://docs.statsig.com/feature-flags/overview">Feature Gate</a> is a boolean feature flag. For each user, it returns <code>true</code> or <code>false</code> based on rules you set in the console: a percentage of users, a country, an app version, an email domain, or a custom attribute you pass in.</p>
+<p>One detail that’s easy to miss: gates are always <strong>off</strong> by default. If Statsig can’t be reached or the gate name is wrong, <code>checkGate</code> returns <code>false</code>, so your users get the old, safe code path.</p>
+<h3 id="Dynamic-Configs"><a href="#Dynamic-Configs" class="headerlink" title="Dynamic Configs"></a>Dynamic Configs</h3><p>Sometimes you need a value, not a yes&#x2F;no. A <a target="_blank" rel="noopener" href="https://docs.statsig.com/dynamic-config/overview">Dynamic Config</a> returns a JSON object that can differ by targeting rule. For example, the free shipping threshold could be <code>50</code> in the US and <code>40</code> in Germany. You change the JSON in the console and the next request picks it up, with no deploy.</p>
+<h3 id="Experiments-and-Layers"><a href="#Experiments-and-Layers" class="headerlink" title="Experiments and Layers"></a>Experiments and Layers</h3><p>An <a target="_blank" rel="noopener" href="https://docs.statsig.com/experiments/overview">experiment</a> is a randomized A&#x2F;B or A&#x2F;B&#x2F;n test. Statsig splits users into control and test groups, serves each group different parameters and reports the difference in your metrics with confidence intervals.</p>
+<p><a target="_blank" rel="noopener" href="https://docs.statsig.com/experiments/layers-overview">Layers</a> group experiments that touch the same parameters. If two teams both want to test the checkout button text, putting both experiments in one layer keeps them mutually exclusive, so a user is never in both.</p>
+<h3 id="Pulse-and-product-analytics"><a href="#Pulse-and-product-analytics" class="headerlink" title="Pulse and product analytics"></a>Pulse and product analytics</h3><p>Pulse is the results view of an experiment. It shows each metric’s change between groups and whether that change is statistically significant. Next to it, you’ll find <a target="_blank" rel="noopener" href="https://statsig.com/analytics">Product Analytics</a> for funnels and retention charts, <a target="_blank" rel="noopener" href="https://statsig.com/session-replay">Session Replay</a> to watch what users actually did, and Web Analytics for traffic.</p>
+<h3 id="More-tools-worth-knowing"><a href="#More-tools-worth-knowing" class="headerlink" title="More tools worth knowing"></a>More tools worth knowing</h3><ul>
+<li><strong><a target="_blank" rel="noopener" href="https://docs.statsig.com/autotune/overview">Autotune</a></strong> is a multi-armed bandit. Instead of a fixed 50&#x2F;50 split, it moves more traffic to the variant that’s winning.</li>
+<li><strong>Holdouts</strong> keep a small group of users away from all new features for a while, so you can measure the combined impact of a quarter’s releases.</li>
+<li><strong>Parameter Stores</strong> let you read a named parameter in code and decide later in the console whether it’s backed by a static value, a gate or an experiment.</li>
+<li><strong><a target="_blank" rel="noopener" href="https://docs.statsig.com/integrations/mcp/overview">Statsig MCP server</a></strong> lets AI coding tools such as Cursor or Claude Code read and manage your gates and experiments.</li>
+</ul>
+<h2 id="When-should-you-use-Statsig"><a href="#When-should-you-use-Statsig" class="headerlink" title="When should you use Statsig?"></a>When should you use Statsig?</h2><p>This comes in handy when you’re shipping changes that carry risk or that you want to measure. Typical cases include:</p>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Statsig tool</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gradual rollout</td>
+<td>Feature Gate</td>
+<td>Release the new checkout to 5%, then 25%, then everyone.</td>
+</tr>
+<tr>
+<td>Emergency off switch</td>
+<td>Feature Gate</td>
+<td>Turn off a payment provider that starts failing, without a hotfix.</td>
+</tr>
+<tr>
+<td>Beta or internal testing</td>
+<td>Gate with targeting rules</td>
+<td>Show a feature only to <code>@company.com</code> emails or beta testers.</td>
+</tr>
+<tr>
+<td>Remote configuration</td>
+<td>Dynamic Config</td>
+<td>Change the free shipping threshold or a banner text per country.</td>
+</tr>
+<tr>
+<td>Measuring impact</td>
+<td>Experiment + Pulse</td>
+<td>Does the one-page checkout increase purchases?</td>
+</tr>
+<tr>
+<td>Tuning AI features</td>
+<td>Experiment or Autotune</td>
+<td>Compare two prompts or models on user satisfaction.</td>
+</tr>
+<tr>
+<td>Understanding behavior</td>
+<td>Product Analytics, Session Replay</td>
+<td>Find where users drop off in the checkout funnel.</td>
+</tr>
+</tbody></table>
+<p>You may be wondering whether you need all of it. You don’t. Many teams start with feature gates only, then add experiments once events are flowing. On the other hand, if you only need a couple of on&#x2F;off switches and never plan to measure anything, an environment variable or a simpler flag service may be enough.</p>
+<p>Here’s what a gradual rollout of our checkout gate looks like:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/statsig/statsig-rollout.svg" alt="Gradual rollout of a feature gate from internal users to 5" style="width:960px;"/></div><span class="image-caption">Gradual rollout of a feature gate from internal users to 5</span></div>
+
+<p>Notice the red dashed arrow. At any step, if error rates rise, you switch the gate off in the console and users return to the old checkout without a redeploy. Because Statsig assigns users by hashing their <code>userID</code>, a user who saw the new checkout at 5% keeps seeing it at 25%. Nobody flips back and forth between versions.</p>
+<h2 id="How-the-SDKs-work"><a href="#How-the-SDKs-work" class="headerlink" title="How the SDKs work"></a>How the SDKs work</h2><p>Before writing code, it helps to know that Statsig has two kinds of SDKs, and they evaluate rules differently.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/statsig/statsig-sdk-flow.svg" alt="Client SDK fetches values evaluated for one user with a client key; server SDK downloads the full rule set with a secret key and evaluates locally; both send events to Statsig" style="width:960px;"/></div><span class="image-caption">Client SDK fetches values evaluated for one user with a client key; server SDK downloads the full rule set with a secret key and evaluates locally; both send events to Statsig</span></div>
+
+<ul>
+<li><strong>Client SDKs</strong> (web, React, iOS, Android) use a client key that’s safe to put in your frontend bundle. On initialization, the SDK sends the current user to Statsig and receives the values already evaluated for that user. After that, <code>checkGate</code> reads from the local cache.</li>
+<li><strong>Server SDKs</strong> (Node.js, Python, Java, Go and more) use a server secret key. They download the full rule set, keep it in memory and refresh it in the background. Every check is evaluated locally, so it doesn’t add a network call per request.</li>
+</ul>
+<p>Both kinds of SDK batch up exposures (who saw what) and your custom events, and send them back to Statsig. That’s what Pulse uses to compute results.</p>
+<p>There’s one rule to keep in mind: never put the <strong>server secret key</strong> in client code. It can read your whole rule set.</p>
+<h2 id="Integrating-Statsig-a-checkout-example"><a href="#Integrating-Statsig-a-checkout-example" class="headerlink" title="Integrating Statsig: a checkout example"></a>Integrating Statsig: a checkout example</h2><p>We’ll build the example in four steps. The React app checks the gate and reads the experiment; the Node.js API reads the free shipping threshold from a Dynamic Config.</p>
+<h3 id="1-Create-the-project-and-keys"><a href="#1-Create-the-project-and-keys" class="headerlink" title="1. Create the project and keys"></a>1. Create the project and keys</h3><p>Sign up at <a target="_blank" rel="noopener" href="https://console.statsig.com/sign_up">console.statsig.com</a> and create a project. On the <a target="_blank" rel="noopener" href="https://console.statsig.com/api_keys">API Keys</a> page, copy two keys:</p>
+<ul>
+<li>a <strong>Client API Key</strong>, which starts with <code>client-</code></li>
+<li>a <strong>Server Secret Key</strong>, which starts with <code>secret-</code></li>
+</ul>
+<p>Then create three entities in the console:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Name</th>
+<th>Setting</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feature Gate</td>
+<td><code>new_one_page_checkout</code></td>
+<td>Rule: pass 5% of users</td>
+</tr>
+<tr>
+<td>Dynamic Config</td>
+<td><code>shipping_settings</code></td>
+<td>Default value <code>&#123; &quot;free_shipping_threshold&quot;: 50 &#125;</code></td>
+</tr>
+<tr>
+<td>Experiment</td>
+<td><code>one_page_checkout_test</code></td>
+<td>Parameter <code>layout</code>: <code>multi_step</code> for Control, <code>one_page</code> for Test</td>
+</tr>
+</tbody></table>
+<h3 id="2-Check-a-gate-in-React"><a href="#2-Check-a-gate-in-React" class="headerlink" title="2. Check a gate in React"></a>2. Check a gate in React</h3><p>Install the <a target="_blank" rel="noopener" href="https://docs.statsig.com/client/javascript-sdk">JavaScript client SDK</a> and its React bindings:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">npm install @statsig/js-client @statsig/react-bindings</span><br></pre></td></tr></table></figure>
+
+<p>Initialize the client once at the top of your app. <code>useClientAsyncInit</code> creates the client and fetches the values for the user; <code>StatsigProvider</code> makes it available to the components below:</p>
+<figure class="highlight tsx"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> &#123; <span class="title class_">StatsigProvider</span>, useClientAsyncInit &#125; <span class="keyword">from</span> <span class="string">&#x27;@statsig/react-bindings&#x27;</span>;</span><br><span class="line"><span class="keyword">import</span> <span class="title class_">Checkout</span> <span class="keyword">from</span> <span class="string">&#x27;./Checkout&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">export</span> <span class="keyword">default</span> <span class="keyword">function</span> <span class="title function_">App</span>(<span class="params">&#123; currentUser &#125;</span>) &#123;</span><br><span class="line">  <span class="keyword">const</span> &#123; client, isLoading &#125; = <span class="title function_">useClientAsyncInit</span>(</span><br><span class="line">    <span class="keyword">import</span>.<span class="property">meta</span>.<span class="property">env</span>.<span class="property">VITE_STATSIG_CLIENT_KEY</span>,</span><br><span class="line">    &#123;</span><br><span class="line">      <span class="attr">userID</span>: currentUser.<span class="property">id</span>,</span><br><span class="line">      <span class="attr">email</span>: currentUser.<span class="property">email</span>,</span><br><span class="line">      <span class="attr">country</span>: currentUser.<span class="property">country</span>,</span><br><span class="line">      <span class="attr">custom</span>: &#123; <span class="attr">plan</span>: currentUser.<span class="property">plan</span> &#125;,</span><br><span class="line">    &#125;,</span><br><span class="line">  );</span><br><span class="line"></span><br><span class="line">  <span class="keyword">if</span> (isLoading) &#123;</span><br><span class="line">    <span class="keyword">return</span> <span class="language-xml"><span class="tag">&lt;<span class="name">div</span>&gt;</span>Loading...<span class="tag">&lt;/<span class="name">div</span>&gt;</span></span>;</span><br><span class="line">  &#125;</span><br><span class="line"></span><br><span class="line">  <span class="keyword">return</span> (</span><br><span class="line">    <span class="language-xml"><span class="tag">&lt;<span class="name">StatsigProvider</span> <span class="attr">client</span>=<span class="string">&#123;client&#125;</span>&gt;</span></span></span><br><span class="line"><span class="language-xml">      <span class="tag">&lt;<span class="name">Checkout</span> /&gt;</span></span></span><br><span class="line"><span class="language-xml">    <span class="tag">&lt;/<span class="name">StatsigProvider</span>&gt;</span></span></span><br><span class="line">  );</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>The user object is what your targeting rules will see. If you want a rule like “only users on the <code>pro</code> plan”, the attribute has to be passed here.</p>
+<p>Now the checkout component can ask for the gate:</p>
+<figure class="highlight tsx"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> &#123; useGateValue &#125; <span class="keyword">from</span> <span class="string">&#x27;@statsig/react-bindings&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">export</span> <span class="keyword">default</span> <span class="keyword">function</span> <span class="title function_">Checkout</span>(<span class="params"></span>) &#123;</span><br><span class="line">  <span class="keyword">const</span> useNewCheckout = <span class="title function_">useGateValue</span>(<span class="string">&#x27;new_one_page_checkout&#x27;</span>);</span><br><span class="line"></span><br><span class="line">  <span class="keyword">return</span> useNewCheckout ? <span class="language-xml"><span class="tag">&lt;<span class="name">OnePageCheckout</span> /&gt;</span></span> : <span class="language-xml"><span class="tag">&lt;<span class="name">MultiStepCheckout</span> /&gt;</span></span>;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>That’s the whole change in your code. From now on, moving from 5% to 25% happens in the console. If the user changes after login, call <code>client.updateUserAsync(&#123; userID: ... &#125;)</code> so the SDK fetches values for the new identity.</p>
+<h3 id="3-Read-a-Dynamic-Config-in-Node-js"><a href="#3-Read-a-Dynamic-Config-in-Node-js" class="headerlink" title="3. Read a Dynamic Config in Node.js"></a>3. Read a Dynamic Config in Node.js</h3><p>On the backend, we’ll use the <a target="_blank" rel="noopener" href="https://docs.statsig.com/server-core/node-core">Node Server SDK</a>, built on Statsig’s Server Core:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">npm install @statsig/statsig-node-core express</span><br></pre></td></tr></table></figure>
+
+<p>Here’s a small Express API that calculates shipping:</p>
+<figure class="highlight javascript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> express <span class="keyword">from</span> <span class="string">&#x27;express&#x27;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123; <span class="title class_">Statsig</span>, <span class="title class_">StatsigUser</span> &#125; <span class="keyword">from</span> <span class="string">&#x27;@statsig/statsig-node-core&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> statsig = <span class="keyword">new</span> <span class="title class_">Statsig</span>(process.<span class="property">env</span>.<span class="property">STATSIG_SERVER_SECRET</span>);</span><br><span class="line"><span class="keyword">await</span> statsig.<span class="title function_">initialize</span>();</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> app = <span class="title function_">express</span>();</span><br><span class="line">app.<span class="title function_">use</span>(express.<span class="title function_">json</span>());</span><br><span class="line"></span><br><span class="line">app.<span class="title function_">post</span>(<span class="string">&#x27;/api/shipping&#x27;</span>, <span class="function">(<span class="params">req, res</span>) =&gt;</span> &#123;</span><br><span class="line">  <span class="keyword">const</span> user = <span class="keyword">new</span> <span class="title class_">StatsigUser</span>(&#123;</span><br><span class="line">    <span class="attr">userID</span>: req.<span class="property">body</span>.<span class="property">userId</span>,</span><br><span class="line">    <span class="attr">country</span>: req.<span class="property">body</span>.<span class="property">country</span>,</span><br><span class="line">  &#125;);</span><br><span class="line"></span><br><span class="line">  <span class="keyword">const</span> config = statsig.<span class="title function_">getDynamicConfig</span>(user, <span class="string">&#x27;shipping_settings&#x27;</span>);</span><br><span class="line">  <span class="keyword">const</span> threshold = config.<span class="title function_">getValue</span>(<span class="string">&#x27;free_shipping_threshold&#x27;</span>, <span class="number">50</span>);</span><br><span class="line">  <span class="keyword">const</span> shipping = req.<span class="property">body</span>.<span class="property">subtotal</span> &gt;= threshold ? <span class="number">0</span> : <span class="number">5.99</span>;</span><br><span class="line"></span><br><span class="line">  res.<span class="title function_">json</span>(&#123; shipping, <span class="attr">freeShippingThreshold</span>: threshold &#125;);</span><br><span class="line">&#125;);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> server = app.<span class="title function_">listen</span>(<span class="number">3000</span>);</span><br><span class="line"></span><br><span class="line">process.<span class="title function_">on</span>(<span class="string">&#x27;SIGTERM&#x27;</span>, <span class="keyword">async</span> () =&gt; &#123;</span><br><span class="line">  <span class="keyword">await</span> statsig.<span class="title function_">shutdown</span>();</span><br><span class="line">  server.<span class="title function_">close</span>();</span><br><span class="line">&#125;);</span><br></pre></td></tr></table></figure>
+
+<p>Notice that <code>initialize()</code> is awaited once at startup, not inside the route. After that, <code>getDynamicConfig</code> is evaluated in memory, as we saw in the SDK diagram. The second argument of <code>getValue</code> is a fallback, used when the key is missing.</p>
+<p>Remember the Germany example from earlier? Add a rule to <code>shipping_settings</code> for <code>country</code> equals <code>DE</code> with <code>&#123; &quot;free_shipping_threshold&quot;: 40 &#125;</code>. The next request from a German user gets <code>40</code>, and you didn’t touch this code.</p>
+<p><code>shutdown()</code> flushes any queued events before the process exits, so you don’t lose the last batch.</p>
+<p>If you’re using Next.js, there’s one more setting to check: the Server Core SDK ships native binaries, so add <code>@statsig/statsig-node-core</code> to <code>serverExternalPackages</code> in <code>next.config.js</code>.</p>
+<h3 id="4-Run-the-experiment-and-log-events"><a href="#4-Run-the-experiment-and-log-events" class="headerlink" title="4. Run the experiment and log events"></a>4. Run the experiment and log events</h3><p>The gate answers “is it safe?”. The experiment answers “is it better?”. Let’s switch the checkout to read the experiment and log a purchase event:</p>
+<figure class="highlight tsx"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> &#123; useExperiment, useStatsigClient &#125; <span class="keyword">from</span> <span class="string">&#x27;@statsig/react-bindings&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">export</span> <span class="keyword">default</span> <span class="keyword">function</span> <span class="title function_">Checkout</span>(<span class="params"></span>) &#123;</span><br><span class="line">  <span class="keyword">const</span> &#123; client &#125; = <span class="title function_">useStatsigClient</span>();</span><br><span class="line">  <span class="keyword">const</span> experiment = <span class="title function_">useExperiment</span>(<span class="string">&#x27;one_page_checkout_test&#x27;</span>);</span><br><span class="line">  <span class="keyword">const</span> layout = experiment.<span class="title function_">get</span>(<span class="string">&#x27;layout&#x27;</span>, <span class="string">&#x27;multi_step&#x27;</span>);</span><br><span class="line"></span><br><span class="line">  <span class="keyword">async</span> <span class="keyword">function</span> <span class="title function_">handlePlaceOrder</span>(<span class="params">order</span>) &#123;</span><br><span class="line">    <span class="keyword">await</span> <span class="title function_">submitOrder</span>(order);</span><br><span class="line"></span><br><span class="line">    client.<span class="title function_">logEvent</span>(&#123;</span><br><span class="line">      <span class="attr">eventName</span>: <span class="string">&#x27;purchase&#x27;</span>,</span><br><span class="line">      <span class="attr">value</span>: order.<span class="property">total</span>,</span><br><span class="line">      <span class="attr">metadata</span>: &#123; <span class="attr">order_id</span>: order.<span class="property">id</span>, <span class="attr">items</span>: <span class="title class_">String</span>(order.<span class="property">items</span>.<span class="property">length</span>) &#125;,</span><br><span class="line">    &#125;);</span><br><span class="line">  &#125;</span><br><span class="line"></span><br><span class="line">  <span class="keyword">return</span> layout === <span class="string">&#x27;one_page&#x27;</span></span><br><span class="line">    ? <span class="language-xml"><span class="tag">&lt;<span class="name">OnePageCheckout</span> <span class="attr">onPlaceOrder</span>=<span class="string">&#123;handlePlaceOrder&#125;</span> /&gt;</span></span></span><br><span class="line">    : <span class="language-xml"><span class="tag">&lt;<span class="name">MultiStepCheckout</span> <span class="attr">onPlaceOrder</span>=<span class="string">&#123;handlePlaceOrder&#125;</span> /&gt;</span></span>;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Two things happen here. Reading the experiment logs an <strong>exposure</strong>: Statsig records that this user saw <code>one_page</code> or <code>multi_step</code>. Then <code>logEvent</code> records the <code>purchase</code>. Statsig joins both by <code>userID</code> to compute the purchase rate in each group.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/statsig/statsig-experiment.svg" alt="Users are split into control and test by hashing their userID; exposures and purchase events feed Pulse" style="width:960px;"/></div><span class="image-caption">Users are split into control and test by hashing their userID; exposures and purchase events feed Pulse</span></div>
+
+<p>The numbers in the Pulse panel are illustrative, but they show how to read it. Each bar is a confidence interval for the difference between Test and Control:</p>
+<ul>
+<li><strong>purchase rate</strong> sits entirely to the right of 0%, so the one-page checkout likely increased purchases.</li>
+<li><strong>checkout errors</strong> crosses 0%, so we can’t tell it apart from noise yet.</li>
+<li><strong>page load time</strong> got worse. Here, worse is a guardrail warning: you may want to optimize the page before shipping it to everyone.</li>
+</ul>
+<p>Once the results are clear, ship the winning variant in the console, then remove the experiment and gate checks from your code. Statsig’s <a target="_blank" rel="noopener" href="https://docs.statsig.com/feature-flags/feature-flags-lifecycle">feature gate lifecycle</a> tools help you find gates that are ready to clean up.</p>
+<h2 id="Testing-tips"><a href="#Testing-tips" class="headerlink" title="Testing tips"></a>Testing tips</h2><p>A few things make the integration easier to verify:</p>
+<ul>
+<li>Use <strong>overrides</strong> in the gate or experiment settings to force your own <code>userID</code> into a specific variant while you test.</li>
+<li>Set the environment tier, such as <code>development</code> or <code>staging</code>, in the SDK options. Rules can be limited to certain environments, so test traffic doesn’t mix with production results.</li>
+<li>Each gate and experiment shows recent exposures in the console. If you don’t see yours, check the key, the entity name and the <code>userID</code> you passed.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Statsig puts the release decision and its measurement in one place. Gates let you roll out and roll back without a deploy, Dynamic Configs move values out of code, and experiments with Pulse tell you whether a change helped. Client SDKs fetch values for one user; server SDKs evaluate everything locally.</p>
+<p>For your next risky change, start small: wrap it in one feature gate, pass a stable <code>userID</code>, and log the one event that defines success. Once that works, turning the rollout into an experiment is a console change, not a rewrite.</p>
+</div>
+    <div class="chips">
+  
+    <a href="/tags/JavaScript/">JavaScript</a>
+  
+    <a href="/tags/React/">React</a>
+  
+    <a href="/tags/Statsig/">Statsig</a>
+  
+    <a href="/tags/Feature-Flags/">Feature Flags</a>
+  
+    <a href="/tags/A-B-Testing/">A/B Testing</a>
+  
+</div>
+
+    
+    
+    <div class="neighbors">
+      <a href="/2026/08/13/hyperframes-html-to-video-with-ai-agent-skills/"><small>&larr; Previous</small><br>HyperFrames: Turning HTML into Video with AI Agent Skills</a>
+      <a href="/2026/02/11/ai-agent-vs-ai-workflow/"><small>Next &rarr;</small><br>AI Agent vs. AI Workflow: What to Build and When</a>
+    </div>
+  </article>
+  
+    <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-is-Statsig"><span class="toc-text">What is Statsig?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Main-features"><span class="toc-text">Main features</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Feature-Gates"><span class="toc-text">Feature Gates</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Dynamic-Configs"><span class="toc-text">Dynamic Configs</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Experiments-and-Layers"><span class="toc-text">Experiments and Layers</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Pulse-and-product-analytics"><span class="toc-text">Pulse and product analytics</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#More-tools-worth-knowing"><span class="toc-text">More tools worth knowing</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-should-you-use-Statsig"><span class="toc-text">When should you use Statsig?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-the-SDKs-work"><span class="toc-text">How the SDKs work</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Integrating-Statsig-a-checkout-example"><span class="toc-text">Integrating Statsig: a checkout example</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-Create-the-project-and-keys"><span class="toc-text">1. Create the project and keys</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-Check-a-gate-in-React"><span class="toc-text">2. Check a gate in React</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-Read-a-Dynamic-Config-in-Node-js"><span class="toc-text">3. Read a Dynamic Config in Node.js</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-Run-the-experiment-and-log-events"><span class="toc-text">4. Run the experiment and log events</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Testing-tips"><span class="toc-text">Testing tips</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>
