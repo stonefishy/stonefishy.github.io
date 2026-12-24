@@ -6,6 +6,9 @@ document.querySelector('#appearance').addEventListener('click', () => {
   localStorage.setItem('appearance', root.dataset.theme);
 });
 
+const currentMenu = document.querySelector('.menu [aria-current]');
+if (currentMenu) currentMenu.parentElement.scrollLeft = currentMenu.offsetLeft - currentMenu.parentElement.offsetLeft - 8;
+
 function setupReading() {
   const progress = document.querySelector('progress');
   const outline = document.querySelector('aside details');

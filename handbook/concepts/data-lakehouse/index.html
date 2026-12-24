@@ -1,0 +1,182 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Lakehouse | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what a data lakehouse is, how an open table format adds snapshots, schema changes and deletes to Parquet files, and when a lakehouse is worth the extra moving parts.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Data Lakehouse">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/data-lakehouse/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what a data lakehouse is, how an open table format adds snapshots, schema changes and deletes to Parquet files, and when a lakehouse is worth the extra moving parts.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/lakehouse-snapshot-tree.svg">
+<meta property="article:published_time" content="2026-12-24T02:31:40.604Z">
+<meta property="article:modified_time" content="2026-12-23T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/lakehouse-snapshot-tree.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Data Lakehouse</h1>
+    
+    <div class="meta">Data &middot; Updated Dec 23, 2026</div>
+    
+    <div class="prose concepts">
+      <p>A bike-share company keeps every trip as Parquet files in object storage. The data science team reads them with Spark, and the finance team wants the same numbers in SQL. Then someone asks you to remove a test ride from yesterday’s data. Which files do you rewrite, and what happens to a query that’s reading them at that moment?</p>
+<p>A data lakehouse is the usual answer to this kind of question. In this entry we’ll look at what it is, which layer does the real work, and when it’s worth adopting.</p>
+<h2 id="What-Is-a-Data-Lakehouse"><a href="#What-Is-a-Data-Lakehouse" class="headerlink" title="What Is a Data Lakehouse?"></a>What Is a Data Lakehouse?</h2><p>A data lakehouse is a data architecture that stores tables as open files in low-cost object storage, like a data lake, and adds the table management features you’d expect from a data warehouse: transactions, schemas, deletes and updates, and consistent reads. Several engines can then query the same tables without copying the data into each one.</p>
+<p>The term became widely known through the 2021 paper <a target="_blank" rel="noopener" href="https://www.cidrdb.org/cidr2021/papers/cidr2021_paper17.pdf">Lakehouse: A New Generation of Open Platforms</a>. The key idea is that the missing warehouse features don’t have to come from a separate database. They can come from an <em>open table format</em>, a specification for metadata files that describe which data files make up a table at each point in time. The three common formats are <a target="_blank" rel="noopener" href="https://iceberg.apache.org/">Apache Iceberg</a>, Delta Lake and Apache Hudi.</p>
+<p>The problem it solves is the gap between two older designs. You can read more about that gap in <a href="/2020/06/13/data-lake-vs-data-warehouse/">Data Lake vs Data Warehouse</a>.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>A plain data lake is cheap and flexible, but a folder of Parquet files isn’t a table. Three questions show the gap:</p>
+<ul>
+<li><strong>Who sees a half-written change?</strong> If a job writes 40 files and fails after 25, readers that list the folder see partial data.</li>
+<li><strong>How do you delete one row?</strong> Parquet files are immutable. Removing a single trip means rewriting a file and making sure every reader switches to the new one at the same time.</li>
+<li><strong>What happens when a column is added?</strong> Old files don’t have it. Each engine must agree on what the column is called, what type it has and what older rows return.</li>
+</ul>
+<p>A data warehouse answers all three, but it usually stores data in its own format, and other engines must export or copy it first. Many teams ended up with both: a lake for raw data and machine learning, a warehouse for reporting, and pipelines that keep two copies in step.</p>
+<p>A lakehouse keeps one copy in an open format and moves the table logic into metadata that any compatible engine can read.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Spark, Trino and DuckDB read the same table through a catalog and a table format that sit on top of Parquet files in object storage.">
+  
+    
+      <rect x="14" y="8" width="88" height="28" rx="6"/>
+      <text x="58" y="27">Spark</text>
+    
+      <rect x="116" y="8" width="88" height="28" rx="6"/>
+      <text x="160" y="27">Trino</text>
+    
+      <rect x="218" y="8" width="88" height="28" rx="6"/>
+      <text x="262" y="27">DuckDB</text>
+    
+    <path d="M58 36v10m102-10v10m102-10v10"/>
+    <rect x="14" y="46" width="292" height="28" rx="6"/>
+    <text x="160" y="65">Catalog: current metadata</text>
+    <rect x="14" y="82" width="292" height="28" rx="6" stroke-dasharray="5 4"/>
+    <text x="160" y="101">Table format: snapshots, schema</text>
+    <rect x="14" y="118" width="292" height="28" rx="6"/>
+    <text x="160" y="137">Parquet files in object storage</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the layers from the bottom up:</p>
+<ul>
+<li><strong>Object storage</strong> holds the data files, usually Parquet. Amazon S3, Azure Data Lake Storage and Google Cloud Storage are typical choices. If you want a refresher on the file format, see <a href="/2020/05/11/apache-parquet-efficient-storage-format/">Apache Parquet</a>.</li>
+<li><strong>The table format</strong> writes metadata next to the data: the schema, the partition layout and a list of <em>snapshots</em>. Each snapshot is a complete list of the files in the table at one commit.</li>
+<li><strong>The catalog</strong> stores one pointer per table: the location of its current metadata file. AWS Glue Data Catalog, an Iceberg REST catalog and Unity Catalog are examples.</li>
+<li><strong>Engines</strong> such as Spark, Trino, Flink, Athena and DuckDB read the pointer, follow the metadata and read only the files they need.</li>
+</ul>
+<p>The dashed layer in the diagram is what turns files into a table. Let’s take a closer look at it, using Iceberg as the example:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/lakehouse-snapshot-tree.svg" alt="The catalog points to metadata.json which lists snapshots. The current snapshot and the snapshot before the delete point to manifests that list Parquet files and they share the day-two file" style="width:640px;"/></div><span class="image-caption">The catalog points to metadata.json which lists snapshots. The current snapshot and the snapshot before the delete point to manifests that list Parquet files and they share the day-two file</span></div>
+
+<p>Notice that a commit never edits a file in place. A writer creates new data files, writes new metadata and then asks the catalog to swap the pointer from the old metadata file to the new one. That swap is atomic. If two writers try at the same time, one of them fails the check and retries, so readers always see either the old snapshot or the new one, never a mix.</p>
+<p>This design gives you a few features almost for free:</p>
+<ul>
+<li><strong>Time travel</strong>: an older snapshot still lists its files, so you can query the table as it was.</li>
+<li><strong>Schema evolution</strong>: columns are tracked by ID rather than by name or position, so adding or renaming a column doesn’t require rewriting old files.</li>
+<li><strong>Row-level changes</strong>: deletes and updates either rewrite the affected files or write small delete files that readers apply.</li>
+</ul>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s reproduce the bike-share scenario with <a target="_blank" rel="noopener" href="https://py.iceberg.apache.org/">PyIceberg</a>. It uses a SQLite file as the catalog and a local folder as the warehouse, so you don’t need a cloud account or a Spark cluster. The example was checked with Python 3.12, PyIceberg 0.12.0 and PyArrow 27.0.0.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">pip install <span class="string">&quot;pyiceberg[sql-sqlite,pyarrow]&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>Save the following as <code>trips.py</code> and run it from an empty folder:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> pathlib <span class="keyword">import</span> Path</span><br><span class="line"></span><br><span class="line"><span class="keyword">import</span> pyarrow <span class="keyword">as</span> pa</span><br><span class="line"><span class="keyword">import</span> pyarrow.dataset <span class="keyword">as</span> ds</span><br><span class="line"><span class="keyword">from</span> pyiceberg.catalog.sql <span class="keyword">import</span> SqlCatalog</span><br><span class="line"><span class="keyword">from</span> pyiceberg.types <span class="keyword">import</span> StringType</span><br><span class="line"></span><br><span class="line">warehouse = Path(<span class="string">&quot;warehouse&quot;</span>).absolute()</span><br><span class="line">warehouse.mkdir(exist_ok=<span class="literal">True</span>)</span><br><span class="line">catalog = SqlCatalog(</span><br><span class="line">    <span class="string">&quot;local&quot;</span>,</span><br><span class="line">    uri=<span class="string">f&quot;sqlite:///<span class="subst">&#123;warehouse / <span class="string">&#x27;catalog.db&#x27;</span>&#125;</span>&quot;</span>,</span><br><span class="line">    warehouse=<span class="string">f&quot;file://<span class="subst">&#123;warehouse&#125;</span>&quot;</span>,</span><br><span class="line">)</span><br><span class="line">catalog.create_namespace_if_not_exists(<span class="string">&quot;bikeshare&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># Day 1: three trips land in the lake.</span></span><br><span class="line">day1 = pa.table(&#123;</span><br><span class="line">    <span class="string">&quot;trip_id&quot;</span>: pa.array([<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>], pa.int64()),</span><br><span class="line">    <span class="string">&quot;station&quot;</span>: [<span class="string">&quot;Harbor&quot;</span>, <span class="string">&quot;Museum&quot;</span>, <span class="string">&quot;Harbor&quot;</span>],</span><br><span class="line">    <span class="string">&quot;minutes&quot;</span>: pa.array([<span class="number">12</span>, <span class="number">7</span>, <span class="number">25</span>], pa.int32()),</span><br><span class="line">&#125;)</span><br><span class="line">trips = catalog.create_table(<span class="string">&quot;bikeshare.trips&quot;</span>, schema=day1.schema)</span><br><span class="line">trips.append(day1)</span><br><span class="line">first_snapshot = trips.current_snapshot().snapshot_id</span><br><span class="line"></span><br><span class="line"><span class="comment"># Day 2: the app starts sending bike_type, and trip 2 turns out to be a test ride.</span></span><br><span class="line"><span class="keyword">with</span> trips.update_schema() <span class="keyword">as</span> update:</span><br><span class="line">    update.add_column(<span class="string">&quot;bike_type&quot;</span>, StringType())</span><br><span class="line">trips.append(pa.table(&#123;</span><br><span class="line">    <span class="string">&quot;trip_id&quot;</span>: pa.array([<span class="number">4</span>, <span class="number">5</span>], pa.int64()),</span><br><span class="line">    <span class="string">&quot;station&quot;</span>: [<span class="string">&quot;Museum&quot;</span>, <span class="string">&quot;Park&quot;</span>],</span><br><span class="line">    <span class="string">&quot;minutes&quot;</span>: pa.array([<span class="number">9</span>, <span class="number">31</span>], pa.int32()),</span><br><span class="line">    <span class="string">&quot;bike_type&quot;</span>: [<span class="string">&quot;electric&quot;</span>, <span class="string">&quot;classic&quot;</span>],</span><br><span class="line">&#125;))</span><br><span class="line">trips.delete(delete_filter=<span class="string">&quot;trip_id == 2&quot;</span>)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">show</span>(<span class="params">label, table</span>):</span><br><span class="line">    <span class="built_in">print</span>(label)</span><br><span class="line">    <span class="keyword">for</span> row <span class="keyword">in</span> <span class="built_in">sorted</span>(table.to_pylist(), key=<span class="keyword">lambda</span> r: r[<span class="string">&quot;trip_id&quot;</span>]):</span><br><span class="line">        <span class="built_in">print</span>(<span class="string">&quot;  &quot;</span>, row)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Snapshots:&quot;</span>, <span class="built_in">len</span>(trips.snapshots()))</span><br><span class="line">show(<span class="string">&quot;Current table:&quot;</span>, trips.scan().to_arrow())</span><br><span class="line">old = trips.scan(snapshot_id=first_snapshot).to_arrow()</span><br><span class="line">show(<span class="string">&quot;As of the first snapshot:&quot;</span>, old)</span><br><span class="line"></span><br><span class="line">data_dir = warehouse / <span class="string">&quot;bikeshare&quot;</span> / <span class="string">&quot;trips&quot;</span> / <span class="string">&quot;data&quot;</span></span><br><span class="line">raw = ds.dataset(data_dir, <span class="built_in">format</span>=<span class="string">&quot;parquet&quot;</span>).to_table()</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Rows in raw Parquet files:&quot;</span>, raw.num_rows)</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">Snapshots: 3</span><br><span class="line">Current table:</span><br><span class="line">   &#123;&#x27;trip_id&#x27;: 1, &#x27;station&#x27;: &#x27;Harbor&#x27;, &#x27;minutes&#x27;: 12, &#x27;bike_type&#x27;: None&#125;</span><br><span class="line">   &#123;&#x27;trip_id&#x27;: 3, &#x27;station&#x27;: &#x27;Harbor&#x27;, &#x27;minutes&#x27;: 25, &#x27;bike_type&#x27;: None&#125;</span><br><span class="line">   &#123;&#x27;trip_id&#x27;: 4, &#x27;station&#x27;: &#x27;Museum&#x27;, &#x27;minutes&#x27;: 9, &#x27;bike_type&#x27;: &#x27;electric&#x27;&#125;</span><br><span class="line">   &#123;&#x27;trip_id&#x27;: 5, &#x27;station&#x27;: &#x27;Park&#x27;, &#x27;minutes&#x27;: 31, &#x27;bike_type&#x27;: &#x27;classic&#x27;&#125;</span><br><span class="line">As of the first snapshot:</span><br><span class="line">   &#123;&#x27;trip_id&#x27;: 1, &#x27;station&#x27;: &#x27;Harbor&#x27;, &#x27;minutes&#x27;: 12&#125;</span><br><span class="line">   &#123;&#x27;trip_id&#x27;: 2, &#x27;station&#x27;: &#x27;Museum&#x27;, &#x27;minutes&#x27;: 7&#125;</span><br><span class="line">   &#123;&#x27;trip_id&#x27;: 3, &#x27;station&#x27;: &#x27;Harbor&#x27;, &#x27;minutes&#x27;: 25&#125;</span><br><span class="line">Rows in raw Parquet files: 7</span><br></pre></td></tr></table></figure>
+
+<p>The three snapshots come from the two appends and the delete. Adding a column changes the schema but doesn’t create a snapshot. There are three more things to notice in the output.</p>
+<p>First, the day-one rows return <code>None</code> for <code>bike_type</code>. Nobody rewrote the old file; the schema in the metadata simply says the column didn’t exist when it was written.</p>
+<p>Second, the first snapshot still shows trip 2 and has no <code>bike_type</code> column. That’s time travel: the old snapshot is still in the metadata and still points to the original file.</p>
+<p>Third, reading the <code>data</code> folder directly returns 7 rows, not 4. The delete wrote a new copy of the day-one file without trip 2, but the original file stays on disk because the older snapshots still reference it. Only the table metadata knows which files belong to the current version. This is exactly why every engine must go through the catalog instead of listing folders.</p>
+<p>Run the script again in the same folder and <code>create_table</code> will fail because the table already exists. Delete the <code>warehouse</code> folder to start over.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>A lakehouse fits when the same data has several consumers: a Spark job building features, analysts running SQL and a dashboard reading aggregates. It also fits when you need row-level deletes for privacy requests, a reproducible view of last month’s data for an audit or a model, or when you want to avoid locking your data into one engine. Managed services now handle much of the upkeep. <a target="_blank" rel="noopener" href="https://aws.amazon.com/s3/features/tables/">Amazon S3 Tables</a>, for example, store Iceberg tables and run compaction and snapshot cleanup for you.</p>
+<p>It’s a poor fit for small data that a single PostgreSQL database or a <a href="/2023/11/19/a-fast-in-process-analytical-database-duckdb/">DuckDB</a> file handles easily, and for low-latency transactional workloads. A lakehouse table is optimized for scanning many rows, not for thousands of single-row updates per second.</p>
+<p>Here are the pitfalls to check:</p>
+<ul>
+<li><strong>Small files.</strong> Streaming writes and frequent commits create many tiny files and slow reads. Schedule compaction, or use a service that runs it.</li>
+<li><strong>Snapshot growth.</strong> Old snapshots keep old files alive, as the example showed. Expire snapshots you no longer need and remove orphan files, or storage grows without limit.</li>
+<li><strong>One catalog.</strong> If two engines register the same table in different catalogs, they’ll follow different pointers and disagree about the current version. Pick one catalog per table.</li>
+<li><strong>Engine support.</strong> Not every engine supports every feature or format version. Check row-level deletes and newer spec versions against each engine you use. For an example of tool support lagging behind, see <a href="/2024/10/09/aws-glue-iceberg-tables-schema-can-t-be-updated-with-pulumi/">AWS Glue Iceberg tables schema can’t be updated with Pulumi</a>.</li>
+<li><strong>Layout.</strong> Partition by columns you filter on, such as the trip date, and avoid high-cardinality partitions such as trip ID.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A data lakehouse keeps data as open files in object storage and lets a table format such as Iceberg add snapshots, schema changes and row-level changes on top. The catalog pointer and the metadata decide what the table contains; the files alone don’t.</p>
+<p>Start by putting one shared dataset into an Iceberg table and querying it from two engines. If you need background on the format itself, read <a href="/2020/05/23/what-is-apache-iceberg/">Apache Iceberg</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://iceberg.apache.org/spec/">Apache Iceberg table specification</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Data-Lakehouse"><span class="toc-text">What Is a Data Lakehouse?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;,&#34;Testing&#34;:&#34;Testing&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

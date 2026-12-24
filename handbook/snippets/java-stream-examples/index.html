@@ -13,7 +13,7 @@
 <meta property="og:description" content="Sum each customer&#39;s paid orders with Collectors.toMap, then rank the totals with a tie-breaking comparator.">
 <meta property="og:locale">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/stream-orders.svg">
-<meta property="article:published_time" content="2026-12-23T03:13:21.125Z">
+<meta property="article:published_time" content="2026-12-24T02:31:40.606Z">
 <meta property="article:modified_time" content="2025-06-24T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
@@ -47,6 +47,8 @@
         
           <a href="/handbook/" aria-current="true">Handbook</a>
         
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
           <a href="/about/" >About</a>
         
       </div>
@@ -77,6 +79,41 @@
 
       
       
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>4 orders, 1 unpaid
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>3 paid orders
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Ada: 350 + 250 = 600
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>[Ada=600, Ben=600]
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
       <h2 id="Sum-by-Customer"><a href="#Sum-by-Customer" class="headerlink" title="Sum by Customer"></a>Sum by Customer</h2><p>Open <code>jshell</code> with JDK 17 or later and paste the following. Amounts are in cents so we can add them as integers.</p>
 <figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> java.util.*;</span><br><span class="line"><span class="keyword">import</span> java.util.stream.Collectors;</span><br><span class="line"></span><br><span class="line"><span class="keyword">record</span> <span class="title class_">Order</span><span class="params">(String customer, <span class="type">long</span> cents, <span class="type">boolean</span> paid)</span> &#123;&#125;</span><br><span class="line"><span class="type">var</span> <span class="variable">orders</span> <span class="operator">=</span> List.of(</span><br><span class="line">    <span class="keyword">new</span> <span class="title class_">Order</span>(<span class="string">&quot;Ada&quot;</span>, <span class="number">350</span>, <span class="literal">true</span>),</span><br><span class="line">    <span class="keyword">new</span> <span class="title class_">Order</span>(<span class="string">&quot;Ben&quot;</span>, <span class="number">600</span>, <span class="literal">true</span>),</span><br><span class="line">    <span class="keyword">new</span> <span class="title class_">Order</span>(<span class="string">&quot;Ada&quot;</span>, <span class="number">250</span>, <span class="literal">true</span>),</span><br><span class="line">    <span class="keyword">new</span> <span class="title class_">Order</span>(<span class="string">&quot;Cy&quot;</span>, <span class="number">900</span>, <span class="literal">false</span>)</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line"><span class="type">var</span> <span class="variable">totals</span> <span class="operator">=</span> orders.stream().filter(Order::paid).collect(</span><br><span class="line">    Collectors.toMap(Order::customer, Order::cents, Math::addExact));</span><br><span class="line">System.out.println(totals.get(<span class="string">&quot;Ada&quot;</span>));</span><br></pre></td></tr></table></figure>
 
