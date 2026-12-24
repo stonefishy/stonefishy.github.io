@@ -5,19 +5,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kubernetes | Andrewsy&#39;s Space</title>
-  <meta name="description" content="Check kubectl context, trace a Service to Pods and diagnose failed rollouts.">
+  <meta name="description" content="Look up what each Kubernetes object does, the kubectl commands that go with it, and how to trace a Service to its Pods.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Kubernetes">
 <meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/kubernetes/index.html">
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
-<meta property="og:description" content="Check kubectl context, trace a Service to Pods and diagnose failed rollouts.">
+<meta property="og:description" content="Look up what each Kubernetes object does, the kubectl commands that go with it, and how to trace a Service to its Pods.">
 <meta property="og:locale" content="en_US">
-<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/service-endpoints.svg">
-<meta property="article:published_time" content="2026-12-24T15:13:02.279Z">
-<meta property="article:modified_time" content="2026-07-09T00:00:00.000Z">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/kubernetes-objects.svg">
+<meta property="article:published_time" content="2026-12-24T16:24:52.075Z">
+<meta property="article:modified_time" content="2026-12-24T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/service-endpoints.svg">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/kubernetes-objects.svg">
   <link rel="icon" href="/fish.svg">
   <link rel="alternate" type="application/atom+xml" href="/atom.xml">
   <script>
@@ -70,60 +70,510 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
     <h1>Kubernetes</h1>
     
-    <div class="meta">Containers &middot; Updated Jul 9, 2026</div>
+    <div class="meta">Containers &middot; Updated Dec 24, 2026</div>
     
     <div class="prose cheat-sheets">
-      <p>All three Pods are <code>Running</code>, but you still can’t reach your application through the Service. Let’s check which Pods the Service actually sends traffic to.</p>
+      <p>You’ve seen Deployments, ReplicaSets, Services and Ingresses in the same YAML file. Which one actually runs your container, and which one only routes traffic to it? This sheet explains each Kubernetes object in one line, lists the <code>kubectl</code> commands you’ll use with it, and ends with a quick way to trace a broken Service.</p>
+<p>The examples use the namespace <code>demo</code> and an app labelled <code>app=web</code>. Replace them with your own names.</p>
 
       
       
-      <h2 id="Confirm-the-target"><a href="#Confirm-the-target" class="headerlink" title="Confirm the target"></a>Confirm the target</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">kubectl config current-context</span><br><span class="line">kubectl get namespaces</span><br><span class="line">kubectl get deploy,svc,pods -n demo -o wide</span><br></pre></td></tr></table></figure>
+      <h2 id="How-the-Pieces-Fit"><a href="#How-the-Pieces-Fit" class="headerlink" title="How the Pieces Fit"></a>How the Pieces Fit</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/kubernetes-objects.svg" alt="Request path from client through Ingress controller and Service to Pods" style="width:680px;"/></div><span class="image-caption">Request path from client through Ingress controller and Service to Pods</span></div>
 
-<p>Check that you’re connected to the right cluster. Replace <code>demo</code> with your namespace and <code>web</code> with the names of your Deployment and Service.</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/service-endpoints.svg" alt="Deployment and Service paths to matching Pods" style="width:580px;"/></div><span class="image-caption">Deployment and Service paths to matching Pods</span></div>
-
-<p>Notice that the Deployment and the Service can both be called <code>web</code> and still have no Pods in common. The Deployment maintains replicas. The Service finds its endpoints by matching labels on the Pods.</p>
-<h2 id="Follow-a-failed-request"><a href="#Follow-a-failed-request" class="headerlink" title="Follow a failed request"></a>Follow a failed request</h2><table>
+<p>Notice the two separate paths. The top path carries traffic: the Ingress controller follows routing rules and forwards requests to a Service, which picks Pods by label. The bottom path keeps Pods alive: a Deployment creates a ReplicaSet, which keeps the requested number of Pods running. The only link between the two paths is the label <code>app=web</code>.</p>
+<h2 id="Cluster-Architecture"><a href="#Cluster-Architecture" class="headerlink" title="Cluster Architecture"></a>Cluster Architecture</h2><table>
 <thead>
 <tr>
-<th>Check</th>
+<th>Component</th>
+<th>Runs on</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>kube-apiserver</td>
+<td>Control plane</td>
+<td>The front door of the cluster. <code>kubectl</code> and every controller talk to it.</td>
+</tr>
+<tr>
+<td>etcd</td>
+<td>Control plane</td>
+<td>Key-value store holding the cluster state. Back it up.</td>
+</tr>
+<tr>
+<td>kube-scheduler</td>
+<td>Control plane</td>
+<td>Picks a Node for each new Pod based on resources, affinity and taints.</td>
+</tr>
+<tr>
+<td>kube-controller-manager</td>
+<td>Control plane</td>
+<td>Runs the controllers that keep the actual state matching the desired state.</td>
+</tr>
+<tr>
+<td>cloud-controller-manager</td>
+<td>Control plane</td>
+<td>Talks to the cloud provider for load balancers, routes and node lifecycle.</td>
+</tr>
+<tr>
+<td>kubelet</td>
+<td>Every Node</td>
+<td>Starts the Pod’s containers and reports their health.</td>
+</tr>
+<tr>
+<td>kube-proxy</td>
+<td>Every Node</td>
+<td>Programs Service routing rules on the Node. Some network plugins replace it.</td>
+</tr>
+<tr>
+<td>Container runtime</td>
+<td>Every Node</td>
+<td>Runs containers, for example containerd or CRI-O.</td>
+</tr>
+<tr>
+<td>CoreDNS</td>
+<td>Cluster add-on</td>
+<td>Resolves names such as <code>web.demo.svc.cluster.local</code>.</td>
+</tr>
+</tbody></table>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">kubectl cluster-info</span><br><span class="line">kubectl get nodes -o wide</span><br><span class="line">kubectl get pods -n kube-system</span><br></pre></td></tr></table></figure>
+
+<h2 id="Workloads"><a href="#Workloads" class="headerlink" title="Workloads"></a>Workloads</h2><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pod</td>
+<td>The smallest deployable unit: one or more containers sharing a network namespace and volumes. Pods are disposable.</td>
+<td><code>kubectl get pods -n demo -o wide</code><br><code>kubectl describe pod POD -n demo</code></td>
+</tr>
+<tr>
+<td>ReplicaSet</td>
+<td>Keeps a set number of identical Pods running. You rarely create one directly.</td>
+<td><code>kubectl get rs -n demo</code></td>
+</tr>
+<tr>
+<td>Deployment</td>
+<td>Manages ReplicaSets to give stateless apps rolling updates and rollbacks.</td>
+<td><code>kubectl rollout status deploy/web -n demo</code><br><code>kubectl rollout undo deploy/web -n demo</code></td>
+</tr>
+<tr>
+<td>StatefulSet</td>
+<td>Pods with stable names (<code>db-0</code>, <code>db-1</code>) and their own persistent volumes, started in order.</td>
+<td><code>kubectl get sts -n demo</code></td>
+</tr>
+<tr>
+<td>DaemonSet</td>
+<td>Runs one Pod on every (or every matching) Node, such as a log or monitoring agent.</td>
+<td><code>kubectl get ds -A</code></td>
+</tr>
+<tr>
+<td>Job</td>
+<td>Runs Pods until a task completes successfully.</td>
+<td><code>kubectl create job once --image=busybox -- date</code></td>
+</tr>
+<tr>
+<td>CronJob</td>
+<td>Creates a Job on a cron schedule.</td>
+<td><code>kubectl create job manual --from=cronjob/report -n demo</code></td>
+</tr>
+<tr>
+<td>Init and sidecar containers</td>
+<td>Init containers run to completion before the app starts; sidecar containers run alongside it, such as a proxy.</td>
+<td><code>kubectl logs POD -c CONTAINER -n demo</code></td>
+</tr>
+<tr>
+<td>HorizontalPodAutoscaler</td>
+<td>Changes a workload’s replica count based on CPU, memory or custom metrics.</td>
+<td><code>kubectl autoscale deploy/web --min=2 --max=10 --cpu-percent=70 -n demo</code><br><code>kubectl get hpa -n demo</code></td>
+</tr>
+</tbody></table>
+<h2 id="Networking"><a href="#Networking" class="headerlink" title="Networking"></a>Networking</h2><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Service</td>
+<td>A stable virtual IP and DNS name in front of Pods selected by label.</td>
+<td><code>kubectl get svc -n demo</code><br><code>kubectl expose deploy/web --port=80 --target-port=8080 -n demo</code></td>
+</tr>
+<tr>
+<td>ClusterIP</td>
+<td>The default Service type, reachable only inside the cluster.</td>
+<td><code>kubectl port-forward svc/web 8080:80 -n demo</code></td>
+</tr>
+<tr>
+<td>NodePort</td>
+<td>Opens the same port (30000–32767 by default) on every Node.</td>
+<td><code>kubectl get svc web -n demo -o wide</code></td>
+</tr>
+<tr>
+<td>LoadBalancer</td>
+<td>Asks the cloud provider for an external load balancer.</td>
+<td><code>kubectl get svc web -n demo -w</code></td>
+</tr>
+<tr>
+<td>Headless Service</td>
+<td><code>clusterIP: None</code>; DNS returns the Pod IPs directly. Used with StatefulSets.</td>
+<td><code>kubectl get svc -n demo</code></td>
+</tr>
+<tr>
+<td>EndpointSlice</td>
+<td>The list of ready Pod addresses behind a Service. It replaces the deprecated Endpoints API.</td>
+<td><code>kubectl get endpointslices -n demo -l kubernetes.io/service-name=web</code></td>
+</tr>
+<tr>
+<td>Ingress</td>
+<td>HTTP and HTTPS routing rules by host and path. The API is frozen; Kubernetes recommends Gateway API for new work.</td>
+<td><code>kubectl get ingress -n demo</code><br><code>kubectl describe ingress web -n demo</code></td>
+</tr>
+<tr>
+<td>Ingress controller</td>
+<td>The proxy that reads Ingress rules and actually routes traffic. Ingress does nothing without one.</td>
+<td><code>kubectl get pods -A -l app.kubernetes.io/component=controller</code></td>
+</tr>
+<tr>
+<td>IngressClass</td>
+<td>Says which controller handles a given Ingress.</td>
+<td><code>kubectl get ingressclass</code></td>
+</tr>
+<tr>
+<td>Gateway API</td>
+<td>The successor to Ingress: <code>GatewayClass</code>, <code>Gateway</code> and route objects such as <code>HTTPRoute</code>, with roles split between platform and app teams.</td>
+<td><code>kubectl get gateway,httproute -A</code></td>
+</tr>
+<tr>
+<td>NetworkPolicy</td>
+<td>Allows or denies Pod traffic by label, namespace or IP. Your network plugin must enforce it.</td>
+<td><code>kubectl get netpol -n demo</code></td>
+</tr>
+</tbody></table>
+<h2 id="Configuration-and-Storage"><a href="#Configuration-and-Storage" class="headerlink" title="Configuration and Storage"></a>Configuration and Storage</h2><table>
+<thead>
+<tr>
+<th>Object</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ConfigMap</td>
+<td>Non-secret configuration as key-value pairs or files.</td>
+<td><code>kubectl create configmap web-config --from-file=app.yaml -n demo</code></td>
+</tr>
+<tr>
+<td>Secret</td>
+<td>Sensitive data such as passwords and tokens. Values are base64-encoded, not encrypted, unless you enable encryption at rest.</td>
+<td><code>kubectl create secret generic db --from-literal=password=CHANGE_ME -n demo</code></td>
+</tr>
+<tr>
+<td>Volume</td>
+<td>Storage mounted into a Pod’s containers, such as <code>emptyDir</code>, a ConfigMap or a PVC.</td>
+<td><code>kubectl describe pod POD -n demo</code></td>
+</tr>
+<tr>
+<td>PersistentVolume (PV)</td>
+<td>A piece of storage in the cluster, created by an admin or dynamically.</td>
+<td><code>kubectl get pv</code></td>
+</tr>
+<tr>
+<td>PersistentVolumeClaim (PVC)</td>
+<td>A Pod’s request for storage of a given size and access mode.</td>
+<td><code>kubectl get pvc -n demo</code></td>
+</tr>
+<tr>
+<td>StorageClass</td>
+<td>Describes a type of storage and provisions PVs on demand.</td>
+<td><code>kubectl get storageclass</code></td>
+</tr>
+</tbody></table>
+<h2 id="Scheduling-and-Resources"><a href="#Scheduling-and-Resources" class="headerlink" title="Scheduling and Resources"></a>Scheduling and Resources</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Node</td>
+<td>A worker machine (VM or physical) that runs Pods.</td>
+<td><code>kubectl describe node NODE</code><br><code>kubectl top nodes</code></td>
+</tr>
+<tr>
+<td>Requests and limits</td>
+<td>Requests reserve CPU and memory for scheduling; limits cap usage. Exceeding a memory limit gets the container OOMKilled.</td>
+<td><code>kubectl top pods -n demo</code></td>
+</tr>
+<tr>
+<td>Taints and tolerations</td>
+<td>A taint repels Pods from a Node unless the Pod tolerates it.</td>
+<td><code>kubectl taint nodes NODE gpu=true:NoSchedule</code></td>
+</tr>
+<tr>
+<td>Node affinity</td>
+<td>Attracts Pods to Nodes with matching labels.</td>
+<td><code>kubectl label nodes NODE disk=ssd</code></td>
+</tr>
+<tr>
+<td>Pod affinity and anti-affinity</td>
+<td>Places Pods near or away from other Pods, such as spreading replicas across zones.</td>
+<td><code>kubectl get pods -n demo -o wide</code></td>
+</tr>
+<tr>
+<td>Probes</td>
+<td>Liveness restarts a stuck container; readiness removes a Pod from Service endpoints; startup delays the other checks.</td>
+<td><code>kubectl describe pod POD -n demo</code></td>
+</tr>
+<tr>
+<td>PodDisruptionBudget</td>
+<td>Limits how many Pods can be evicted at once during voluntary disruptions such as node drains.</td>
+<td><code>kubectl get pdb -n demo</code></td>
+</tr>
+<tr>
+<td>Cordon and drain</td>
+<td>Stop scheduling to a Node, then evict its Pods for maintenance.</td>
+<td><code>kubectl cordon NODE</code><br><code>kubectl drain NODE --ignore-daemonsets</code></td>
+</tr>
+</tbody></table>
+<p><code>kubectl top</code> needs metrics-server or another metrics API in the cluster.</p>
+<h2 id="Organization-and-Access"><a href="#Organization-and-Access" class="headerlink" title="Organization and Access"></a>Organization and Access</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Namespace</td>
+<td>A scope for names and policies inside one cluster.</td>
+<td><code>kubectl get ns</code><br><code>kubectl config set-context --current --namespace=demo</code></td>
+</tr>
+<tr>
+<td>Label and selector</td>
+<td>Key-value tags on objects, and queries that match them. Services, ReplicaSets and policies all use selectors.</td>
+<td><code>kubectl get pods -l app=web --show-labels -n demo</code></td>
+</tr>
+<tr>
+<td>Annotation</td>
+<td>Non-identifying metadata read by tools and controllers.</td>
+<td><code>kubectl annotate deploy/web owner=team-a -n demo</code></td>
+</tr>
+<tr>
+<td>ServiceAccount</td>
+<td>The identity a Pod uses to call the API server.</td>
+<td><code>kubectl create token SA -n demo</code></td>
+</tr>
+<tr>
+<td>Role and ClusterRole</td>
+<td>Sets of permissions, in one namespace or cluster-wide.</td>
+<td><code>kubectl get roles,clusterroles</code></td>
+</tr>
+<tr>
+<td>RoleBinding and ClusterRoleBinding</td>
+<td>Grant a Role or ClusterRole to users, groups or ServiceAccounts.</td>
+<td><code>kubectl auth can-i list pods --as=system:serviceaccount:demo:SA -n demo</code></td>
+</tr>
+<tr>
+<td>ResourceQuota and LimitRange</td>
+<td>Cap total resources in a namespace; set default and maximum requests per container.</td>
+<td><code>kubectl describe quota -n demo</code></td>
+</tr>
+<tr>
+<td>Pod Security Standards</td>
+<td>Privileged, baseline and restricted levels enforced per namespace by labels.</td>
+<td><code>kubectl label ns demo pod-security.kubernetes.io/enforce=restricted</code></td>
+</tr>
+<tr>
+<td>CustomResourceDefinition</td>
+<td>Adds your own object types to the Kubernetes API.</td>
+<td><code>kubectl get crd</code></td>
+</tr>
+<tr>
+<td>Operator</td>
+<td>A controller that manages an app through custom resources, such as a database operator.</td>
+<td><code>kubectl api-resources --api-group=GROUP</code></td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Objects"><a href="#Commonly-Confused-Objects" class="headerlink" title="Commonly Confused Objects"></a>Commonly Confused Objects</h2><table>
+<thead>
+<tr>
+<th>Objects</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pod &#x2F; ReplicaSet &#x2F; Deployment</td>
+<td>A Pod runs containers; a ReplicaSet keeps N Pods; a Deployment manages ReplicaSets for rollouts. Create Deployments.</td>
+</tr>
+<tr>
+<td>Deployment &#x2F; StatefulSet</td>
+<td>Interchangeable Pods sharing storage; Pods with stable identity and their own volumes.</td>
+</tr>
+<tr>
+<td>DaemonSet &#x2F; Deployment</td>
+<td>One Pod per Node; a chosen number of Pods anywhere.</td>
+</tr>
+<tr>
+<td>Service &#x2F; Ingress</td>
+<td>Service is a stable address for Pods at layer 4; Ingress is HTTP routing by host and path in front of Services.</td>
+</tr>
+<tr>
+<td>Ingress &#x2F; Ingress controller &#x2F; Gateway API</td>
+<td>Ingress is the rules; the controller is the proxy that applies them; Gateway API is the newer, more expressive replacement.</td>
+</tr>
+<tr>
+<td>ConfigMap &#x2F; Secret</td>
+<td>Plain configuration; sensitive values with tighter access control.</td>
+</tr>
+<tr>
+<td>PV &#x2F; PVC &#x2F; StorageClass</td>
+<td>The storage; a request for storage; the template that creates storage on demand.</td>
+</tr>
+<tr>
+<td>Liveness &#x2F; readiness probe</td>
+<td>A failed liveness check restarts the container; a failed readiness check only removes it from traffic.</td>
+</tr>
+<tr>
+<td>Role &#x2F; ClusterRole</td>
+<td>Permissions in one namespace; permissions cluster-wide or reusable across namespaces.</td>
+</tr>
+</tbody></table>
+<h2 id="kubectl-by-Task"><a href="#kubectl-by-Task" class="headerlink" title="kubectl by Task"></a>kubectl by Task</h2><table>
+<thead>
+<tr>
+<th>Task</th>
 <th>Command</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Service ports and selector</td>
-<td><code>kubectl describe svc web -n demo</code></td>
+<td>Show and switch context</td>
+<td><code>kubectl config get-contexts</code><br><code>kubectl config use-context CONTEXT</code></td>
 </tr>
 <tr>
-<td>Matching Pods and readiness</td>
-<td><code>kubectl get pods -n demo -l app=web --show-labels</code></td>
+<td>List resource types</td>
+<td><code>kubectl api-resources</code></td>
 </tr>
 <tr>
-<td>Endpoint addresses</td>
-<td><code>kubectl get endpointslices -n demo -l kubernetes.io/service-name=web</code></td>
+<td>Explain a field</td>
+<td><code>kubectl explain deployment.spec.strategy</code></td>
+</tr>
+<tr>
+<td>List everything in a namespace</td>
+<td><code>kubectl get all -n demo</code></td>
+</tr>
+<tr>
+<td>Watch changes</td>
+<td><code>kubectl get pods -n demo -w</code></td>
+</tr>
+<tr>
+<td>Show full YAML</td>
+<td><code>kubectl get deploy web -n demo -o yaml</code></td>
+</tr>
+<tr>
+<td>Preview and apply changes</td>
+<td><code>kubectl diff -f deployment.yaml -n demo</code><br><code>kubectl apply -f deployment.yaml -n demo</code></td>
+</tr>
+<tr>
+<td>Generate YAML without creating</td>
+<td><code>kubectl create deploy web --image=nginx --dry-run=client -o yaml</code></td>
+</tr>
+<tr>
+<td>Change the image</td>
+<td><code>kubectl set image deploy/web web=nginx:1.27 -n demo</code></td>
+</tr>
+<tr>
+<td>Scale</td>
+<td><code>kubectl scale deploy/web --replicas=3 -n demo</code></td>
+</tr>
+<tr>
+<td>Rollout history and undo</td>
+<td><code>kubectl rollout history deploy/web -n demo</code><br><code>kubectl rollout undo deploy/web -n demo</code></td>
+</tr>
+<tr>
+<td>Restart Pods</td>
+<td><code>kubectl rollout restart deploy/web -n demo</code></td>
+</tr>
+<tr>
+<td>Logs</td>
+<td><code>kubectl logs deploy/web -n demo --tail=50 -f</code></td>
+</tr>
+<tr>
+<td>Shell into a container</td>
+<td><code>kubectl exec -it POD -n demo -- sh</code></td>
+</tr>
+<tr>
+<td>Debug with a temporary container</td>
+<td><code>kubectl debug -it POD --image=busybox --target=CONTAINER -n demo</code></td>
+</tr>
+<tr>
+<td>Copy files</td>
+<td><code>kubectl cp demo/POD:/tmp/app.log ./app.log</code></td>
 </tr>
 <tr>
 <td>Recent events</td>
-<td><code>kubectl get events -n demo --sort-by=.metadata.creationTimestamp</code></td>
+<td><code>kubectl events -n demo</code></td>
 </tr>
 <tr>
-<td>Logs from one selected Pod</td>
-<td><code>kubectl logs deployment/web -n demo --tail=50</code></td>
-</tr>
-<tr>
-<td>Last terminated container</td>
-<td><code>kubectl logs POD -c CONTAINER -n demo --previous</code></td>
+<td>Delete by file</td>
+<td><code>kubectl delete -f deployment.yaml -n demo</code></td>
 </tr>
 </tbody></table>
-<p>If the Service selects <code>app=web</code> but your Pods have <code>app=api</code>, the label query above won’t return any Pods. Compare the selector with <code>kubectl get pods -n demo --show-labels</code>. If the labels match but the <code>READY</code> column shows <code>0/1</code>, check the readiness probe events with <code>kubectl describe pod POD -n demo</code>.</p>
-<h2 id="Review-a-rollout"><a href="#Review-a-rollout" class="headerlink" title="Review a rollout"></a>Review a rollout</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">kubectl diff -n demo -f deployment.yaml</span><br><span class="line">kubectl rollout <span class="built_in">history</span> deployment/web -n demo</span><br><span class="line">kubectl rollout status deployment/web -n demo --<span class="built_in">timeout</span>=90s</span><br></pre></td></tr></table></figure>
-
-<p><code>diff</code> exits with 1 for differences and greater than 1 for errors. A status timeout stops the local wait, not the rollout.</p>
-<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/reference/kubectl/quick-reference/">kubectl quick reference</a></p>
+<p><code>kubectl diff</code> exits with 1 when there are differences and greater than 1 on errors. A <code>rollout status</code> timeout stops your local wait, not the rollout.</p>
+<h2 id="Troubleshoot-a-Service"><a href="#Troubleshoot-a-Service" class="headerlink" title="Troubleshoot a Service"></a>Troubleshoot a Service</h2><p>All three Pods are <code>Running</code>, but you can’t reach the app through the Service. Work through these checks in order:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Right cluster</td>
+<td><code>kubectl config current-context</code></td>
+<td>You’re not looking at another environment.</td>
+</tr>
+<tr>
+<td>Service selector and ports</td>
+<td><code>kubectl describe svc web -n demo</code></td>
+<td>Selector labels and <code>targetPort</code> match the container.</td>
+</tr>
+<tr>
+<td>Matching Pods</td>
+<td><code>kubectl get pods -n demo -l app=web --show-labels</code></td>
+<td>Pods exist with exactly those labels.</td>
+</tr>
+<tr>
+<td>Ready endpoints</td>
+<td><code>kubectl get endpointslices -n demo -l kubernetes.io/service-name=web</code></td>
+<td>Addresses are listed and ready.</td>
+</tr>
+<tr>
+<td>Readiness failures</td>
+<td><code>kubectl describe pod POD -n demo</code></td>
+<td>Probe failures in the events.</td>
+</tr>
+<tr>
+<td>Crash details</td>
+<td><code>kubectl logs POD -c CONTAINER -n demo --previous</code></td>
+<td>Errors from the last terminated container.</td>
+</tr>
+</tbody></table>
+<p>A Deployment and a Service can both be called <code>web</code> and still share no Pods. The Service only follows labels, so a selector of <code>app=web</code> finds nothing when the Pods are labelled <code>app=api</code>.</p>
+<p>For the full command list, see the official <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/reference/kubectl/quick-reference/">kubectl quick reference</a>. The <a href="/handbook/cheat-sheets/docker/">Docker cheat sheet</a> covers building the images these Pods run.</p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Confirm-the-target"><span class="toc-text">Confirm the target</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Follow-a-failed-request"><span class="toc-text">Follow a failed request</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Review-a-rollout"><span class="toc-text">Review a rollout</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#How-the-Pieces-Fit"><span class="toc-text">How the Pieces Fit</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Cluster-Architecture"><span class="toc-text">Cluster Architecture</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Workloads"><span class="toc-text">Workloads</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Networking"><span class="toc-text">Networking</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Configuration-and-Storage"><span class="toc-text">Configuration and Storage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scheduling-and-Resources"><span class="toc-text">Scheduling and Resources</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Organization-and-Access"><span class="toc-text">Organization and Access</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Objects"><span class="toc-text">Commonly Confused Objects</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#kubectl-by-Task"><span class="toc-text">kubectl by Task</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Troubleshoot-a-Service"><span class="toc-text">Troubleshoot a Service</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

@@ -1,0 +1,1146 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Azure Services | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Look up what each core Azure service does, when an architecture question points to it, and how to tell similar services apart, organized around the AZ-305 solution architect skills.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Azure Services">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/azure-services/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Look up what each core Azure service does, when an architecture question points to it, and how to tell similar services apart, organized around the AZ-305 solution architect skills.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/azure-resource-hierarchy.svg">
+<meta property="article:published_time" content="2026-12-24T16:24:52.075Z">
+<meta property="article:modified_time" content="2026-12-24T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/azure-resource-hierarchy.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Azure Services</h1>
+    
+    <div class="meta">Cloud &middot; Updated Dec 24, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>A design question asks for “a lift-and-shift of SQL Server with SQL Agent jobs”, “private access to PaaS services” and “the least administrative effort”. Which Azure services is it pointing at? This sheet groups the core Azure services by what they do, with one line on each service and one on when to pick it. It covers the four design areas of the <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-305">AZ-305 study guide</a>: identity and governance, data storage, business continuity, and infrastructure.</p>
+<p>Unlike the AWS exam, AZ-305 doesn’t publish a fixed service list, so this is a curated selection. Services marked ⚠️ are retiring or closed to new customers; check <a target="_blank" rel="noopener" href="https://azure.microsoft.com/updates/">Azure updates</a> before you design around them.</p>
+
+      
+      
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><h3 id="Resource-Hierarchy"><a href="#Resource-Hierarchy" class="headerlink" title="Resource Hierarchy"></a>Resource Hierarchy</h3><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/azure-resource-hierarchy.svg" alt="Azure hierarchy from the tenant root management group through management groups and subscriptions to resource groups and resources" style="width:760px;"/></div><span class="image-caption">Azure hierarchy from the tenant root management group through management groups and subscriptions to resource groups and resources</span></div>
+
+<p>Notice that Azure has one more level than AWS: the resource group. Policy, RBAC and locks can be assigned at any of these scopes, and everything below inherits them.</p>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Microsoft Entra tenant</td>
+<td>A dedicated Microsoft Entra ID instance for an organization: its users, groups and app registrations.</td>
+<td>The identity boundary. Each subscription trusts exactly one tenant.</td>
+</tr>
+<tr>
+<td>Root management group</td>
+<td>The top management group, created automatically for each tenant.</td>
+<td>Its ID is the tenant ID. It can’t be moved or deleted; assignments here apply to every subscription.</td>
+</tr>
+<tr>
+<td>Management group</td>
+<td>A container for subscriptions and other management groups.</td>
+<td>Up to six levels below the root. Each management group or subscription has exactly one parent.</td>
+</tr>
+<tr>
+<td>Subscription</td>
+<td>A billing and management boundary that holds resource groups.</td>
+<td>Quotas apply per subscription. Landing zones typically use one subscription per workload and environment.</td>
+</tr>
+<tr>
+<td>Resource group</td>
+<td>A logical container for resources that share a lifecycle.</td>
+<td>Every resource is in exactly one resource group. Its region only stores metadata; resources can be in any region. Deleting the group deletes everything in it.</td>
+</tr>
+<tr>
+<td>Resource</td>
+<td>A single instance of a service, such as a VM or storage account.</td>
+<td>Many resources can move between resource groups and subscriptions.</td>
+</tr>
+<tr>
+<td>Resource ID</td>
+<td>The full path that identifies a resource.</td>
+<td><code>/subscriptions/&#123;id&#125;/resourceGroups/&#123;rg&#125;/providers/&#123;namespace&#125;/&#123;type&#125;/&#123;name&#125;</code>.</td>
+</tr>
+<tr>
+<td>Azure Resource Manager</td>
+<td>The management layer that every request to Azure passes through.</td>
+<td>Applies RBAC, Policy and locks consistently for the portal, CLI, SDKs and templates.</td>
+</tr>
+<tr>
+<td>Scope</td>
+<td>Management group, subscription, resource group or resource.</td>
+<td>RBAC, Policy and locks assigned at a scope are inherited by every scope below it.</td>
+</tr>
+<tr>
+<td>Azure RBAC role assignment</td>
+<td>A security principal plus a role definition plus a scope.</td>
+<td>Built-in roles include Owner, Contributor, Reader and User Access Administrator.</td>
+</tr>
+<tr>
+<td>Entra roles vs Azure roles</td>
+<td>Entra roles, such as Global Administrator, manage the directory; Azure roles manage resources.</td>
+<td>They’re separate systems. A Global Administrator can elevate to manage all subscriptions.</td>
+</tr>
+<tr>
+<td>Azure Policy and initiatives</td>
+<td>Rules evaluated on resources; an initiative groups several policies.</td>
+<td>Assign at a scope, with exemptions where needed.</td>
+</tr>
+<tr>
+<td>Tags</td>
+<td>Name-value pairs on resources, resource groups and subscriptions.</td>
+<td>Not inherited by default; use Azure Policy to copy tags down.</td>
+</tr>
+<tr>
+<td>Resource locks</td>
+<td>CanNotDelete or ReadOnly locks.</td>
+<td>Inherited by child resources and apply even to Owners.</td>
+</tr>
+<tr>
+<td>Billing account</td>
+<td>An Enterprise Agreement, Microsoft Customer Agreement or pay-as-you-go account.</td>
+<td>The billing hierarchy is separate from management groups.</td>
+</tr>
+<tr>
+<td>Landing zone</td>
+<td>A pre-configured environment of management groups, subscriptions and policies.</td>
+<td>Platform landing zones hold shared identity, connectivity and management; application landing zones hold workloads.</td>
+</tr>
+</tbody></table>
+<h3 id="Global-Infrastructure"><a href="#Global-Infrastructure" class="headerlink" title="Global Infrastructure"></a>Global Infrastructure</h3><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Geography</td>
+<td>A market area containing one or more regions, usually a country.</td>
+<td>Defines data residency and compliance boundaries.</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>A set of data centres in a defined area.</td>
+<td>Choose for latency, data residency and service availability.</td>
+</tr>
+<tr>
+<td>Availability zone</td>
+<td>Physically separate data centres within a region, with independent power, cooling and networking.</td>
+<td>Zone-enabled regions have at least three zones. Resources are zonal (pinned to one zone) or zone-redundant.</td>
+</tr>
+<tr>
+<td>Region pair</td>
+<td>Two regions in the same geography paired for recovery.</td>
+<td>Used by GRS replication and sequential platform updates. Some newer regions have no pair.</td>
+</tr>
+<tr>
+<td>Sovereign clouds</td>
+<td>Separate instances such as Azure Government and Azure operated by 21Vianet in China.</td>
+<td>Separate identities, endpoints and service availability.</td>
+</tr>
+<tr>
+<td>Edge point of presence</td>
+<td>Microsoft network locations used by Front Door and CDN.</td>
+<td>Brings traffic onto Microsoft’s network close to users.</td>
+</tr>
+</tbody></table>
+<h3 id="Mapping-to-AWS-and-Google-Cloud"><a href="#Mapping-to-AWS-and-Google-Cloud" class="headerlink" title="Mapping to AWS and Google Cloud"></a>Mapping to AWS and Google Cloud</h3><table>
+<thead>
+<tr>
+<th>Azure</th>
+<th>AWS</th>
+<th>Google Cloud</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entra tenant and root management group</td>
+<td>Organization and root</td>
+<td>Organization</td>
+</tr>
+<tr>
+<td>Management group</td>
+<td>Organizational unit</td>
+<td>Folder</td>
+</tr>
+<tr>
+<td>Subscription</td>
+<td>Account</td>
+<td>Project</td>
+</tr>
+<tr>
+<td>Resource group</td>
+<td>No direct equivalent (tags, Resource Groups)</td>
+<td>No direct equivalent (labels)</td>
+</tr>
+<tr>
+<td>Azure Policy</td>
+<td>SCP, RCP and AWS Config rules</td>
+<td>Organization policy</td>
+</tr>
+<tr>
+<td>RBAC role assignment</td>
+<td>IAM policy and role</td>
+<td>IAM role binding</td>
+</tr>
+<tr>
+<td>Managed identity</td>
+<td>IAM role for a service</td>
+<td>Service account</td>
+</tr>
+<tr>
+<td>Region and availability zone</td>
+<td>Region and Availability Zone</td>
+<td>Region and zone</td>
+</tr>
+</tbody></table>
+<p>The <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a> comparison explains these differences in more detail.</p>
+<h2 id="Compute"><a href="#Compute" class="headerlink" title="Compute"></a>Compute</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Virtual Machines</td>
+<td>IaaS virtual machines for Windows and Linux.</td>
+<td>Full OS control, lift-and-shift, or software that needs a VM. Spread across availability zones for HA.</td>
+</tr>
+<tr>
+<td>Virtual Machine Scale Sets</td>
+<td>Groups of identical VMs that scale automatically.</td>
+<td>Stateless VM tiers that scale on metrics or a schedule.</td>
+</tr>
+<tr>
+<td>Azure Spot Virtual Machines</td>
+<td>Spare capacity at a deep discount that Azure can evict.</td>
+<td>Interruptible batch, test and rendering work.</td>
+</tr>
+<tr>
+<td>Azure Dedicated Host</td>
+<td>Physical servers dedicated to your subscription.</td>
+<td>Compliance isolation or licences tied to physical cores.</td>
+</tr>
+<tr>
+<td>Azure App Service</td>
+<td>Managed hosting for web apps and APIs, with deployment slots and autoscale.</td>
+<td>Web apps with little ops work. Use slots for zero-downtime swaps.</td>
+</tr>
+<tr>
+<td>Azure Functions</td>
+<td>Event-driven serverless functions; Durable Functions add stateful orchestration.</td>
+<td>Short event handlers, timers and lightweight APIs. Flex Consumption or Premium plans for VNet access and fewer cold starts.</td>
+</tr>
+<tr>
+<td>Azure Batch</td>
+<td>Schedules large-scale parallel and HPC jobs on pools of VMs.</td>
+<td>Rendering, simulations and other many-node jobs.</td>
+</tr>
+<tr>
+<td>Azure Static Web Apps</td>
+<td>Hosting for static front ends with integrated APIs and global distribution.</td>
+<td>SPA or Jamstack sites deployed from GitHub or Azure DevOps.</td>
+</tr>
+<tr>
+<td>Azure Spring Apps</td>
+<td>Managed hosting for Spring Boot apps. ⚠️ Closed to new customers; retires March 31, 2028.</td>
+<td>Existing users only; Microsoft recommends Azure Container Apps.</td>
+</tr>
+<tr>
+<td>Azure VMware Solution</td>
+<td>VMware environments running on dedicated Azure hosts.</td>
+<td>Moving VMware workloads without re-platforming.</td>
+</tr>
+</tbody></table>
+<h2 id="Containers"><a href="#Containers" class="headerlink" title="Containers"></a>Containers</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Kubernetes Service (AKS)</td>
+<td>Managed Kubernetes clusters.</td>
+<td>Full Kubernetes control and portability. AKS Automatic reduces node management.</td>
+</tr>
+<tr>
+<td>Azure Container Apps</td>
+<td>Serverless containers built on Kubernetes, KEDA and Dapr, with scale to zero.</td>
+<td>Microservices and event-driven containers without managing a cluster.</td>
+</tr>
+<tr>
+<td>Azure Container Instances</td>
+<td>Runs a container group on demand, billed per second.</td>
+<td>Quick, isolated tasks and burst capacity.</td>
+</tr>
+<tr>
+<td>Azure Container Registry</td>
+<td>Private registry for container images and OCI artifacts.</td>
+<td>Geo-replicated images close to each cluster; tasks for image builds.</td>
+</tr>
+<tr>
+<td>Azure Red Hat OpenShift</td>
+<td>Managed OpenShift clusters run jointly by Microsoft and Red Hat.</td>
+<td>Teams already standardized on OpenShift.</td>
+</tr>
+</tbody></table>
+<h2 id="Application-Integration"><a href="#Application-Integration" class="headerlink" title="Application Integration"></a>Application Integration</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Service Bus</td>
+<td>Enterprise message broker with queues, topics, sessions and dead-lettering.</td>
+<td>Reliable business messages, ordering (sessions) and transactions.</td>
+</tr>
+<tr>
+<td>Azure Event Grid</td>
+<td>Push-based event routing with filtering; also an MQTT broker.</td>
+<td>Reacting to Azure resource events, such as a new blob, with serverless handlers.</td>
+</tr>
+<tr>
+<td>Azure Event Hubs</td>
+<td>High-throughput event streaming with partitions and Kafka compatibility.</td>
+<td>Telemetry and log ingestion at millions of events per second; Capture writes them to storage.</td>
+</tr>
+<tr>
+<td>Azure Queue Storage</td>
+<td>Simple queues inside a storage account.</td>
+<td>Cheap, very large backlogs where broker features aren’t needed.</td>
+</tr>
+<tr>
+<td>Azure Logic Apps</td>
+<td>Low-code workflows with hundreds of connectors.</td>
+<td>Integrating SaaS and enterprise systems without writing code.</td>
+</tr>
+<tr>
+<td>Azure API Management</td>
+<td>API gateway with policies, a developer portal, keys and rate limits.</td>
+<td>Publishing and securing APIs for internal or external consumers.</td>
+</tr>
+<tr>
+<td>Azure SignalR Service</td>
+<td>Managed real-time WebSocket messaging.</td>
+<td>Live dashboards, chat and notifications.</td>
+</tr>
+<tr>
+<td>Azure Notification Hubs</td>
+<td>Push notifications to iOS, Android and Windows.</td>
+<td>Mobile push at scale.</td>
+</tr>
+<tr>
+<td>Azure Communication Services</td>
+<td>APIs for SMS, email, voice, video and chat.</td>
+<td>Adding communication features to your own app.</td>
+</tr>
+</tbody></table>
+<h2 id="Databases"><a href="#Databases" class="headerlink" title="Databases"></a>Databases</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure SQL Database</td>
+<td>Managed SQL Server database with General Purpose, Business Critical and Hyperscale tiers, serverless compute and elastic pools.</td>
+<td>New cloud apps on SQL Server. Elastic pools for many small, variable databases; Hyperscale for very large ones.</td>
+</tr>
+<tr>
+<td>Azure SQL Managed Instance</td>
+<td>Near-complete SQL Server compatibility in a managed instance inside your VNet.</td>
+<td>Lift-and-shift needing SQL Agent, cross-database queries, CLR or Service Broker.</td>
+</tr>
+<tr>
+<td>SQL Server on Azure VMs</td>
+<td>SQL Server installed on your own VM.</td>
+<td>Full OS and instance control, or features Managed Instance lacks.</td>
+</tr>
+<tr>
+<td>Azure Database for PostgreSQL</td>
+<td>Managed PostgreSQL (Flexible Server) with zone-redundant HA.</td>
+<td>PostgreSQL apps and migrations.</td>
+</tr>
+<tr>
+<td>Azure Database for MySQL</td>
+<td>Managed MySQL (Flexible Server). ⚠️ Single Server and Azure Database for MariaDB are retired.</td>
+<td>MySQL apps and migrations.</td>
+</tr>
+<tr>
+<td>Azure Cosmos DB</td>
+<td>Globally distributed NoSQL database with several APIs, five consistency levels and multi-region writes.</td>
+<td>Low-latency global apps. APIs include NoSQL, MongoDB, Cassandra, Gremlin and Table.</td>
+</tr>
+<tr>
+<td>Azure Managed Redis</td>
+<td>Managed Redis-compatible in-memory store.</td>
+<td>Caching, sessions and leaderboards. ⚠️ Azure Cache for Redis retires September 30, 2028.</td>
+</tr>
+<tr>
+<td>Azure Table Storage</td>
+<td>Key-attribute store inside a storage account.</td>
+<td>Cheap structured data with simple lookups.</td>
+</tr>
+</tbody></table>
+<h2 id="Storage"><a href="#Storage" class="headerlink" title="Storage"></a>Storage</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Blob Storage</td>
+<td>Object storage with Hot, Cool, Cold and Archive tiers.</td>
+<td>Unstructured data, backups and static content. Lifecycle management moves data between tiers.</td>
+</tr>
+<tr>
+<td>Azure Data Lake Storage</td>
+<td>Blob Storage with a hierarchical namespace for analytics.</td>
+<td>Data lakes queried by Databricks, Synapse or Fabric.</td>
+</tr>
+<tr>
+<td>Azure Files</td>
+<td>Managed SMB and NFS file shares.</td>
+<td>Lift-and-shift file shares; Azure File Sync caches them on Windows servers.</td>
+</tr>
+<tr>
+<td>Azure NetApp Files</td>
+<td>High-performance NFS and SMB volumes.</td>
+<td>Latency-sensitive file workloads such as SAP HANA and HPC.</td>
+</tr>
+<tr>
+<td>Azure Managed Disks</td>
+<td>Block storage for VMs: Standard HDD&#x2F;SSD, Premium SSD, Premium SSD v2 and Ultra Disk.</td>
+<td>VM disks. Ultra Disk and Premium SSD v2 for high-IOPS databases.</td>
+</tr>
+<tr>
+<td>Azure Elastic SAN</td>
+<td>Managed SAN volumes over iSCSI.</td>
+<td>Consolidating block storage for many VMs or AKS.</td>
+</tr>
+<tr>
+<td>Azure Managed Lustre</td>
+<td>Managed Lustre file system.</td>
+<td>HPC and AI training that needs high throughput.</td>
+</tr>
+<tr>
+<td>Azure Data Box</td>
+<td>Physical devices for offline data transfer.</td>
+<td>Terabytes to petabytes over limited bandwidth.</td>
+</tr>
+</tbody></table>
+<p>Storage accounts replicate data in one of these ways:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Copies</th>
+<th>Survives</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>LRS</td>
+<td>Three copies in one datacenter</td>
+<td>Disk and rack failures</td>
+</tr>
+<tr>
+<td>ZRS</td>
+<td>Three copies across availability zones</td>
+<td>A zone outage</td>
+</tr>
+<tr>
+<td>GRS &#x2F; RA-GRS</td>
+<td>LRS plus an asynchronous LRS copy in a secondary region</td>
+<td>A region outage; RA- adds read access to the secondary</td>
+</tr>
+<tr>
+<td>GZRS &#x2F; RA-GZRS</td>
+<td>ZRS plus an asynchronous copy in a secondary region</td>
+<td>Zone and region outages</td>
+</tr>
+</tbody></table>
+<h2 id="Analytics"><a href="#Analytics" class="headerlink" title="Analytics"></a>Analytics</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Data Factory</td>
+<td>Managed data pipelines with many connectors and a self-hosted integration runtime.</td>
+<td>Moving and transforming data between on-premises and cloud stores.</td>
+</tr>
+<tr>
+<td>Azure Databricks</td>
+<td>Managed Apache Spark and lakehouse platform.</td>
+<td>Data engineering and ML on large data sets with Delta Lake.</td>
+</tr>
+<tr>
+<td>Azure Synapse Analytics</td>
+<td>Dedicated and serverless SQL pools, Spark and pipelines.</td>
+<td>Existing data warehouses; new analytics projects usually start on Microsoft Fabric.</td>
+</tr>
+<tr>
+<td>Microsoft Fabric</td>
+<td>SaaS analytics platform: OneLake, Data Factory, data warehouse, real-time analytics and Power BI.</td>
+<td>One managed platform for the whole analytics stack.</td>
+</tr>
+<tr>
+<td>Azure Stream Analytics</td>
+<td>SQL-like real-time stream processing.</td>
+<td>Windowed aggregations on Event Hubs or IoT Hub streams.</td>
+</tr>
+<tr>
+<td>Azure Data Explorer</td>
+<td>Fast analytics on large volumes of logs and telemetry using KQL.</td>
+<td>Time-series and log exploration.</td>
+</tr>
+<tr>
+<td>Azure HDInsight</td>
+<td>Managed open-source Hadoop, Spark and Kafka clusters.</td>
+<td>Existing Hadoop workloads.</td>
+</tr>
+<tr>
+<td>Microsoft Purview</td>
+<td>Data catalog, lineage, classification and governance.</td>
+<td>Discovering and governing data across the estate.</td>
+</tr>
+<tr>
+<td>Power BI</td>
+<td>Business intelligence dashboards and reports.</td>
+<td>Self-service BI for business users.</td>
+</tr>
+</tbody></table>
+<h2 id="AI-and-Machine-Learning"><a href="#AI-and-Machine-Learning" class="headerlink" title="AI and Machine Learning"></a>AI and Machine Learning</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Microsoft Foundry</td>
+<td>Platform for building generative AI apps and agents with Azure OpenAI and other models. Formerly Azure AI Foundry.</td>
+<td>Generative AI apps, agents and model evaluation.</td>
+</tr>
+<tr>
+<td>Azure OpenAI</td>
+<td>OpenAI models hosted in Azure with enterprise security.</td>
+<td>GPT models with private networking and data residency.</td>
+</tr>
+<tr>
+<td>Azure Machine Learning</td>
+<td>Train, deploy and manage custom ML models with MLOps.</td>
+<td>Custom models and managed endpoints.</td>
+</tr>
+<tr>
+<td>Azure AI Search</td>
+<td>Full-text, vector and hybrid search. Formerly Azure Cognitive Search.</td>
+<td>Retrieval for RAG and search over your own content.</td>
+</tr>
+<tr>
+<td>Azure AI services</td>
+<td>Prebuilt APIs for vision, speech, language, translation and document processing.</td>
+<td>Adding AI features without training models. Document Intelligence extracts form fields.</td>
+</tr>
+<tr>
+<td>Azure AI Bot Service</td>
+<td>Hosts bots and connects them to channels such as Teams.</td>
+<td>Chatbots on existing channels.</td>
+</tr>
+</tbody></table>
+<h2 id="Networking"><a href="#Networking" class="headerlink" title="Networking"></a>Networking</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Virtual Network</td>
+<td>Your private network: subnets, NSGs, route tables and peering.</td>
+<td>Isolation. VNet peering is non-transitive; use hub-and-spoke.</td>
+</tr>
+<tr>
+<td>Azure Load Balancer</td>
+<td>Regional layer 4 TCP&#x2F;UDP load balancing.</td>
+<td>Non-HTTP traffic or internal load balancing between tiers.</td>
+</tr>
+<tr>
+<td>Azure Application Gateway</td>
+<td>Regional layer 7 load balancer with WAF, path routing and TLS termination.</td>
+<td>HTTP routing and WAF within one region.</td>
+</tr>
+<tr>
+<td>Azure Front Door</td>
+<td>Global layer 7 entry point with CDN, WAF and fast failover.</td>
+<td>Global web apps. ⚠️ Front Door (classic) retires March 31, 2027.</td>
+</tr>
+<tr>
+<td>Azure Traffic Manager</td>
+<td>DNS-based global traffic routing.</td>
+<td>Global routing for non-HTTP traffic; priority, weighted and geographic routing.</td>
+</tr>
+<tr>
+<td>Azure VPN Gateway</td>
+<td>Site-to-site and point-to-site encrypted tunnels.</td>
+<td>Quick hybrid connectivity, or backup for ExpressRoute.</td>
+</tr>
+<tr>
+<td>Azure ExpressRoute</td>
+<td>Private dedicated connection to Microsoft.</td>
+<td>Consistent bandwidth and latency. Global Reach links your sites through Microsoft’s network.</td>
+</tr>
+<tr>
+<td>Azure Virtual WAN</td>
+<td>Managed hub connecting branches, VNets, VPN and ExpressRoute.</td>
+<td>Large global networks with transitive routing.</td>
+</tr>
+<tr>
+<td>Azure Private Link</td>
+<td>Private endpoints that give PaaS services a private IP in your VNet.</td>
+<td>Private access to Storage, SQL and other PaaS services, or exposing your own service.</td>
+</tr>
+<tr>
+<td>Service endpoints</td>
+<td>Extend VNet identity to PaaS services over the Azure backbone.</td>
+<td>Simpler, free option when the PaaS service can keep its public endpoint.</td>
+</tr>
+<tr>
+<td>Azure DNS</td>
+<td>Public and private DNS zones; DNS Private Resolver for hybrid DNS.</td>
+<td>Name resolution, including private endpoints from on-premises.</td>
+</tr>
+<tr>
+<td>Azure NAT Gateway</td>
+<td>Outbound internet access with static public IPs.</td>
+<td>Predictable outbound IPs and avoiding SNAT port exhaustion.</td>
+</tr>
+<tr>
+<td>Azure Firewall</td>
+<td>Managed stateful firewall with threat intelligence and FQDN filtering.</td>
+<td>Central egress and east-west filtering in a hub VNet.</td>
+</tr>
+<tr>
+<td>Azure DDoS Protection</td>
+<td>Enhanced DDoS mitigation for public IPs.</td>
+<td>Protecting high-profile public endpoints.</td>
+</tr>
+<tr>
+<td>Azure Web Application Firewall</td>
+<td>Layer 7 protection on Front Door or Application Gateway.</td>
+<td>Blocking OWASP Top 10 attacks and bots.</td>
+</tr>
+<tr>
+<td>Azure Bastion</td>
+<td>Browser-based RDP and SSH without public IPs on VMs.</td>
+<td>Removing jump boxes and public management ports.</td>
+</tr>
+<tr>
+<td>Azure Network Watcher</td>
+<td>Network diagnostics, connection troubleshooting and flow logs.</td>
+<td>Finding why traffic is blocked.</td>
+</tr>
+</tbody></table>
+<h2 id="Identity-and-Security"><a href="#Identity-and-Security" class="headerlink" title="Identity and Security"></a>Identity and Security</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Microsoft Entra ID</td>
+<td>Cloud identity provider for users, groups, apps and SSO. Formerly Azure Active Directory.</td>
+<td>Workforce identity, Conditional Access and MFA.</td>
+</tr>
+<tr>
+<td>Microsoft Entra ID Protection</td>
+<td>Detects risky sign-ins and users.</td>
+<td>Risk-based Conditional Access.</td>
+</tr>
+<tr>
+<td>Privileged Identity Management</td>
+<td>Just-in-time, time-bound and approved role activation.</td>
+<td>Reducing standing admin access.</td>
+</tr>
+<tr>
+<td>Microsoft Entra External ID</td>
+<td>Customer and partner identity for your apps. ⚠️ Replaces Azure AD B2C for new customers.</td>
+<td>Customer sign-up and sign-in with social providers.</td>
+</tr>
+<tr>
+<td>Microsoft Entra Domain Services</td>
+<td>Managed domain with LDAP, Kerberos and Group Policy.</td>
+<td>Lift-and-shift apps that need legacy AD protocols.</td>
+</tr>
+<tr>
+<td>Managed identities</td>
+<td>Azure-managed identities for resources, with no secrets to store.</td>
+<td>Letting apps call Azure services without credentials in code.</td>
+</tr>
+<tr>
+<td>Azure RBAC</td>
+<td>Role assignments at management group, subscription, resource group or resource scope.</td>
+<td>Least-privilege access to Azure resources.</td>
+</tr>
+<tr>
+<td>Azure Key Vault</td>
+<td>Stores secrets, keys and certificates; Managed HSM offers single-tenant HSM-backed keys.</td>
+<td>Central secrets and customer-managed keys.</td>
+</tr>
+<tr>
+<td>Microsoft Defender for Cloud</td>
+<td>Security posture management and workload protection.</td>
+<td>Secure score, recommendations and threat protection for VMs, SQL, containers and storage.</td>
+</tr>
+<tr>
+<td>Microsoft Sentinel</td>
+<td>Cloud-native SIEM and SOAR.</td>
+<td>Collecting security logs and automating incident response.</td>
+</tr>
+</tbody></table>
+<h2 id="Governance-and-Management"><a href="#Governance-and-Management" class="headerlink" title="Governance and Management"></a>Governance and Management</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Management groups</td>
+<td>Organize subscriptions into a hierarchy.</td>
+<td>Applying policy and RBAC to many subscriptions at once.</td>
+</tr>
+<tr>
+<td>Azure Policy</td>
+<td>Enforces and audits rules on resources with effects such as deny, audit, modify and deployIfNotExists.</td>
+<td>Allowed regions, required tags, mandatory diagnostics.</td>
+</tr>
+<tr>
+<td>Resource locks</td>
+<td>CanNotDelete or ReadOnly locks.</td>
+<td>Preventing accidental deletion or change of critical resources.</td>
+</tr>
+<tr>
+<td>Azure Resource Manager</td>
+<td>Deployment layer for ARM templates, Bicep, template specs and deployment stacks.</td>
+<td>Infrastructure as code. ⚠️ Azure Blueprints retires January 31, 2027; use deployment stacks.</td>
+</tr>
+<tr>
+<td>Azure landing zones</td>
+<td>Reference architecture for a governed multi-subscription environment.</td>
+<td>Starting enterprise-scale Azure adoption.</td>
+</tr>
+<tr>
+<td>Azure Arc</td>
+<td>Extends Azure management, policy and monitoring to servers, Kubernetes and data services anywhere.</td>
+<td>Governing on-premises and multicloud resources from Azure.</td>
+</tr>
+<tr>
+<td>Azure Local</td>
+<td>Hyperconverged infrastructure that runs Azure services on-premises. Formerly Azure Stack HCI.</td>
+<td>Low latency or data residency in your own datacenter.</td>
+</tr>
+<tr>
+<td>Azure Update Manager</td>
+<td>Patch assessment and scheduling for Windows and Linux machines.</td>
+<td>Patching Azure and Arc-enabled servers.</td>
+</tr>
+<tr>
+<td>Azure Automation</td>
+<td>Runbooks and configuration management.</td>
+<td>Scheduled operational scripts.</td>
+</tr>
+<tr>
+<td>Azure Advisor</td>
+<td>Recommendations for cost, security, reliability, performance and operations.</td>
+<td>Quick best-practice review.</td>
+</tr>
+<tr>
+<td>Microsoft Cost Management</td>
+<td>Cost analysis, budgets, alerts and exports.</td>
+<td>Tracking and alerting on spend.</td>
+</tr>
+<tr>
+<td>Reservations and savings plans</td>
+<td>One- or three-year commitments. Reservations fix a SKU and region; savings plans commit to an hourly spend.</td>
+<td>Steady workloads. Add Azure Hybrid Benefit to reuse Windows Server and SQL Server licences.</td>
+</tr>
+</tbody></table>
+<h2 id="Monitoring"><a href="#Monitoring" class="headerlink" title="Monitoring"></a>Monitoring</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Monitor</td>
+<td>Metrics, logs, alerts, workbooks and autoscale for Azure resources.</td>
+<td>Central monitoring; diagnostic settings send resource logs to it.</td>
+</tr>
+<tr>
+<td>Log Analytics workspace</td>
+<td>Stores and queries logs with KQL.</td>
+<td>Central log analysis across subscriptions.</td>
+</tr>
+<tr>
+<td>Application Insights</td>
+<td>Application performance monitoring with tracing and availability tests.</td>
+<td>Monitoring requests, dependencies and failures.</td>
+</tr>
+<tr>
+<td>Azure Monitor Agent</td>
+<td>Collects guest OS logs and metrics using data collection rules.</td>
+<td>VM monitoring. It replaces the retired Log Analytics agent.</td>
+</tr>
+<tr>
+<td>Azure Service Health</td>
+<td>Azure incidents, planned maintenance and health advisories for your resources.</td>
+<td>Alerts when an Azure outage affects you.</td>
+</tr>
+</tbody></table>
+<h2 id="Migration-Backup-and-Recovery"><a href="#Migration-Backup-and-Recovery" class="headerlink" title="Migration, Backup and Recovery"></a>Migration, Backup and Recovery</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure Migrate</td>
+<td>Discovery, assessment and migration of servers, databases and web apps.</td>
+<td>Planning and executing a datacenter migration.</td>
+</tr>
+<tr>
+<td>Azure Database Migration Service</td>
+<td>Online and offline database migration to Azure SQL, PostgreSQL and MySQL.</td>
+<td>Minimal-downtime database migration.</td>
+</tr>
+<tr>
+<td>AzCopy</td>
+<td>Command-line tool to copy data to and from Storage.</td>
+<td>Scripted online transfers.</td>
+</tr>
+<tr>
+<td>Azure Backup</td>
+<td>Managed backups for VMs, SQL, Files, Blobs and on-premises servers into vaults.</td>
+<td>Retention, soft delete and immutable vaults against ransomware.</td>
+</tr>
+<tr>
+<td>Azure Site Recovery</td>
+<td>Replicates VMs to another region or from on-premises to Azure, with orchestrated failover.</td>
+<td>Disaster recovery with low RPO and recovery plans.</td>
+</tr>
+</tbody></table>
+<h2 id="Internet-of-Things"><a href="#Internet-of-Things" class="headerlink" title="Internet of Things"></a>Internet of Things</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Azure IoT Hub</td>
+<td>Secure two-way communication and device management for IoT devices.</td>
+<td>Connecting and managing device fleets.</td>
+</tr>
+<tr>
+<td>Azure IoT Edge</td>
+<td>Runs containers and AI on edge devices.</td>
+<td>Processing locally before sending data to the cloud.</td>
+</tr>
+<tr>
+<td>Azure Digital Twins</td>
+<td>Models physical environments as live graphs.</td>
+<td>Buildings, factories and energy networks.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Services"><a href="#Commonly-Confused-Services" class="headerlink" title="Commonly Confused Services"></a>Commonly Confused Services</h2><table>
+<thead>
+<tr>
+<th>Services</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Service Bus &#x2F; Event Grid &#x2F; Event Hubs &#x2F; Queue Storage</td>
+<td>Business messages with ordering and transactions; discrete event notifications; high-volume streaming; cheap simple queue.</td>
+</tr>
+<tr>
+<td>Load Balancer &#x2F; Application Gateway &#x2F; Front Door &#x2F; Traffic Manager</td>
+<td>Regional L4; regional L7 with WAF; global L7 with CDN; global DNS routing.</td>
+</tr>
+<tr>
+<td>Private Link &#x2F; service endpoints</td>
+<td>A private IP inside your VNet, reachable from on-premises; an optimized route to a public endpoint.</td>
+</tr>
+<tr>
+<td>VNet peering &#x2F; Virtual WAN &#x2F; VPN Gateway &#x2F; ExpressRoute</td>
+<td>Connect two VNets; managed global hub; encrypted tunnel over the internet; private dedicated circuit.</td>
+</tr>
+<tr>
+<td>SQL Database &#x2F; SQL Managed Instance &#x2F; SQL Server on VM</td>
+<td>Modern PaaS database; near-full compatibility for migrations; full control.</td>
+</tr>
+<tr>
+<td>Cosmos DB &#x2F; Table Storage</td>
+<td>Global distribution and low-latency SLAs; cheap simple key-attribute store.</td>
+</tr>
+<tr>
+<td>Azure Files &#x2F; NetApp Files &#x2F; Blob Storage</td>
+<td>Managed SMB&#x2F;NFS shares; high-performance enterprise volumes; object storage.</td>
+</tr>
+<tr>
+<td>Azure Backup &#x2F; Site Recovery</td>
+<td>Restore data from a point in time; fail over running workloads to another region.</td>
+</tr>
+<tr>
+<td>Entra ID &#x2F; Entra External ID &#x2F; Entra Domain Services</td>
+<td>Employees; customers; legacy domain protocols.</td>
+</tr>
+<tr>
+<td>Azure Policy &#x2F; RBAC &#x2F; resource locks</td>
+<td>What resources may look like; who can do what; protection against change or deletion.</td>
+</tr>
+<tr>
+<td>App Service &#x2F; Functions &#x2F; Container Apps &#x2F; AKS</td>
+<td>Web apps; event-driven code; serverless containers; full Kubernetes.</td>
+</tr>
+<tr>
+<td>Data Factory &#x2F; Databricks &#x2F; Synapse &#x2F; Fabric</td>
+<td>Pipelines; Spark lakehouse; data warehouse; SaaS platform for the whole analytics stack.</td>
+</tr>
+<tr>
+<td>Defender for Cloud &#x2F; Sentinel</td>
+<td>Protect and harden workloads; collect and respond to security events across the estate.</td>
+</tr>
+<tr>
+<td>Monitor &#x2F; Log Analytics &#x2F; Application Insights</td>
+<td>The platform; the log store; app performance monitoring.</td>
+</tr>
+</tbody></table>
+<h2 id="Availability-and-Recovery-Options"><a href="#Availability-and-Recovery-Options" class="headerlink" title="Availability and Recovery Options"></a>Availability and Recovery Options</h2><p>See <a href="/handbook/glossary/rpo/">RPO</a> and <a href="/handbook/glossary/rto/">RTO</a> for the terms.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Protects against</th>
+<th>Typical services</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Availability sets</td>
+<td>Rack and host failures in one datacenter</td>
+<td>VMs spread across fault and update domains.</td>
+</tr>
+<tr>
+<td>Availability zones</td>
+<td>A datacenter outage</td>
+<td>Zone-redundant VMs, ZRS storage, zone-redundant SQL Database and gateways.</td>
+</tr>
+<tr>
+<td>Backup and restore</td>
+<td>Data loss and corruption; region loss with geo-redundant vaults</td>
+<td>Azure Backup, GRS storage. Recovery takes hours.</td>
+</tr>
+<tr>
+<td>Active&#x2F;passive across regions</td>
+<td>Region outage</td>
+<td>Site Recovery, SQL failover groups, GZRS storage, Front Door or Traffic Manager failover.</td>
+</tr>
+<tr>
+<td>Active&#x2F;active across regions</td>
+<td>Region outage with near-zero downtime</td>
+<td>Cosmos DB multi-region writes, Front Door, deployments in both regions.</td>
+</tr>
+</tbody></table>
+<h2 id="Keywords-in-the-Question"><a href="#Keywords-in-the-Question" class="headerlink" title="Keywords in the Question"></a>Keywords in the Question</h2><table>
+<thead>
+<tr>
+<th>Phrase</th>
+<th>Usually points to</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“Minimize administrative effort”</td>
+<td>PaaS or serverless: App Service, Functions, Container Apps, SQL Database.</td>
+</tr>
+<tr>
+<td>Lift-and-shift SQL Server with SQL Agent</td>
+<td>SQL Managed Instance.</td>
+</tr>
+<tr>
+<td>Many small databases with variable load</td>
+<td>SQL Database elastic pool.</td>
+</tr>
+<tr>
+<td>Global low latency with multi-region writes</td>
+<td>Cosmos DB.</td>
+</tr>
+<tr>
+<td>Private access to PaaS from on-premises</td>
+<td>Private Link with private endpoints and DNS Private Resolver.</td>
+</tr>
+<tr>
+<td>No public IPs for VM management</td>
+<td>Azure Bastion.</td>
+</tr>
+<tr>
+<td>Restrict regions or require tags</td>
+<td>Azure Policy.</td>
+</tr>
+<tr>
+<td>Just-in-time admin rights</td>
+<td>Privileged Identity Management.</td>
+</tr>
+<tr>
+<td>Apps call Azure without stored credentials</td>
+<td>Managed identities.</td>
+</tr>
+<tr>
+<td>Survive a zone failure</td>
+<td>Availability zones and ZRS.</td>
+</tr>
+<tr>
+<td>Survive a region failure</td>
+<td>Site Recovery, GZRS, failover groups, Front Door.</td>
+</tr>
+<tr>
+<td>Ransomware protection for backups</td>
+<td>Immutable vaults and soft delete in Azure Backup.</td>
+</tr>
+<tr>
+<td>Ordered, transactional messages</td>
+<td>Service Bus with sessions.</td>
+</tr>
+<tr>
+<td>Millions of telemetry events per second</td>
+<td>Event Hubs.</td>
+</tr>
+<tr>
+<td>React to a new blob</td>
+<td>Event Grid.</td>
+</tr>
+<tr>
+<td>Reuse on-premises Windows or SQL licences</td>
+<td>Azure Hybrid Benefit.</td>
+</tr>
+<tr>
+<td>Manage on-premises servers from Azure</td>
+<td>Azure Arc.</td>
+</tr>
+</tbody></table>
+<p>For a side-by-side view of the three clouds, see <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a>, plus the <a href="/handbook/cheat-sheets/aws-services/">AWS Services</a> and <a href="/handbook/cheat-sheets/gcp-services/">GCP Services</a> cheat sheets. The <a href="/handbook/cheat-sheets/azure-cli/">Azure CLI cheat sheet</a> covers the commands.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Resource-Hierarchy"><span class="toc-text">Resource Hierarchy</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Global-Infrastructure"><span class="toc-text">Global Infrastructure</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Mapping-to-AWS-and-Google-Cloud"><span class="toc-text">Mapping to AWS and Google Cloud</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Compute"><span class="toc-text">Compute</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Containers"><span class="toc-text">Containers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Application-Integration"><span class="toc-text">Application Integration</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Databases"><span class="toc-text">Databases</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Storage"><span class="toc-text">Storage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Analytics"><span class="toc-text">Analytics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#AI-and-Machine-Learning"><span class="toc-text">AI and Machine Learning</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Networking"><span class="toc-text">Networking</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Identity-and-Security"><span class="toc-text">Identity and Security</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Governance-and-Management"><span class="toc-text">Governance and Management</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Monitoring"><span class="toc-text">Monitoring</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Migration-Backup-and-Recovery"><span class="toc-text">Migration, Backup and Recovery</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Internet-of-Things"><span class="toc-text">Internet of Things</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Services"><span class="toc-text">Commonly Confused Services</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Availability-and-Recovery-Options"><span class="toc-text">Availability and Recovery Options</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Keywords-in-the-Question"><span class="toc-text">Keywords in the Question</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

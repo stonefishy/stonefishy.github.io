@@ -1,0 +1,1026 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GCP Services | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Look up what each core Google Cloud service does, when an architecture question points to it, and how to tell similar services apart, organized for the Professional Cloud Architect exam.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="GCP Services">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/gcp-services/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Look up what each core Google Cloud service does, when an architecture question points to it, and how to tell similar services apart, organized for the Professional Cloud Architect exam.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/gcp-resource-hierarchy.svg">
+<meta property="article:published_time" content="2026-12-24T16:24:52.075Z">
+<meta property="article:modified_time" content="2026-12-24T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/gcp-resource-hierarchy.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>GCP Services</h1>
+    
+    <div class="meta">Cloud &middot; Updated Dec 24, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>A design question asks for “a globally consistent relational database”, “a single anycast IP for users worldwide” and “no infrastructure to manage”. Which Google Cloud services is it pointing at? This sheet groups the core services by what they do, with one line on each service and one on when to pick it. It’s aimed at the design decisions in the <a target="_blank" rel="noopener" href="https://cloud.google.com/learn/certification/cloud-architect">Professional Cloud Architect exam guide</a>.</p>
+<p>Google doesn’t publish a fixed service list for that exam, so this is a curated selection. Services marked ⚠️ have been renamed, deprecated or shut down; check the <a target="_blank" rel="noopener" href="https://cloud.google.com/release-notes">Google Cloud release notes</a> before you design around them.</p>
+
+      
+      
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><h3 id="Resource-Hierarchy"><a href="#Resource-Hierarchy" class="headerlink" title="Resource Hierarchy"></a>Resource Hierarchy</h3><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/gcp-resource-hierarchy.svg" alt="Google Cloud hierarchy from the organization through folders to projects and resources" style="width:760px;"/></div><span class="image-caption">Google Cloud hierarchy from the organization through folders to projects and resources</span></div>
+
+<p>Notice that the project, not the folder, is where APIs, billing and quotas attach. IAM and organization policies set on the organization or a folder are inherited by every project below it.</p>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Organization</td>
+<td>The root node of the hierarchy, tied to one Google Workspace or Cloud Identity domain.</td>
+<td>Created automatically when a user in that domain first creates a project or billing account. Organization Administrators control IAM for everything below.</td>
+</tr>
+<tr>
+<td>Folder</td>
+<td>A container for projects and other folders.</td>
+<td>Nests up to ten levels. Often mirrors departments or environments.</td>
+</tr>
+<tr>
+<td>Project</td>
+<td>The base unit for enabling APIs, billing, quotas and IAM. Every resource belongs to exactly one project.</td>
+<td>Has a globally unique, immutable <strong>project ID</strong>, a Google-assigned <strong>project number</strong> and an editable <strong>name</strong>.</td>
+</tr>
+<tr>
+<td>Resource</td>
+<td>A single service instance, such as a VM or a bucket.</td>
+<td>Zonal (VMs, disks), regional (subnets, Cloud SQL) or global (VPC networks, global load balancers).</td>
+</tr>
+<tr>
+<td>Billing account</td>
+<td>Pays for one or more projects.</td>
+<td>Separate from the resource hierarchy; budgets and billing export attach here.</td>
+</tr>
+<tr>
+<td>IAM allow policy</td>
+<td>Binds principals to roles on a resource.</td>
+<td>Inherited downward; the effective policy is the union, so a child can’t remove a grant made on a parent. IAM deny policies can override allows.</td>
+</tr>
+<tr>
+<td>Roles</td>
+<td>Basic (Owner, Editor, Viewer), predefined and custom roles.</td>
+<td>Avoid basic roles in production; prefer predefined roles granted to groups.</td>
+</tr>
+<tr>
+<td>Principals</td>
+<td>Google accounts, groups, service accounts, domains and federated identities.</td>
+<td>Grant access to groups rather than individuals.</td>
+</tr>
+<tr>
+<td>Service account</td>
+<td>An identity for workloads, which is also a resource you can grant access to.</td>
+<td>Use attached service accounts or impersonation instead of downloaded keys.</td>
+</tr>
+<tr>
+<td>Organization policy</td>
+<td>Constraints on how resources can be configured, such as allowed locations or no external IPs.</td>
+<td>Inherited; lower levels can merge or override them where the policy allows.</td>
+</tr>
+<tr>
+<td>Labels</td>
+<td>Key-value pairs on resources.</td>
+<td>Used for cost breakdowns and filtering, not for access control.</td>
+</tr>
+<tr>
+<td>Tags</td>
+<td>Organization-level key-value pairs that are inherited by child resources.</td>
+<td>Used in IAM conditions, organization policy conditions and firewall policies.</td>
+</tr>
+<tr>
+<td>Shared VPC host and service projects</td>
+<td>A host project owns a VPC; service projects attach to it and use its subnets.</td>
+<td>Central network control with per-team projects.</td>
+</tr>
+<tr>
+<td>Quotas</td>
+<td>Limits on resource usage.</td>
+<td>Mostly per project and per region; request increases before launch.</td>
+</tr>
+</tbody></table>
+<h3 id="Global-Infrastructure"><a href="#Global-Infrastructure" class="headerlink" title="Global Infrastructure"></a>Global Infrastructure</h3><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Region</td>
+<td>An independent geographic area made up of zones.</td>
+<td>Most regions have three or more zones. Choose for latency and data residency.</td>
+</tr>
+<tr>
+<td>Zone</td>
+<td>A deployment area within a region and a single failure domain.</td>
+<td>Spread VMs across zones with regional MIGs or regional GKE clusters.</td>
+</tr>
+<tr>
+<td>Dual-region and multi-region</td>
+<td>Locations spanning two or more regions.</td>
+<td>Used by Cloud Storage, BigQuery and Spanner for geo-redundancy.</td>
+</tr>
+<tr>
+<td>Global resources</td>
+<td>Resources that aren’t tied to a region.</td>
+<td>VPC networks, global external load balancers and Cloud DNS. A VPC is global while its subnets are regional.</td>
+</tr>
+<tr>
+<td>Edge points of presence</td>
+<td>Google network locations close to users.</td>
+<td>Cloud CDN and Cloud Armor run at the edge; traffic rides Google’s private backbone.</td>
+</tr>
+</tbody></table>
+<h3 id="Mapping-to-AWS-and-Azure"><a href="#Mapping-to-AWS-and-Azure" class="headerlink" title="Mapping to AWS and Azure"></a>Mapping to AWS and Azure</h3><table>
+<thead>
+<tr>
+<th>Google Cloud</th>
+<th>AWS</th>
+<th>Azure</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Organization</td>
+<td>Organization and root</td>
+<td>Entra tenant and root management group</td>
+</tr>
+<tr>
+<td>Folder</td>
+<td>Organizational unit</td>
+<td>Management group</td>
+</tr>
+<tr>
+<td>Project</td>
+<td>Account</td>
+<td>Subscription</td>
+</tr>
+<tr>
+<td>Labels</td>
+<td>Tags</td>
+<td>Resource group and tags</td>
+</tr>
+<tr>
+<td>Organization policy</td>
+<td>SCP and RCP</td>
+<td>Azure Policy</td>
+</tr>
+<tr>
+<td>IAM role binding</td>
+<td>IAM policy and role</td>
+<td>RBAC role assignment</td>
+</tr>
+<tr>
+<td>Service account</td>
+<td>IAM role for a service</td>
+<td>Managed identity</td>
+</tr>
+<tr>
+<td>Region and zone</td>
+<td>Region and Availability Zone</td>
+<td>Region and availability zone</td>
+</tr>
+</tbody></table>
+<p>The <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a> comparison explains these differences in more detail.</p>
+<h2 id="Compute"><a href="#Compute" class="headerlink" title="Compute"></a>Compute</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Compute Engine</td>
+<td>Virtual machines with predefined or custom machine types and live migration during host maintenance.</td>
+<td>Full OS control, lift-and-shift, or licensed software.</td>
+</tr>
+<tr>
+<td>Managed instance groups</td>
+<td>Groups of identical VMs with autoscaling, autohealing and rolling updates.</td>
+<td>Stateless VM tiers behind a load balancer; regional MIGs span zones.</td>
+</tr>
+<tr>
+<td>Spot VMs</td>
+<td>Spare capacity at a deep discount that Google can preempt.</td>
+<td>Fault-tolerant batch, rendering and CI work.</td>
+</tr>
+<tr>
+<td>Sole-tenant nodes</td>
+<td>Physical servers dedicated to your project.</td>
+<td>Compliance isolation or per-core licences (BYOL).</td>
+</tr>
+<tr>
+<td>Google Kubernetes Engine (GKE)</td>
+<td>Managed Kubernetes in Autopilot (Google manages nodes) or Standard (you manage nodes) mode.</td>
+<td>Kubernetes workloads; Autopilot for the least node management.</td>
+</tr>
+<tr>
+<td>Cloud Run</td>
+<td>Serverless containers for services, jobs and functions, scaling to zero.</td>
+<td>Stateless HTTP services and event handlers with no cluster to manage.</td>
+</tr>
+<tr>
+<td>Cloud Run functions</td>
+<td>Event-driven functions. ⚠️ Formerly Cloud Functions.</td>
+<td>Small handlers for Pub&#x2F;Sub, Cloud Storage and Eventarc events.</td>
+</tr>
+<tr>
+<td>App Engine</td>
+<td>Older PaaS for web apps in standard and flexible environments.</td>
+<td>Existing App Engine apps; new apps usually start on Cloud Run.</td>
+</tr>
+<tr>
+<td>Batch</td>
+<td>Managed batch job scheduling on Compute Engine.</td>
+<td>HPC and large parallel jobs without managing a scheduler.</td>
+</tr>
+<tr>
+<td>Google Cloud VMware Engine</td>
+<td>VMware environments on dedicated Google Cloud hardware.</td>
+<td>Moving VMware workloads without re-platforming.</td>
+</tr>
+<tr>
+<td>Bare Metal Solution</td>
+<td>Dedicated bare-metal servers close to Google Cloud regions.</td>
+<td>Oracle and other workloads that can’t be virtualized.</td>
+</tr>
+<tr>
+<td>Google Distributed Cloud</td>
+<td>Runs GKE and Google Cloud services on your hardware or at the edge, including air-gapped.</td>
+<td>Data residency, low latency on-premises, or disconnected sites.</td>
+</tr>
+</tbody></table>
+<h2 id="Storage"><a href="#Storage" class="headerlink" title="Storage"></a>Storage</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cloud Storage</td>
+<td>Object storage in Standard, Nearline, Coldline and Archive classes, in a region, dual-region or multi-region.</td>
+<td>Unstructured data, backups and data lakes. Minimum storage durations are 30, 90 and 365 days for the colder classes. Autoclass moves objects automatically.</td>
+</tr>
+<tr>
+<td>Persistent Disk and Hyperdisk</td>
+<td>Block storage for VMs; regional disks replicate across two zones.</td>
+<td>VM disks; Hyperdisk for independently tuned IOPS and throughput.</td>
+</tr>
+<tr>
+<td>Local SSD</td>
+<td>Very fast disks attached to the VM host; data is lost when the VM stops.</td>
+<td>Scratch space and caches.</td>
+</tr>
+<tr>
+<td>Filestore</td>
+<td>Managed NFS file shares.</td>
+<td>Shared files for VMs and GKE.</td>
+</tr>
+<tr>
+<td>Google Cloud NetApp Volumes</td>
+<td>Managed NFS and SMB volumes on NetApp.</td>
+<td>Enterprise file workloads needing SMB or NetApp features.</td>
+</tr>
+<tr>
+<td>Backup and DR Service</td>
+<td>Centralized, policy-based backups for VMs, databases and file systems, with backup vaults.</td>
+<td>Application-consistent backups and immutable retention.</td>
+</tr>
+<tr>
+<td>Storage Transfer Service</td>
+<td>Managed online transfer from other clouds, URLs or on-premises file systems to Cloud Storage.</td>
+<td>Scheduled bulk transfers over the network.</td>
+</tr>
+<tr>
+<td>Transfer Appliance</td>
+<td>A physical device for offline data transfer.</td>
+<td>Hundreds of terabytes or more over a slow link.</td>
+</tr>
+</tbody></table>
+<h2 id="Databases"><a href="#Databases" class="headerlink" title="Databases"></a>Databases</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cloud SQL</td>
+<td>Managed MySQL, PostgreSQL and SQL Server with HA, read replicas and cross-region replicas.</td>
+<td>Standard relational apps and lift-and-shift up to a single primary’s scale.</td>
+</tr>
+<tr>
+<td>AlloyDB for PostgreSQL</td>
+<td>PostgreSQL-compatible database with high transactional and analytical performance.</td>
+<td>Demanding PostgreSQL workloads, or migrating from commercial databases.</td>
+</tr>
+<tr>
+<td>Spanner</td>
+<td>Horizontally scalable relational database with strong consistency, including across regions, and up to 99.999% availability.</td>
+<td>Global relational data that outgrows a single primary.</td>
+</tr>
+<tr>
+<td>Bigtable</td>
+<td>Wide-column NoSQL database for very high throughput and low latency.</td>
+<td>Time-series, IoT, ad tech and analytics at petabyte scale. HBase-compatible.</td>
+</tr>
+<tr>
+<td>Firestore</td>
+<td>Serverless document database with real-time sync and offline support.</td>
+<td>Mobile and web app back ends. Datastore mode serves server workloads.</td>
+</tr>
+<tr>
+<td>Memorystore</td>
+<td>Managed Valkey, Redis and Memcached.</td>
+<td>Caching, sessions and leaderboards.</td>
+</tr>
+<tr>
+<td>Database Migration Service</td>
+<td>Migrates MySQL, PostgreSQL, SQL Server and Oracle to Cloud SQL or AlloyDB with continuous replication.</td>
+<td>Minimal-downtime database migration.</td>
+</tr>
+<tr>
+<td>Datastream</td>
+<td>Serverless change data capture from operational databases.</td>
+<td>Replicating database changes into BigQuery or Cloud Storage.</td>
+</tr>
+</tbody></table>
+<h2 id="Analytics"><a href="#Analytics" class="headerlink" title="Analytics"></a>Analytics</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>BigQuery</td>
+<td>Serverless data warehouse with SQL, streaming inserts, BigQuery ML and BI Engine.</td>
+<td>Analytics at any scale without managing servers. Partition and cluster tables to cut cost.</td>
+</tr>
+<tr>
+<td>Pub&#x2F;Sub</td>
+<td>Global, serverless messaging for event ingestion and fan-out.</td>
+<td>Decoupling services and streaming ingestion. ⚠️ Pub&#x2F;Sub Lite was turned down on March 18, 2026.</td>
+</tr>
+<tr>
+<td>Dataflow</td>
+<td>Managed Apache Beam for unified batch and streaming pipelines.</td>
+<td>Streaming ETL, such as Pub&#x2F;Sub → Dataflow → BigQuery.</td>
+</tr>
+<tr>
+<td>Dataproc</td>
+<td>Managed Spark and Hadoop clusters, or Serverless for Apache Spark.</td>
+<td>Existing Spark and Hadoop jobs.</td>
+</tr>
+<tr>
+<td>Cloud Composer</td>
+<td>Managed Apache Airflow.</td>
+<td>Orchestrating multi-step data pipelines across services.</td>
+</tr>
+<tr>
+<td>Cloud Data Fusion</td>
+<td>Visual, code-free data integration built on CDAP.</td>
+<td>Building ETL pipelines with a graphical interface.</td>
+</tr>
+<tr>
+<td>Dataform</td>
+<td>SQL-based data transformation workflows in BigQuery.</td>
+<td>Version-controlled ELT inside BigQuery.</td>
+</tr>
+<tr>
+<td>Knowledge Catalog</td>
+<td>Data discovery, lineage, quality and governance across lakes and warehouses. ⚠️ Formerly Dataplex Universal Catalog; Data Catalog is discontinued.</td>
+<td>Governing and finding data across projects.</td>
+</tr>
+<tr>
+<td>Looker and Looker Studio</td>
+<td>Enterprise BI with a semantic model (Looker); free self-service dashboards (Looker Studio).</td>
+<td>Business dashboards on BigQuery data.</td>
+</tr>
+</tbody></table>
+<h2 id="AI-and-Machine-Learning"><a href="#AI-and-Machine-Learning" class="headerlink" title="AI and Machine Learning"></a>AI and Machine Learning</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gemini Enterprise Agent Platform</td>
+<td>Models, training, tuning, deployment and agent building. ⚠️ The evolution of Vertex AI.</td>
+<td>Custom ML, Gemini-based apps and agents with MLOps.</td>
+</tr>
+<tr>
+<td>Document AI</td>
+<td>Extracts structured data from documents and forms.</td>
+<td>Invoices, receipts and contracts.</td>
+</tr>
+<tr>
+<td>Vision AI</td>
+<td>Image analysis: labels, text, faces and objects.</td>
+<td>Adding image understanding without training a model.</td>
+</tr>
+<tr>
+<td>Speech-to-Text and Text-to-Speech</td>
+<td>Speech recognition and speech synthesis.</td>
+<td>Transcription and voice output.</td>
+</tr>
+<tr>
+<td>Cloud Translation</td>
+<td>Machine translation.</td>
+<td>Multilingual content.</td>
+</tr>
+<tr>
+<td>Natural Language AI</td>
+<td>Sentiment, entity and syntax analysis.</td>
+<td>Analysing reviews and support tickets.</td>
+</tr>
+<tr>
+<td>Dialogflow</td>
+<td>Conversational agents for chat and voice.</td>
+<td>Chatbots and contact-centre agents.</td>
+</tr>
+</tbody></table>
+<h2 id="Networking"><a href="#Networking" class="headerlink" title="Networking"></a>Networking</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Virtual Private Cloud (VPC)</td>
+<td>Global private network with regional subnets, routes and firewall rules.</td>
+<td>One network that spans regions without peering between them.</td>
+</tr>
+<tr>
+<td>Shared VPC</td>
+<td>A host project shares its VPC with service projects.</td>
+<td>Central network control while teams own their own projects.</td>
+</tr>
+<tr>
+<td>VPC Network Peering</td>
+<td>Connects two VPC networks privately.</td>
+<td>Simple connections between networks. Peering is not transitive.</td>
+</tr>
+<tr>
+<td>Cloud Load Balancing</td>
+<td>Global and regional Application (L7) and Network (L4, proxy or passthrough) load balancers.</td>
+<td>The global external Application Load Balancer gives one anycast IP worldwide.</td>
+</tr>
+<tr>
+<td>Cloud CDN</td>
+<td>Caches content at Google’s edge behind the external Application Load Balancer.</td>
+<td>Static and cacheable content close to users.</td>
+</tr>
+<tr>
+<td>Cloud Armor</td>
+<td>WAF and DDoS protection for load balancers.</td>
+<td>Blocking OWASP Top 10 attacks, rate limiting and geo filtering.</td>
+</tr>
+<tr>
+<td>Cloud DNS</td>
+<td>Managed public and private DNS zones with DNS peering and forwarding.</td>
+<td>Name resolution, including hybrid DNS.</td>
+</tr>
+<tr>
+<td>Cloud NAT</td>
+<td>Managed outbound NAT for resources without external IPs.</td>
+<td>Private VMs and GKE nodes that need internet egress.</td>
+</tr>
+<tr>
+<td>Cloud Router</td>
+<td>Exchanges routes dynamically with BGP.</td>
+<td>Dynamic routing for VPN and Interconnect.</td>
+</tr>
+<tr>
+<td>Cloud VPN</td>
+<td>IPsec tunnels; HA VPN offers a 99.99% SLA.</td>
+<td>Quick encrypted hybrid connectivity, or backup for Interconnect.</td>
+</tr>
+<tr>
+<td>Cloud Interconnect</td>
+<td>Dedicated Interconnect (direct physical links) or Partner Interconnect (through a provider).</td>
+<td>Private, high-bandwidth hybrid connectivity. Partner for smaller bandwidths or no colocation.</td>
+</tr>
+<tr>
+<td>Network Connectivity Center</td>
+<td>Hub-and-spoke connectivity between VPCs, VPNs, Interconnects and appliances.</td>
+<td>Transitive connectivity across many networks and sites.</td>
+</tr>
+<tr>
+<td>Private Service Connect</td>
+<td>Private endpoints for Google APIs, managed services or your own services.</td>
+<td>Consuming services privately, even with overlapping IP ranges.</td>
+</tr>
+<tr>
+<td>Private Google Access</td>
+<td>Lets VMs without external IPs reach Google APIs.</td>
+<td>Private VMs calling Cloud Storage or BigQuery.</td>
+</tr>
+<tr>
+<td>Cloud Service Mesh</td>
+<td>Managed service mesh with traffic management and mTLS. Formerly Traffic Director and Anthos Service Mesh.</td>
+<td>Microservice traffic policy and security.</td>
+</tr>
+<tr>
+<td>Cloud Next Generation Firewall</td>
+<td>Hierarchical and network firewall policies with intrusion prevention.</td>
+<td>Central firewall rules at organization or folder level.</td>
+</tr>
+<tr>
+<td>Network Intelligence Center</td>
+<td>Connectivity tests, topology and performance monitoring.</td>
+<td>Diagnosing why traffic doesn’t reach its destination.</td>
+</tr>
+</tbody></table>
+<h2 id="Identity-and-Security"><a href="#Identity-and-Security" class="headerlink" title="Identity and Security"></a>Identity and Security</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cloud Identity</td>
+<td>Manages users and groups; syncs from Active Directory with Google Cloud Directory Sync.</td>
+<td>Workforce identity and SSO with an external IdP.</td>
+</tr>
+<tr>
+<td>Identity and Access Management (IAM)</td>
+<td>Basic, predefined and custom roles granted to principals on resources.</td>
+<td>Least privilege. Use groups and predefined roles; avoid basic roles.</td>
+</tr>
+<tr>
+<td>Service accounts</td>
+<td>Identities for workloads.</td>
+<td>Applications calling Google APIs. Avoid downloaded keys.</td>
+</tr>
+<tr>
+<td>Workload Identity Federation</td>
+<td>Lets external workloads (AWS, Azure, GitHub Actions, on-premises) use Google Cloud without service account keys.</td>
+<td>Keyless access from CI&#x2F;CD and other clouds.</td>
+</tr>
+<tr>
+<td>Organization Policy Service</td>
+<td>Constraints such as allowed locations, no external IPs or no service account keys.</td>
+<td>Guardrails across the organization.</td>
+</tr>
+<tr>
+<td>VPC Service Controls</td>
+<td>Security perimeters around Google-managed services to prevent data exfiltration.</td>
+<td>Protecting BigQuery and Cloud Storage data from leaving trusted boundaries.</td>
+</tr>
+<tr>
+<td>Identity-Aware Proxy (IAP)</td>
+<td>Context-aware access to apps and VMs based on identity, without a VPN.</td>
+<td>Zero-trust access to internal apps; TCP forwarding for SSH without bastions.</td>
+</tr>
+<tr>
+<td>Secret Manager</td>
+<td>Stores and versions secrets with IAM access control.</td>
+<td>API keys, passwords and certificates.</td>
+</tr>
+<tr>
+<td>Cloud KMS</td>
+<td>Managed encryption keys, including Cloud HSM and Cloud External Key Manager.</td>
+<td>Customer-managed encryption keys (CMEK); keys held outside Google with EKM.</td>
+</tr>
+<tr>
+<td>Security Command Center</td>
+<td>Security posture, vulnerability and threat detection across the organization.</td>
+<td>Central security findings and misconfiguration detection.</td>
+</tr>
+<tr>
+<td>Sensitive Data Protection</td>
+<td>Discovers, classifies and de-identifies sensitive data. Formerly Cloud DLP.</td>
+<td>Finding and masking PII.</td>
+</tr>
+<tr>
+<td>Binary Authorization</td>
+<td>Allows only signed, trusted container images to deploy to GKE and Cloud Run.</td>
+<td>Software supply-chain policy.</td>
+</tr>
+<tr>
+<td>Certificate Manager</td>
+<td>Manages TLS certificates for load balancers.</td>
+<td>Google-managed certificates at scale.</td>
+</tr>
+<tr>
+<td>Assured Workloads</td>
+<td>Enforces compliance controls such as data location and personnel access.</td>
+<td>Regulated workloads (FedRAMP, CJIS, EU sovereignty).</td>
+</tr>
+<tr>
+<td>Google Security Operations</td>
+<td>Cloud SIEM and SOAR. Formerly Chronicle.</td>
+<td>Security log analytics and incident response.</td>
+</tr>
+</tbody></table>
+<h2 id="Operations-and-DevOps"><a href="#Operations-and-DevOps" class="headerlink" title="Operations and DevOps"></a>Operations and DevOps</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cloud Monitoring</td>
+<td>Metrics, dashboards, uptime checks, SLOs and alerts.</td>
+<td>Monitoring infrastructure and apps.</td>
+</tr>
+<tr>
+<td>Cloud Logging</td>
+<td>Collects, stores and routes logs; log sinks export to BigQuery, Cloud Storage or Pub&#x2F;Sub.</td>
+<td>Central logging, aggregated sinks at organization level, audit logs.</td>
+</tr>
+<tr>
+<td>Cloud Trace and Cloud Profiler</td>
+<td>Distributed tracing and continuous CPU and memory profiling.</td>
+<td>Finding latency and inefficient code in production.</td>
+</tr>
+<tr>
+<td>Error Reporting</td>
+<td>Groups and alerts on application errors.</td>
+<td>Spotting new crashes quickly.</td>
+</tr>
+<tr>
+<td>Infrastructure Manager</td>
+<td>Managed Terraform deployments.</td>
+<td>Infrastructure as code. ⚠️ It replaces Deployment Manager, which shuts down after June 30, 2027.</td>
+</tr>
+<tr>
+<td>Config Connector</td>
+<td>Manages Google Cloud resources as Kubernetes objects.</td>
+<td>GitOps teams already running on GKE.</td>
+</tr>
+<tr>
+<td>Cloud Build</td>
+<td>Serverless CI builds.</td>
+<td>Building and testing on every commit.</td>
+</tr>
+<tr>
+<td>Artifact Registry</td>
+<td>Stores container images and language packages. ⚠️ Container Registry is shut down for new images.</td>
+<td>Images and packages with vulnerability scanning.</td>
+</tr>
+<tr>
+<td>Cloud Deploy</td>
+<td>Managed continuous delivery to GKE and Cloud Run with promotion and approvals.</td>
+<td>Promoting releases through environments; canary deployments.</td>
+</tr>
+<tr>
+<td>Cloud Scheduler</td>
+<td>Managed cron jobs.</td>
+<td>Calling HTTP targets or publishing to Pub&#x2F;Sub on a schedule.</td>
+</tr>
+<tr>
+<td>Cloud Tasks</td>
+<td>Managed task queues with rate limiting and retries.</td>
+<td>Asynchronous work to a specific handler.</td>
+</tr>
+<tr>
+<td>Workflows</td>
+<td>Serverless orchestration of services and APIs.</td>
+<td>Multi-step processes with retries and branching.</td>
+</tr>
+<tr>
+<td>Eventarc</td>
+<td>Routes events from Google Cloud sources to Cloud Run and other targets.</td>
+<td>Event-driven architectures.</td>
+</tr>
+<tr>
+<td>Apigee</td>
+<td>Full API management with analytics, monetization and policies.</td>
+<td>Enterprise API programmes. API Gateway suits simpler serverless APIs.</td>
+</tr>
+</tbody></table>
+<h2 id="Migration-and-Cost"><a href="#Migration-and-Cost" class="headerlink" title="Migration and Cost"></a>Migration and Cost</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Migration Center</td>
+<td>Discovery, assessment and cost estimates for migrations.</td>
+<td>Planning a datacenter migration.</td>
+</tr>
+<tr>
+<td>Migrate to Virtual Machines</td>
+<td>Replicates VMs from on-premises or other clouds to Compute Engine.</td>
+<td>Rehosting VMs with minimal downtime.</td>
+</tr>
+<tr>
+<td>BigQuery Data Transfer Service</td>
+<td>Scheduled loads into BigQuery from SaaS, other warehouses and clouds.</td>
+<td>Migrating from Teradata or Redshift; loading Google Ads data.</td>
+</tr>
+<tr>
+<td>Cloud Billing</td>
+<td>Billing accounts, budgets, alerts and export to BigQuery.</td>
+<td>Cost tracking and chargeback by project or label.</td>
+</tr>
+<tr>
+<td>Committed use discounts</td>
+<td>One- or three-year commitments, resource-based or spend-based.</td>
+<td>Steady workloads.</td>
+</tr>
+<tr>
+<td>Sustained use discounts</td>
+<td>Automatic discounts for running eligible VMs most of the month.</td>
+<td>No action needed; applies to some machine series.</td>
+</tr>
+<tr>
+<td>Recommender and Active Assist</td>
+<td>Recommendations for idle resources, rightsizing and IAM.</td>
+<td>Cutting waste and removing unused permissions.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Services"><a href="#Commonly-Confused-Services" class="headerlink" title="Commonly Confused Services"></a>Commonly Confused Services</h2><table>
+<thead>
+<tr>
+<th>Services</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cloud SQL &#x2F; AlloyDB &#x2F; Spanner</td>
+<td>Standard managed relational; faster PostgreSQL; horizontal scale with strong global consistency.</td>
+</tr>
+<tr>
+<td>Bigtable &#x2F; Firestore &#x2F; BigQuery</td>
+<td>High-throughput wide-column NoSQL; app document database; analytics warehouse.</td>
+</tr>
+<tr>
+<td>Cloud Run &#x2F; GKE &#x2F; App Engine &#x2F; Compute Engine</td>
+<td>Serverless containers; full Kubernetes; legacy PaaS; VMs.</td>
+</tr>
+<tr>
+<td>Pub&#x2F;Sub &#x2F; Cloud Tasks &#x2F; Eventarc</td>
+<td>Fan-out messaging; explicit tasks to one handler with rate control; event routing from Google Cloud sources.</td>
+</tr>
+<tr>
+<td>Dataflow &#x2F; Dataproc &#x2F; Data Fusion</td>
+<td>Serverless Beam pipelines; Spark and Hadoop; visual ETL.</td>
+</tr>
+<tr>
+<td>Cloud Composer &#x2F; Workflows</td>
+<td>Airflow for data pipelines; lightweight service orchestration.</td>
+</tr>
+<tr>
+<td>Shared VPC &#x2F; VPC Peering &#x2F; Network Connectivity Center</td>
+<td>One network shared across projects; connect two networks; transitive hub.</td>
+</tr>
+<tr>
+<td>Cloud VPN &#x2F; Dedicated Interconnect &#x2F; Partner Interconnect</td>
+<td>Encrypted over the internet; direct physical links; links through a provider.</td>
+</tr>
+<tr>
+<td>Private Google Access &#x2F; Private Service Connect</td>
+<td>Reach Google APIs without external IPs; private endpoints with your own IPs, for Google or your services.</td>
+</tr>
+<tr>
+<td>IAM &#x2F; Organization Policy &#x2F; VPC Service Controls</td>
+<td>Who can do what; what configurations are allowed; where data can go.</td>
+</tr>
+<tr>
+<td>IAP &#x2F; Cloud VPN</td>
+<td>Per-user app access without a network tunnel; network-level connectivity.</td>
+</tr>
+<tr>
+<td>Secret Manager &#x2F; Cloud KMS</td>
+<td>Stores secret values; manages encryption keys.</td>
+</tr>
+<tr>
+<td>Cloud Armor &#x2F; Cloud NGFW</td>
+<td>Edge WAF and DDoS for load balancers; firewall policy inside the VPC.</td>
+</tr>
+<tr>
+<td>Persistent Disk &#x2F; Filestore &#x2F; Cloud Storage</td>
+<td>Block disk for a VM; shared NFS; object storage.</td>
+</tr>
+<tr>
+<td>Storage Transfer Service &#x2F; Transfer Appliance</td>
+<td>Online transfer; offline shipping.</td>
+</tr>
+<tr>
+<td>Committed use &#x2F; sustained use discounts</td>
+<td>You commit in advance; applied automatically.</td>
+</tr>
+</tbody></table>
+<h2 id="Availability-and-Recovery-Options"><a href="#Availability-and-Recovery-Options" class="headerlink" title="Availability and Recovery Options"></a>Availability and Recovery Options</h2><p>See <a href="/handbook/glossary/rpo/">RPO</a> and <a href="/handbook/glossary/rto/">RTO</a> for the terms.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Protects against</th>
+<th>Typical services</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Zonal with backups</td>
+<td>Data loss; recovery takes hours</td>
+<td>Snapshots, Backup and DR Service, Cloud Storage.</td>
+</tr>
+<tr>
+<td>Regional (multi-zone)</td>
+<td>A zone outage</td>
+<td>Regional MIGs, regional GKE clusters, regional Persistent Disk, Cloud SQL HA.</td>
+</tr>
+<tr>
+<td>Warm standby in another region</td>
+<td>A region outage, with minutes of recovery</td>
+<td>Cloud SQL cross-region replicas, dual-region Cloud Storage with turbo replication.</td>
+</tr>
+<tr>
+<td>Multi-region active&#x2F;active</td>
+<td>A region outage with near-zero downtime</td>
+<td>Spanner multi-region, multi-region Cloud Storage, global external Application Load Balancer.</td>
+</tr>
+</tbody></table>
+<h2 id="Keywords-in-the-Question"><a href="#Keywords-in-the-Question" class="headerlink" title="Keywords in the Question"></a>Keywords in the Question</h2><table>
+<thead>
+<tr>
+<th>Phrase</th>
+<th>Usually points to</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“No infrastructure to manage”</td>
+<td>Cloud Run, BigQuery, Firestore, Pub&#x2F;Sub, GKE Autopilot.</td>
+</tr>
+<tr>
+<td>Global relational database with strong consistency</td>
+<td>Spanner.</td>
+</tr>
+<tr>
+<td>Petabytes of time-series or IoT data with low latency</td>
+<td>Bigtable.</td>
+</tr>
+<tr>
+<td>Single anycast IP for users worldwide</td>
+<td>Global external Application Load Balancer.</td>
+</tr>
+<tr>
+<td>Streaming ingestion into BigQuery</td>
+<td>Pub&#x2F;Sub → Dataflow → BigQuery.</td>
+</tr>
+<tr>
+<td>Existing Spark or Hadoop jobs</td>
+<td>Dataproc.</td>
+</tr>
+<tr>
+<td>Airflow DAGs</td>
+<td>Cloud Composer.</td>
+</tr>
+<tr>
+<td>Prevent data exfiltration from BigQuery or Cloud Storage</td>
+<td>VPC Service Controls.</td>
+</tr>
+<tr>
+<td>Restrict regions or block external IPs</td>
+<td>Organization Policy Service.</td>
+</tr>
+<tr>
+<td>Access internal apps without a VPN</td>
+<td>Identity-Aware Proxy.</td>
+</tr>
+<tr>
+<td>CI&#x2F;CD or AWS workloads without service account keys</td>
+<td>Workload Identity Federation.</td>
+</tr>
+<tr>
+<td>Central network for many projects</td>
+<td>Shared VPC.</td>
+</tr>
+<tr>
+<td>Overlapping IP ranges</td>
+<td>Private Service Connect.</td>
+</tr>
+<tr>
+<td>Private VMs need internet access</td>
+<td>Cloud NAT.</td>
+</tr>
+<tr>
+<td>Private VMs need Google APIs</td>
+<td>Private Google Access.</td>
+</tr>
+<tr>
+<td>Only trusted images in production</td>
+<td>Binary Authorization.</td>
+</tr>
+<tr>
+<td>Hundreds of terabytes over a slow link</td>
+<td>Transfer Appliance.</td>
+</tr>
+<tr>
+<td>Analyse billing data</td>
+<td>Cloud Billing export to BigQuery.</td>
+</tr>
+<tr>
+<td>Mask PII</td>
+<td>Sensitive Data Protection.</td>
+</tr>
+</tbody></table>
+<p>For a side-by-side view of the three clouds, see <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a>, plus the <a href="/handbook/cheat-sheets/aws-services/">AWS Services</a> and <a href="/handbook/cheat-sheets/azure-services/">Azure Services</a> cheat sheets.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Resource-Hierarchy"><span class="toc-text">Resource Hierarchy</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Global-Infrastructure"><span class="toc-text">Global Infrastructure</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Mapping-to-AWS-and-Azure"><span class="toc-text">Mapping to AWS and Azure</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Compute"><span class="toc-text">Compute</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Storage"><span class="toc-text">Storage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Databases"><span class="toc-text">Databases</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Analytics"><span class="toc-text">Analytics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#AI-and-Machine-Learning"><span class="toc-text">AI and Machine Learning</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Networking"><span class="toc-text">Networking</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Identity-and-Security"><span class="toc-text">Identity and Security</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Operations-and-DevOps"><span class="toc-text">Operations and DevOps</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Migration-and-Cost"><span class="toc-text">Migration and Cost</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Services"><span class="toc-text">Commonly Confused Services</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Availability-and-Recovery-Options"><span class="toc-text">Availability and Recovery Options</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Keywords-in-the-Question"><span class="toc-text">Keywords in the Question</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

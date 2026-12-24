@@ -4,13 +4,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>A Universe Data Integration Tool - Airbyte | Andrewsy&#39;s Space</title>
-  <meta name="description" content="Recently, I have been exploring various data integration tools to streamline our data workflows. One tool that has caught my attention is Airbyte. It supports a wide range of data sources and destinat">
+  <title>Backing Up Sentry Data to BigQuery with Airbyte | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Recently, we’ve been looking for a simple way to keep our Sentry error data longer than Sentry itself does. We ended up with Airbyte syncing Sentry into Google BigQuery every hour. This post walks thr">
 <meta property="og:type" content="article">
-<meta property="og:title" content="A Universe Data Integration Tool - Airbyte">
+<meta property="og:title" content="Backing Up Sentry Data to BigQuery with Airbyte">
 <meta property="og:url" content="https://stonefishy.github.io/2025/11/18/a-universe-data-integration-tool-airbyte/index.html">
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
-<meta property="og:description" content="Recently, I have been exploring various data integration tools to streamline our data workflows. One tool that has caught my attention is Airbyte. It supports a wide range of data sources and destinat">
+<meta property="og:description" content="Recently, we’ve been looking for a simple way to keep our Sentry error data longer than Sentry itself does. We ended up with Airbyte syncing Sentry into Google BigQuery every hour. This post walks thr">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/tools/airbyte.png">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/tools/airbyte-source.png">
@@ -23,9 +23,9 @@
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/tools/airbyte-schedule-sync.png">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/tools/airbyte-sync-data-in-bigquery.png">
 <meta property="article:published_time" content="2025-11-18T15:02:15.000Z">
-<meta property="article:modified_time" content="2026-12-24T15:13:02.105Z">
+<meta property="article:modified_time" content="2026-12-24T16:24:51.901Z">
 <meta property="article:author" content="Andrewsy">
-<meta property="article:tag" content="AWS">
+<meta property="article:tag" content="Big Data">
 <meta property="article:tag" content="Sentry">
 <meta property="article:tag" content="ETL">
 <meta property="article:tag" content="Airbyte">
@@ -85,87 +85,104 @@
     
       / <a href="/categories/Data/">Big Data</a>
     
-    <h1>A Universe Data Integration Tool - Airbyte</h1>
-    <div class="meta">Nov 18, 2025 &middot; 5 min read</div>
-    <div class="prose"><p>Recently, I have been exploring various data integration tools to streamline our data workflows. One tool that has caught my attention is <code>Airbyte</code>. It supports a wide range of data sources and destinations, making it a versatile choice for data engineers and analysts alike.</p>
-<span class='pbg green'>Airbyte is an open-source data integration platform that allows you to easily connect various data sources to your data warehouses</span>
+    <h1>Backing Up Sentry Data to BigQuery with Airbyte</h1>
+    <div class="meta">Nov 18, 2025 &middot; 9 min read</div>
+    <div class="prose"><p>Recently, we’ve been looking for a simple way to keep our Sentry error data longer than Sentry itself does. We ended up with Airbyte syncing Sentry into Google BigQuery every hour. This post walks through that setup and what we learned along the way.</p>
+<p>Here’s the problem. Sentry keeps error events for <a target="_blank" rel="noopener" href="https://docs.sentry.io/security-legal-pii/security/data-retention-periods/">90 days on the Team and Business plans, and 30 days on the Developer plan</a>. That’s fine for debugging today’s crash, but what if you want to compare error trends across two releases six months apart? By then, the events are gone.</p>
+<p><a target="_blank" rel="noopener" href="https://airbyte.com/">Airbyte</a> is an open-source data integration platform. You pick a source, such as an API or a database, pick a destination, such as a data warehouse, and Airbyte keeps the two in sync on a schedule. In this post, we’ll run Airbyte locally with <code>abctl</code>, connect Sentry as the source and BigQuery as the destination, and check the synced data in BigQuery.</p>
+<span id="more"></span>
 
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte.png" alt="Airbyte" style="width:800px;"/></div><span class="image-caption">Airbyte</span></div>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte.png" alt="Airbyte connects API and database sources to data warehouse and data lake destinations" style="width:800px;"/></div><span class="image-caption">Airbyte connects API and database sources to data warehouse and data lake destinations</span></div>
 
-<h2 id="Key-Features-of-Airbyte"><a href="#Key-Features-of-Airbyte" class="headerlink" title="Key Features of Airbyte"></a>Key Features of Airbyte</h2><ol>
-<li><strong>Open Source</strong>: Airbyte is open-source, allowing users to customize and extend its functionality according to their needs.</li>
-<li><strong>Wide Range of Connectors</strong>: It supports over 600 sources and destinations, including databases, APIs, and file systems.</li>
-<li><strong>Platform</strong>: Airbyte can be deployed on-premises or in the cloud, providing flexibility in how you manage your data infrastructure.</li>
-<li><strong>Incremental Data Sync</strong>: It supports incremental data synchronization, reducing the load on source systems and improving efficiency.</li>
-<li><strong>Custom Connectors</strong>: Users can create custom connectors using Airbyte’s connector development kit (CDK).</li>
-</ol>
-<h2 id="Airbyte-Sources-and-Destinations"><a href="#Airbyte-Sources-and-Destinations" class="headerlink" title="Airbyte Sources and Destinations"></a>Airbyte Sources and Destinations</h2><p>In Airbyte open source version, You can see it supports various sources and destinations.</p>
-<h3 id="Sources"><a href="#Sources" class="headerlink" title="Sources"></a>Sources</h3><ul>
-<li>Databases: MySQL, PostgreSQL, MongoDB, Oracle, SQL Server, etc.</li>
-<li>APIs: Salesforce, Stripe, HubSpot, Google Analytics, etc.</li>
-<li>File Systems: S3, Google Cloud Storage, FTP, etc.</li>
+<h2 id="What-Airbyte-gives-you"><a href="#What-Airbyte-gives-you" class="headerlink" title="What Airbyte gives you"></a>What Airbyte gives you</h2><p>Before we install anything, here’s what you get with Airbyte:</p>
+<ul>
+<li><strong>Connectors</strong>: Airbyte’s catalog lists <a target="_blank" rel="noopener" href="https://docs.airbyte.com/integrations/">600+ connectors</a>, including databases, SaaS APIs and file storage. Many of them are community connectors from the <strong>Marketplace</strong> tab.</li>
+<li><strong>Flexible deployment</strong>: You can use Airbyte Cloud, or run the open-source edition (Airbyte Core) on your own machine or Kubernetes cluster.</li>
+<li><strong>Incremental sync</strong>: After the first sync, Airbyte can fetch only new or changed records instead of reloading everything.</li>
+<li><strong>Custom connectors</strong>: If a source isn’t in the catalog, you can build one with the Connector Development Kit (CDK) or the Connector Builder.</li>
 </ul>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-source.png" alt="Airbyte Sources" style="width:800px;"/></div><span class="image-caption">Airbyte Sources</span></div>
+<p>Here’s the source catalog in our local Airbyte instance. You’ll find databases like MySQL and PostgreSQL, APIs like GitHub, HubSpot and Jira, and file storage like Azure Blob Storage and Google Cloud Storage.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-source.png" alt="Airbyte source connector catalog" style="width:800px;"/></div><span class="image-caption">Airbyte source connector catalog</span></div>
 
-<h3 id="Destinations"><a href="#Destinations" class="headerlink" title="Destinations"></a>Destinations</h3><ul>
-<li>Data Warehouses: Snowflake, BigQuery, Redshift, etc.</li>
-<li>Databases: PostgreSQL, MS SQL Server, etc.</li>
-<li>Data Lakes: S3, GCS Data Lake, Azure Blob Storage etc.</li>
-</ul>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-destination.png" alt="Airbyte Destinations" style="width:800px;"/></div><span class="image-caption">Airbyte Destinations</span></div>
+<p>On the destination side, you’ll see data warehouses like BigQuery, Snowflake and Redshift, data lakes on S3 and GCS, and vector databases like Pinecone and Milvus.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-destination.png" alt="Airbyte destination connector catalog" style="width:800px;"/></div><span class="image-caption">Airbyte destination connector catalog</span></div>
 
-<h2 id="Setting-Up-Airbyte-Locally"><a href="#Setting-Up-Airbyte-Locally" class="headerlink" title="Setting Up Airbyte Locally"></a>Setting Up Airbyte Locally</h2><p>You can choose Cloud deployment or Local deployment. Here, I will guide you through the local setup using Docker.</p>
-<ol>
-<li><p><strong>Install Docker</strong>: Make sure you have Docker installed on your machine. You can download it from <a target="_blank" rel="noopener" href="https://www.docker.com/get-started">here</a>.</p>
-</li>
-<li><p><strong>Install abctl</strong>:<br><code>abctl</code> is Airbyte’s command-line tool for deploying and managing Airbyte.</p>
+<h2 id="Run-Airbyte-locally"><a href="#Run-Airbyte-locally" class="headerlink" title="Run Airbyte locally"></a>Run Airbyte locally</h2><p>Airbyte runs on Kubernetes. When you install it locally, <code>abctl</code> (Airbyte’s command-line tool) uses Docker to create a small Kubernetes cluster for you. Check the <a target="_blank" rel="noopener" href="https://docs.airbyte.com/platform/using-airbyte/getting-started/oss-quickstart">quickstart</a> for the full details, but here are the steps we followed.</p>
+<h3 id="Prepare-Docker"><a href="#Prepare-Docker" class="headerlink" title="Prepare Docker"></a>Prepare Docker</h3><p>Install <a target="_blank" rel="noopener" href="https://docs.docker.com/get-docker/">Docker Desktop</a>, or Docker Engine on a headless Linux server, and keep it running. Airbyte recommends at least 4 CPUs and 8 GB of memory. It can also run with 2 CPUs in low-resource mode.</p>
+<h3 id="Install-abctl"><a href="#Install-abctl" class="headerlink" title="Install abctl"></a>Install abctl</h3><p>On Mac or Linux, run:</p>
 <figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">curl -LsfS https://get.airbyte.com | bash -</span><br></pre></td></tr></table></figure>
-<p>When installation completes, you see <code>abctl install succeeded.</code></p>
-</li>
-<li><p><strong>Run Airbyte</strong>:<br>To make Airbyte accessible outside localhost, specify the –host flag and provide a fully qualified domain name for Airbyte’s host.</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">abctl <span class="built_in">local</span> install --host example.com</span><br></pre></td></tr></table></figure>
-<p>If you’re running on an insecure&#x2F;non-HTTPS connection, turn off the secure cookies requirement.</p>
- <figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">abctl <span class="built_in">local</span> install --host example.com --insecure-cookies</span><br></pre></td></tr></table></figure>
-<p>For the detailed instructions, refer to the <a target="_blank" rel="noopener" href="https://docs.airbyte.com/platform/using-airbyte/getting-started/oss-quickstart#part-1-install-docker-desktop">official documentation</a>.</p>
-</li>
-</ol>
-<p>Once you’ve installed, you can see the airbyte docker containers is running:</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-docker-containers.png" alt="Airbyte Docker Containers" style="width:800px;"/></div><span class="image-caption">Airbyte Docker Containers</span></div>
 
-<p>Accessing the airbyte web app at <code>http://&lt;your-domain&gt;:8000</code>, you can start configuring your data sources and destinations. port 8000 is default port, but you can specify a different port using the <code>--port</code> flag during installation.</p>
-<p>When first access it, you need to get the default password for login by running:</p>
+<p>When the installation completes, you’ll see <code>abctl install succeeded.</code> On a Mac, you can use Homebrew instead with <code>brew tap airbytehq/tap</code> and <code>brew install abctl</code>. This script doesn’t work on Windows, so download abctl from its <a target="_blank" rel="noopener" href="https://github.com/airbytehq/abctl/releases">GitHub releases</a> there.</p>
+<h3 id="Install-Airbyte"><a href="#Install-Airbyte" class="headerlink" title="Install Airbyte"></a>Install Airbyte</h3><p>To try Airbyte on your own machine, run:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">abctl <span class="built_in">local</span> install</span><br></pre></td></tr></table></figure>
+
+<p>The first installation can take up to 30 minutes, depending on your connection. When it’s done, Airbyte is available at <code>http://localhost:8000</code>.</p>
+<p>You may be wondering how to reach Airbyte from another machine. Use the <code>--host</code> flag with the server’s domain name. If you aren’t using HTTPS, add <code>--insecure-cookies</code> as well, or the browser won’t keep you signed in:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">abctl <span class="built_in">local</span> install --host airbyte.example.com --insecure-cookies</span><br></pre></td></tr></table></figure>
+
+<p>Port <code>8000</code> is the default. If something else is already using it, choose another port with <code>--port</code>. That’s what we did on our server, so you’ll see port <code>8088</code> mapped to the Airbyte container below:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">docker ps | grep airbyte</span><br></pre></td></tr></table></figure>
+
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-docker-containers.png" alt="docker ps shows the airbyte-abctl-control-plane container running" style="width:800px;"/></div><span class="image-caption">docker ps shows the airbyte-abctl-control-plane container running</span></div>
+
+<p>Notice that there’s only one container, <code>airbyte-abctl-control-plane</code>. That’s the Kubernetes node created by <code>abctl</code>. The Airbyte services run as pods inside it.</p>
+<h3 id="Sign-in"><a href="#Sign-in" class="headerlink" title="Sign in"></a>Sign in</h3><p>When you open Airbyte for the first time, enter your email and organization name. Then get the generated password:</p>
 <figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">abctl <span class="built_in">local</span> credentials</span><br></pre></td></tr></table></figure>
 
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-credentials.png" alt="Airbyte Credentials" style="width:800px;"/></div><span class="image-caption">Airbyte Credentials</span></div>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-credentials.png" alt="abctl local credentials prints the email and password plus the API client ID and secret" style="width:800px;"/></div><span class="image-caption">abctl local credentials prints the email and password plus the API client ID and secret</span></div>
 
-<p>To set the own password, you can change it anytime through below command:</p>
+<p>The output also includes a client ID and client secret for the Airbyte API, so treat it like any other secret. To set your own password, run:</p>
 <figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">abctl <span class="built_in">local</span> credentials --password YourStrongPasswordExample</span><br></pre></td></tr></table></figure>
 
-<h2 id="Start-Data-Integration"><a href="#Start-Data-Integration" class="headerlink" title="Start Data Integration"></a>Start Data Integration</h2><p>Once logged in, you can start creating connections between your data sources and destinations. The Airbyte interface is intuitive, allowing you to configure sync settings, schedule data transfers. </p>
-<p>For our project, we’re syncing the sentry data from <code>Sentry (source)</code> to <code>Google BigQuery (destination)</code>. Since the Sentry only remains 90 days of data retention, we want to back up the data to BigQuery for long-term storage and analysis.</p>
-<h3 id="Setup-Sentry-as-Source"><a href="#Setup-Sentry-as-Source" class="headerlink" title="Setup Sentry as Source"></a>Setup Sentry as Source</h3><p>In the source configuration, select Sentry from the list of available sources. You’ll need to provide your Sentry API token and organization details to connect. Once configured, make sure the the source connection is working by testing the connection.</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-sentry-source.png" alt="Airbyte Sentry Source" style="width:800px;"/></div><span class="image-caption">Airbyte Sentry Source</span></div>
+<p>Airbyte restarts its server, and then you can sign in with the new password.</p>
+<h2 id="Sync-Sentry-data-to-BigQuery"><a href="#Sync-Sentry-data-to-BigQuery" class="headerlink" title="Sync Sentry data to BigQuery"></a>Sync Sentry data to BigQuery</h2><p>In Airbyte, a <strong>connection</strong> links a source to a destination and defines what to sync and how often. We’ll create the Sentry source first, then the BigQuery destination, then the connection between them.</p>
+<h3 id="Set-up-Sentry-as-the-source"><a href="#Set-up-Sentry-as-the-source" class="headerlink" title="Set up Sentry as the source"></a>Set up Sentry as the source</h3><p>Go to <strong>Sources</strong>, select <strong>New source</strong>, and choose <strong>Sentry</strong>. You’ll need three values:</p>
+<ul>
+<li><strong>Authentication Tokens</strong>: a Sentry auth token. An <a target="_blank" rel="noopener" href="https://docs.sentry.io/integrations/integration-platform/internal-integration/">internal integration</a> gives you an organization-wide token. Grant it read access to the organization, projects, issues and events.</li>
+<li><strong>Organization</strong>: the organization slug from your Sentry URL, such as <code>my-org</code> in <code>https://my-org.sentry.io</code>, not the display name.</li>
+<li><strong>Project</strong>: the slug of the Sentry project to sync.</li>
+</ul>
+<p>Select <strong>Test and save</strong>. When you see <strong>All connection tests passed!</strong>, Airbyte can read from Sentry.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-sentry-source.png" alt="Sentry source settings in Airbyte with a successful connection test" style="width:800px;"/></div><span class="image-caption">Sentry source settings in Airbyte with a successful connection test</span></div>
 
-<h3 id="Setup-BigQuery-as-Destination"><a href="#Setup-BigQuery-as-Destination" class="headerlink" title="Setup BigQuery as Destination"></a>Setup BigQuery as Destination</h3><p>Next, select Google BigQuery as your destination. You’ll need to provide your GCP credentials and specify the dataset where you want to store the data. Test the connection to ensure everything is set up correctly.</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-bigquery-destination.png" alt="Airbyte BigQuery Destination" style="width:800px;"/></div><span class="image-caption">Airbyte BigQuery Destination</span></div>
+<p>One detail that’s easy to miss: according to the <a target="_blank" rel="noopener" href="https://docs.airbyte.com/integrations/sources/sentry">Sentry connector docs</a>, the setup test only checks the first project in the list. If you sync several projects and misspell one later in the list, you won’t find out until the first sync fails.</p>
+<h3 id="Set-up-BigQuery-as-the-destination"><a href="#Set-up-BigQuery-as-the-destination" class="headerlink" title="Set up BigQuery as the destination"></a>Set up BigQuery as the destination</h3><p>Before you configure Airbyte, prepare two things in Google Cloud:</p>
+<ul>
+<li>A BigQuery dataset for the Sentry data. We named ours with a <code>sentry_data</code> prefix.</li>
+<li>A service account with the <strong>BigQuery User</strong> and <strong>BigQuery Data Editor</strong> roles, and a JSON key for it.</li>
+</ul>
+<p>Now go to <strong>Destinations</strong>, select <strong>New destination</strong>, and choose <strong>BigQuery</strong>. Enter your project ID, the dataset ID and the service account key, then select <strong>Test and save</strong>.</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-bigquery-destination.png" alt="BigQuery destination settings in Airbyte using Batched Standard Inserts" style="width:800px;"/></div><span class="image-caption">BigQuery destination settings in Airbyte using Batched Standard Inserts</span></div>
 
-<h3 id="Setup-Connection"><a href="#Setup-Connection" class="headerlink" title="Setup Connection"></a>Setup Connection</h3><p>Finally, create a connection between the Sentry source and BigQuery destination. You can configure the sync frequency, data transformation options, and other settings as needed.</p>
-<p>For the initial sync, you might want to do a full refresh to back up all existing data. After that, you can set up incremental syncs to keep your BigQuery dataset updated with new Sentry data.</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-connection-setup.png" alt="Airbyte Connection Setup" style="width:800px;"/></div><span class="image-caption">Airbyte Connection Setup</span></div>
+<p>Notice the <strong>Loading Method</strong>. We chose <strong>Batched Standard Inserts</strong>, which writes directly to BigQuery and doesn’t need a Cloud Storage bucket. That’s fine for Sentry events. If you’re moving large volumes, the <a target="_blank" rel="noopener" href="https://docs.airbyte.com/integrations/destinations/bigquery">BigQuery connector docs</a> recommend <strong>GCS Staging</strong>, which needs a bucket and the <strong>Storage Object Admin</strong> role.</p>
+<h3 id="Create-the-connection"><a href="#Create-the-connection" class="headerlink" title="Create the connection"></a>Create the connection</h3><p>Go to <strong>Connections</strong>, select <strong>New connection</strong>, and pick the Sentry source and the BigQuery destination. On the <strong>Schema</strong> step, select the streams you want to keep. For our backup, <code>events</code> was the one that mattered.</p>
+<p>For each stream, you also choose a sync mode. The <code>events</code> stream supports incremental sync using <code>dateCreated</code> as the cursor. The first sync copies every event Sentry still has, and each later sync only fetches events created since the previous run.</p>
+<p>Then choose how often to sync. We set <strong>Schedule type</strong> to <strong>Scheduled</strong> and <strong>Replication frequency</strong> to <strong>Every hour</strong>. Here are the connection settings after we created it:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-connection-setup.png" alt="Airbyte connection settings with an hourly replication frequency" style="width:800px;"/></div><span class="image-caption">Airbyte connection settings with an hourly replication frequency</span></div>
 
-<p>Below is an example of the scheduling sync to run every hour:</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-schedule-sync.png" alt="Airbyte Schedule Sync" style="width:800px;"/></div><span class="image-caption">Airbyte Schedule Sync</span></div>
+<p>You can come back to this <strong>Settings</strong> tab at any time. <strong>Refresh your data</strong> reloads everything from the source, which comes in handy if you change the selected streams. <strong>Clear your data</strong> deletes the synced data in the destination, so use it carefully.</p>
+<h3 id="Check-the-sync"><a href="#Check-the-sync" class="headerlink" title="Check the sync"></a>Check the sync</h3><p>The connection’s <strong>Timeline</strong> tab shows every sync. Let’s take a look at ours:</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-schedule-sync.png" alt="Airbyte connection timeline with an initial full sync followed by hourly syncs" style="width:800px;"/></div><span class="image-caption">Airbyte connection timeline with an initial full sync followed by hourly syncs</span></div>
 
-<h3 id="Check-the-Sync-Data"><a href="#Check-the-Sync-Data" class="headerlink" title="Check the Sync Data"></a>Check the Sync Data</h3><p>Once the connection is set up, you can monitor the sync process from the Airbyte dashboard. It provides detailed logs and metrics to help you track the status of your data transfers. You can also check your BigQuery dataset to verify that the data from Sentry is being populated correctly.</p>
-<p>Below screenshot shows how many data count synced in BigQuery after the Airbyte sync job completed successfully.</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-sync-data-in-bigquery.png" alt="Airbyte Sync Data in BigQuery" style="width:800px;"/></div><span class="image-caption">Airbyte Sync Data in BigQuery</span></div>
+<p>The first sync, which we started manually, loaded 27,429 records (673.7 MB) in 9 minutes 42 seconds. After that, the hourly syncs loaded only a handful of new events each, from 1 to 27 records, and each finished in about a minute. That’s incremental sync at work.</p>
+<p>Finally, check the data in BigQuery. A simple count on the <code>events</code> table is enough to confirm that the events arrived:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> <span class="built_in">COUNT</span>(<span class="operator">*</span>) <span class="keyword">FROM</span> `your<span class="operator">-</span>project.sentry_data.events`;</span><br></pre></td></tr></table></figure>
 
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p><code>Airbyte</code> is a powerful and flexible data integration tool that simplifies the process of connecting various data sources to your data warehouses and lakes. Its <code>open-source</code> nature, wide range of connectors, and user-friendly interface make it an excellent choice for data engineers and analysts looking to streamline their data workflows. Whether you’re backing up Sentry data to BigQuery or integrating other data sources, Airbyte provides a robust solution for your data integration needs.</p>
-<p>Hope you find this tool useful for your data integration tasks!</p>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/tools/airbyte-sync-data-in-bigquery.png" alt="BigQuery query counting the synced Sentry events" style="width:800px;"/></div><span class="image-caption">BigQuery query counting the synced Sentry events</span></div>
+
+<p>At the time of this screenshot, the query returned 27,475 events. You’ll also notice an <code>airbyte_internal</code> dataset next to <code>sentry_data</code>. Airbyte uses it for its own bookkeeping, so query the tables in your own dataset instead.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>With Airbyte, the Sentry backup took a few forms in the UI rather than a custom ETL script. Here’s what to keep in mind if you build something similar:</p>
+<ul>
+<li><strong>Check your retention first.</strong> Sentry keeps errors for 30 or 90 days, depending on your plan. Your sync has to run well within that window.</li>
+<li><strong>Use incremental sync for event data.</strong> The first sync is the expensive one. After that, each hourly run only fetched new events.</li>
+<li><strong>Pick the loading method based on volume.</strong> Batched Standard Inserts is simple. Switch to GCS Staging when the data grows.</li>
+<li><strong>Size the machine properly.</strong> A local Airbyte instance needs about 4 CPUs and 8 GB of memory, and it only syncs while the machine and Docker are running.</li>
+</ul>
+<p>Once the events are in BigQuery, you can query error trends across releases long after Sentry has deleted the original events.</p>
 </div>
     <div class="chips">
   
-    <a href="/tags/AWS/">AWS</a>
+    <a href="/tags/Big-Data/">Big Data</a>
   
     <a href="/tags/Sentry/">Sentry</a>
   
@@ -187,7 +204,7 @@
     </div>
   </article>
   
-    <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Features-of-Airbyte"><span class="toc-text">Key Features of Airbyte</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Airbyte-Sources-and-Destinations"><span class="toc-text">Airbyte Sources and Destinations</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Sources"><span class="toc-text">Sources</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Destinations"><span class="toc-text">Destinations</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Setting-Up-Airbyte-Locally"><span class="toc-text">Setting Up Airbyte Locally</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Start-Data-Integration"><span class="toc-text">Start Data Integration</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Setup-Sentry-as-Source"><span class="toc-text">Setup Sentry as Source</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Setup-BigQuery-as-Destination"><span class="toc-text">Setup BigQuery as Destination</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Setup-Connection"><span class="toc-text">Setup Connection</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Check-the-Sync-Data"><span class="toc-text">Check the Sync Data</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+    <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Airbyte-gives-you"><span class="toc-text">What Airbyte gives you</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Run-Airbyte-locally"><span class="toc-text">Run Airbyte locally</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Prepare-Docker"><span class="toc-text">Prepare Docker</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Install-abctl"><span class="toc-text">Install abctl</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Install-Airbyte"><span class="toc-text">Install Airbyte</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Sign-in"><span class="toc-text">Sign in</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Sync-Sentry-data-to-BigQuery"><span class="toc-text">Sync Sentry data to BigQuery</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Set-up-Sentry-as-the-source"><span class="toc-text">Set up Sentry as the source</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Set-up-BigQuery-as-the-destination"><span class="toc-text">Set up BigQuery as the destination</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Create-the-connection"><span class="toc-text">Create the connection</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Check-the-sync"><span class="toc-text">Check the sync</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
   
 </div>
 </main>

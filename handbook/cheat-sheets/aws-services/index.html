@@ -1,0 +1,1398 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AWS Services | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Look up what each AWS service in the Solutions Architect Professional (SAP-C02) scope does, when an architecture question points to it, and how to tell similar services apart.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AWS Services">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/aws-services/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Look up what each AWS service in the Solutions Architect Professional (SAP-C02) scope does, when an architecture question points to it, and how to tell similar services apart.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/aws-organization-hierarchy.svg">
+<meta property="article:published_time" content="2026-12-24T16:24:52.075Z">
+<meta property="article:modified_time" content="2026-12-24T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/aws-organization-hierarchy.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>AWS Services</h1>
+    
+    <div class="meta">Cloud &middot; Updated Dec 24, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>A scenario mentions “SFTP partners”, “overlapping CIDR ranges” and “least operational overhead”. Which AWS services is it pointing at? This sheet lists the services in the <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-02/sap-02-in-scope-services.html">SAP-C02 in-scope list</a>, grouped the same way, with one line on what each does and one on when a design question points to it.</p>
+<p>Services marked ⚠️ are in maintenance, sunset or full shutdown according to <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/general/latest/gr/service-lifecycle.html">AWS Lifecycle Changes</a>. They can still appear in exam questions, but don’t choose them for a new design without checking the recommended alternative.</p>
+
+      
+      
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><h3 id="Account-Structure"><a href="#Account-Structure" class="headerlink" title="Account Structure"></a>Account Structure</h3><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/aws-organization-hierarchy.svg" alt="AWS Organizations hierarchy from the root through OUs to accounts and resources" style="width:760px;"/></div><span class="image-caption">AWS Organizations hierarchy from the root through OUs to accounts and resources</span></div>
+
+<p>Notice where each policy sits. SCPs attached to the root or an OU limit every account below them, while IAM policies grant permissions inside one account. The account, not the OU, is the boundary for resources, quotas and billing.</p>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS Organization</td>
+<td>A set of AWS accounts you manage centrally, with consolidated billing.</td>
+<td>Use all-features mode to get SCPs and other policies. The default quota is 10 accounts and can be raised.</td>
+</tr>
+<tr>
+<td>Management account</td>
+<td>The account that creates the organization and pays its bills.</td>
+<td>SCPs don’t restrict it, so keep workloads out of it and delegate administration.</td>
+</tr>
+<tr>
+<td>Member account</td>
+<td>Any other account in the organization.</td>
+<td>The main isolation boundary for security, quotas and cost. Use separate accounts per workload and environment.</td>
+</tr>
+<tr>
+<td>Root</td>
+<td>The top container in the organization hierarchy.</td>
+<td>Not the same as the root user. Policies attached here apply to every account.</td>
+</tr>
+<tr>
+<td>Organizational unit (OU)</td>
+<td>A container for accounts and other OUs.</td>
+<td>Up to five levels of OUs under the root. Each account sits in exactly one OU or in the root.</td>
+</tr>
+<tr>
+<td>Service control policy (SCP)</td>
+<td>Sets the maximum permissions for IAM users and roles in member accounts.</td>
+<td>Never grants access: an action needs an IAM allow and no SCP deny. Doesn’t apply to service-linked roles.</td>
+</tr>
+<tr>
+<td>Resource control policy (RCP)</td>
+<td>Sets the maximum permissions on resources, such as S3 buckets and KMS keys, in member accounts.</td>
+<td>Builds data perimeters, for example denying access from outside the organization.</td>
+</tr>
+<tr>
+<td>Other organization policies</td>
+<td>Tag, backup, AI services opt-out and declarative policies.</td>
+<td>Enforce tagging, backup plans and service configuration across accounts.</td>
+</tr>
+<tr>
+<td>Delegated administrator</td>
+<td>A member account allowed to administer an AWS service for the whole organization.</td>
+<td>A security account runs GuardDuty and Security Hub, so the management account stays minimal.</td>
+</tr>
+<tr>
+<td>Root user</td>
+<td>The sign-in identity created with each account, with full access.</td>
+<td>Protect it with MFA and use it only for tasks that require it. Organizations can manage root access for member accounts centrally.</td>
+</tr>
+<tr>
+<td>IAM user, group and role</td>
+<td>Long-term identities, collections of users, and assumable identities with temporary credentials.</td>
+<td>Prefer roles and IAM Identity Center over IAM users with access keys.</td>
+</tr>
+<tr>
+<td>IAM policy</td>
+<td>A JSON document that allows or denies actions on resources.</td>
+<td>Identity-based or resource-based; permission boundaries cap a principal. An explicit deny always wins.</td>
+</tr>
+<tr>
+<td>ARN</td>
+<td>Amazon Resource Name, the unique ID of a resource.</td>
+<td>Format: <code>arn:partition:service:region:account-id:resource</code>.</td>
+</tr>
+<tr>
+<td>Tags</td>
+<td>Key-value labels on resources.</td>
+<td>Activate cost allocation tags in Billing; use tags in policy conditions for ABAC.</td>
+</tr>
+<tr>
+<td>AWS Resource Groups</td>
+<td>Views of resources grouped by tag or CloudFormation stack.</td>
+<td>Unlike Azure resource groups, they aren’t containers or permission boundaries.</td>
+</tr>
+<tr>
+<td>Landing zone</td>
+<td>A pre-configured, governed multi-account environment.</td>
+<td>Control Tower creates one with a Security OU holding Log Archive and Audit accounts.</td>
+</tr>
+</tbody></table>
+<h3 id="Global-Infrastructure"><a href="#Global-Infrastructure" class="headerlink" title="Global Infrastructure"></a>Global Infrastructure</h3><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Partition</td>
+<td>A separate group of Regions: <code>aws</code>, <code>aws-cn</code> and <code>aws-us-gov</code>.</td>
+<td>Accounts and IAM don’t cross partitions.</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>A geographic area containing several Availability Zones.</td>
+<td>Most services are regional; IAM, Organizations, Route 53 and CloudFront are global. Data stays in a Region unless you move it.</td>
+</tr>
+<tr>
+<td>Availability Zone (AZ)</td>
+<td>One or more discrete data centres with independent power and networking inside a Region.</td>
+<td>Deploy across at least two AZs for high availability. Names such as <code>us-east-1a</code> map differently per account; AZ IDs such as <code>use1-az1</code> don’t.</td>
+</tr>
+<tr>
+<td>Local Zone</td>
+<td>AWS infrastructure in a metro area, attached to a parent Region.</td>
+<td>Single-digit-millisecond latency to users in that city.</td>
+</tr>
+<tr>
+<td>Wavelength Zone</td>
+<td>AWS infrastructure inside a telecom 5G network.</td>
+<td>Ultra-low latency to mobile devices.</td>
+</tr>
+<tr>
+<td>Edge location</td>
+<td>A point of presence for CloudFront, Route 53 and Global Accelerator.</td>
+<td>Far more numerous than Regions; brings content and DNS close to users.</td>
+</tr>
+<tr>
+<td>Outposts</td>
+<td>AWS hardware installed in your data centre.</td>
+<td>Same APIs on-premises for latency or data residency.</td>
+</tr>
+</tbody></table>
+<h3 id="Mapping-to-Azure-and-Google-Cloud"><a href="#Mapping-to-Azure-and-Google-Cloud" class="headerlink" title="Mapping to Azure and Google Cloud"></a>Mapping to Azure and Google Cloud</h3><table>
+<thead>
+<tr>
+<th>AWS</th>
+<th>Azure</th>
+<th>Google Cloud</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Organization and root</td>
+<td>Microsoft Entra tenant and root management group</td>
+<td>Organization</td>
+</tr>
+<tr>
+<td>Organizational unit</td>
+<td>Management group</td>
+<td>Folder</td>
+</tr>
+<tr>
+<td>Account</td>
+<td>Subscription</td>
+<td>Project</td>
+</tr>
+<tr>
+<td>Tags or Resource Groups</td>
+<td>Resource group</td>
+<td>Labels</td>
+</tr>
+<tr>
+<td>SCP and RCP</td>
+<td>Azure Policy</td>
+<td>Organization policy</td>
+</tr>
+<tr>
+<td>IAM role</td>
+<td>RBAC role assignment, managed identity</td>
+<td>IAM role binding, service account</td>
+</tr>
+<tr>
+<td>Region and Availability Zone</td>
+<td>Region and availability zone</td>
+<td>Region and zone</td>
+</tr>
+</tbody></table>
+<p>The <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a> comparison explains these differences in more detail.</p>
+<h2 id="Analytics"><a href="#Analytics" class="headerlink" title="Analytics"></a>Analytics</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon Athena</td>
+<td>Serverless SQL queries over data in S3; you pay per data scanned.</td>
+<td>Ad hoc queries on S3 logs or a data lake. Use Parquet and partitions to cut cost.</td>
+</tr>
+<tr>
+<td>AWS Data Exchange</td>
+<td>Find and subscribe to third-party data sets. ⚠️ Sunset; end of support February 28, 2028.</td>
+<td>Buying external data. New designs: data products on AWS Marketplace.</td>
+</tr>
+<tr>
+<td>Amazon Data Firehose</td>
+<td>Managed delivery of streaming data to S3, Redshift, OpenSearch, Splunk or HTTP endpoints, with buffering and optional transforms.</td>
+<td>“Near real-time” loading with no consumers to manage. It can convert records to Parquet.</td>
+</tr>
+<tr>
+<td>Amazon EMR</td>
+<td>Managed Spark, Hadoop, Hive and Presto on EC2, EKS or EMR Serverless.</td>
+<td>Moving existing Spark or Hadoop jobs. Run task nodes on Spot to save cost.</td>
+</tr>
+<tr>
+<td>AWS Glue</td>
+<td>Serverless Spark ETL, crawlers and the Glue Data Catalog.</td>
+<td>Serverless ETL and a shared metastore for Athena, EMR and Redshift Spectrum.</td>
+</tr>
+<tr>
+<td>Amazon Kinesis Data Streams</td>
+<td>Real-time data stream split into shards, with replay and multiple consumers.</td>
+<td>Per-key ordering, custom consumers or replay. Retention ranges from 24 hours to 365 days.</td>
+</tr>
+<tr>
+<td>AWS Lake Formation</td>
+<td>Builds and secures data lakes on the Glue Data Catalog.</td>
+<td>Column, row or cell-level permissions and cross-account data lake sharing.</td>
+</tr>
+<tr>
+<td>Amazon Managed Service for Apache Flink</td>
+<td>Managed Apache Flink for stream processing; formerly Kinesis Data Analytics.</td>
+<td>Windowed aggregations and anomaly detection on streams.</td>
+</tr>
+<tr>
+<td>Amazon MSK</td>
+<td>Managed Apache Kafka, including MSK Serverless and MSK Connect.</td>
+<td>Existing Kafka applications or a requirement for the Kafka protocol.</td>
+</tr>
+<tr>
+<td>Amazon OpenSearch Service</td>
+<td>Managed OpenSearch for full-text search, log analytics and dashboards.</td>
+<td>Searching data held in DynamoDB or RDS, or near real-time log analytics.</td>
+</tr>
+<tr>
+<td>Amazon QuickSight</td>
+<td>Serverless BI dashboards with the SPICE in-memory engine.</td>
+<td>Dashboards for business users on Athena, Redshift or RDS data.</td>
+</tr>
+</tbody></table>
+<h2 id="Application-Integration"><a href="#Application-Integration" class="headerlink" title="Application Integration"></a>Application Integration</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon AppFlow</td>
+<td>No-code data flows between SaaS apps (Salesforce, SAP, ServiceNow) and AWS.</td>
+<td>“Move Salesforce data to S3 or Redshift without writing code.”</td>
+</tr>
+<tr>
+<td>AWS AppSync</td>
+<td>Managed GraphQL APIs with real-time subscriptions.</td>
+<td>GraphQL, real-time updates or one API over several data sources.</td>
+</tr>
+<tr>
+<td>Amazon EventBridge</td>
+<td>Serverless event bus for AWS, SaaS and custom events, plus Scheduler, Pipes and archive&#x2F;replay.</td>
+<td>Content-based routing, SaaS events, cross-account event buses and cron schedules.</td>
+</tr>
+<tr>
+<td>Amazon MQ</td>
+<td>Managed ActiveMQ and RabbitMQ brokers.</td>
+<td>Migrating apps that use JMS, AMQP, MQTT or STOMP without rewriting them.</td>
+</tr>
+<tr>
+<td>Amazon SNS</td>
+<td>Pub&#x2F;sub push to SQS, Lambda, HTTP, email, SMS and mobile; supports FIFO topics.</td>
+<td>Fan-out: one message to many subscribers.</td>
+</tr>
+<tr>
+<td>Amazon SQS</td>
+<td>Managed message queue. Standard is at-least-once; FIFO keeps order and deduplicates.</td>
+<td>Decoupling, absorbing spikes and scaling workers on queue depth. Add a dead-letter queue.</td>
+</tr>
+<tr>
+<td>AWS Step Functions</td>
+<td>Serverless workflow state machines. Standard runs up to one year; Express suits high-volume runs of up to five minutes.</td>
+<td>Orchestrating Lambda and services with retries, branching, human approval or sagas.</td>
+</tr>
+</tbody></table>
+<h2 id="Blockchain-Business-Applications-and-Media"><a href="#Blockchain-Business-Applications-and-Media" class="headerlink" title="Blockchain, Business Applications and Media"></a>Blockchain, Business Applications and Media</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon Managed Blockchain</td>
+<td>Managed Hyperledger Fabric networks and access to public blockchains. ⚠️ Sunset; end of support September 29, 2027.</td>
+<td>Multi-party ledgers with no trusted central owner.</td>
+</tr>
+<tr>
+<td>Amazon SES</td>
+<td>Sends and receives email at scale, with DKIM and dedicated IPs.</td>
+<td>Transactional or marketing email. SNS email is only for simple notifications.</td>
+</tr>
+<tr>
+<td>Amazon Elastic Transcoder</td>
+<td>Media file transcoding. ⚠️ Full shutdown on November 13, 2025.</td>
+<td>Use AWS Elemental MediaConvert instead.</td>
+</tr>
+<tr>
+<td>Amazon Kinesis Video Streams</td>
+<td>Ingests and stores video from cameras for playback and analysis.</td>
+<td>Camera feeds analysed with Rekognition or custom ML.</td>
+</tr>
+</tbody></table>
+<h2 id="Cloud-Financial-Management"><a href="#Cloud-Financial-Management" class="headerlink" title="Cloud Financial Management"></a>Cloud Financial Management</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS Budgets</td>
+<td>Cost, usage and commitment budgets with alerts and actions.</td>
+<td>Alerting at a threshold, or automatically applying a restrictive policy or stopping instances.</td>
+</tr>
+<tr>
+<td>AWS Cost and Usage Report</td>
+<td>The most detailed billing data, delivered to S3 (CUR 2.0 through Data Exports).</td>
+<td>Chargeback and custom analysis with Athena or QuickSight.</td>
+</tr>
+<tr>
+<td>AWS Cost Explorer</td>
+<td>Visualizes and forecasts cost; shows Savings Plans, RI and rightsizing recommendations.</td>
+<td>Finding cost trends and commitment recommendations.</td>
+</tr>
+<tr>
+<td>Savings Plans</td>
+<td>One- or three-year $&#x2F;hour commitment. Compute Savings Plans cover EC2, Fargate and Lambda; EC2 Instance Savings Plans fix the family and Region.</td>
+<td>Steady compute spend. Use Reserved Instances for RDS, ElastiCache, Redshift and OpenSearch.</td>
+</tr>
+</tbody></table>
+<h2 id="Compute"><a href="#Compute" class="headerlink" title="Compute"></a>Compute</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS App Runner</td>
+<td>Runs a containerized web app from source or image with no infrastructure. ⚠️ Maintenance; closed to new customers.</td>
+<td>Existing users only. New designs usually use ECS on Fargate.</td>
+</tr>
+<tr>
+<td>AWS Auto Scaling</td>
+<td>One scaling plan across several resource types (ASGs, ECS, DynamoDB, Aurora replicas).</td>
+<td>Coordinated scaling of a whole application.</td>
+</tr>
+<tr>
+<td>AWS Batch</td>
+<td>Managed batch job queues on EC2, Spot, Fargate or EKS.</td>
+<td>Jobs that run longer than Lambda’s 15 minutes, or large parallel workloads.</td>
+</tr>
+<tr>
+<td>AWS Elastic Beanstalk</td>
+<td>PaaS that provisions and deploys web apps for you.</td>
+<td>Quick deployment with little ops. Know its policies: all at once, rolling, rolling with batch, immutable, traffic splitting and blue&#x2F;green by URL swap.</td>
+</tr>
+<tr>
+<td>Amazon EC2</td>
+<td>Virtual machines with On-Demand, Savings Plans, Reserved, Spot, Dedicated Instances and Dedicated Hosts.</td>
+<td>Full OS control. Dedicated Hosts for per-socket or per-core BYOL; cluster, spread or partition placement groups.</td>
+</tr>
+<tr>
+<td>Amazon EC2 Auto Scaling</td>
+<td>Auto Scaling groups with target tracking, step, scheduled and predictive policies.</td>
+<td>Self-healing fleets, mixed instance types with Spot, warm pools and lifecycle hooks.</td>
+</tr>
+<tr>
+<td>AWS Fargate</td>
+<td>Serverless compute for ECS and EKS containers.</td>
+<td>Containers without managing servers.</td>
+</tr>
+<tr>
+<td>AWS Lambda</td>
+<td>Event-driven functions, up to 15 minutes and 10,240 MB memory.</td>
+<td>Event processing and APIs. Provisioned concurrency or SnapStart for cold starts.</td>
+</tr>
+<tr>
+<td>Amazon Lightsail</td>
+<td>Simple VPS bundles with a fixed monthly price.</td>
+<td>Small websites with minimal AWS knowledge, rarely an enterprise answer.</td>
+</tr>
+<tr>
+<td>AWS Outposts</td>
+<td>AWS racks or servers installed in your data centre.</td>
+<td>Low latency to on-premises systems or data residency. Compare Local Zones for a nearby metro.</td>
+</tr>
+<tr>
+<td>AWS Wavelength</td>
+<td>Compute inside telecom 5G networks.</td>
+<td>Single-digit-millisecond latency to mobile devices.</td>
+</tr>
+</tbody></table>
+<h2 id="Containers"><a href="#Containers" class="headerlink" title="Containers"></a>Containers</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon ECR</td>
+<td>Private container registry with scanning, replication and pull-through cache.</td>
+<td>Storing images; cross-Region or cross-account replication.</td>
+</tr>
+<tr>
+<td>Amazon ECS</td>
+<td>AWS-native container orchestration on EC2 or Fargate.</td>
+<td>Simplest AWS-native container platform. Use task roles for permissions.</td>
+</tr>
+<tr>
+<td>Amazon ECS Anywhere</td>
+<td>Runs ECS tasks on your own servers from the ECS control plane.</td>
+<td>Hybrid containers managed from AWS.</td>
+</tr>
+<tr>
+<td>Amazon EKS</td>
+<td>Managed Kubernetes control plane with managed nodes, Fargate or Auto Mode.</td>
+<td>Kubernetes portability or existing Kubernetes tooling.</td>
+</tr>
+<tr>
+<td>Amazon EKS Anywhere</td>
+<td>EKS-compatible Kubernetes you run on VMware, bare metal and other on-premises platforms.</td>
+<td>On-premises Kubernetes consistent with EKS.</td>
+</tr>
+<tr>
+<td>Amazon EKS Distro</td>
+<td>The Kubernetes distribution that EKS uses, for self-managed clusters.</td>
+<td>Building your own clusters with EKS’s versions and patches.</td>
+</tr>
+</tbody></table>
+<h2 id="Database"><a href="#Database" class="headerlink" title="Database"></a>Database</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon Aurora</td>
+<td>MySQL- and PostgreSQL-compatible database; six copies of data across three AZs and up to 15 replicas.</td>
+<td>High-performance relational. Global Database for cross-Region DR with typically sub-second replication lag.</td>
+</tr>
+<tr>
+<td>Amazon Aurora Serverless</td>
+<td>Aurora capacity that scales automatically in ACUs.</td>
+<td>Spiky or unpredictable relational workloads.</td>
+</tr>
+<tr>
+<td>Amazon DocumentDB</td>
+<td>MongoDB-compatible document database.</td>
+<td>Migrating MongoDB workloads to a managed service.</td>
+</tr>
+<tr>
+<td>Amazon DynamoDB</td>
+<td>Serverless key-value and document database with single-digit-millisecond latency.</td>
+<td>Massive scale; Global Tables for multi-Region writes; DAX for microsecond reads; Streams for change events.</td>
+</tr>
+<tr>
+<td>Amazon ElastiCache</td>
+<td>Managed Valkey, Redis OSS and Memcached.</td>
+<td>Caching, sessions and leaderboards to offload a database.</td>
+</tr>
+<tr>
+<td>Amazon Keyspaces</td>
+<td>Serverless Apache Cassandra-compatible (CQL) database.</td>
+<td>Migrating Cassandra workloads.</td>
+</tr>
+<tr>
+<td>Amazon Neptune</td>
+<td>Graph database supporting Gremlin, openCypher and SPARQL.</td>
+<td>Social graphs, fraud rings and knowledge graphs.</td>
+</tr>
+<tr>
+<td>Amazon RDS</td>
+<td>Managed MySQL, PostgreSQL, MariaDB, Oracle, SQL Server and Db2.</td>
+<td>Multi-AZ for HA (synchronous), read replicas for read scaling and cross-Region DR (asynchronous), RDS Proxy for connection pooling.</td>
+</tr>
+<tr>
+<td>Amazon Redshift</td>
+<td>Columnar data warehouse, provisioned or serverless.</td>
+<td>OLAP and BI. Spectrum queries S3 directly; data sharing avoids copies.</td>
+</tr>
+<tr>
+<td>Amazon Timestream</td>
+<td>Time-series database. ⚠️ Timestream for LiveAnalytics is in maintenance; Timestream for InfluxDB is the alternative.</td>
+<td>IoT and operational metrics over time.</td>
+</tr>
+</tbody></table>
+<h2 id="Developer-Tools"><a href="#Developer-Tools" class="headerlink" title="Developer Tools"></a>Developer Tools</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS CodeArtifact</td>
+<td>Managed package repository for npm, Maven, PyPI, NuGet and others.</td>
+<td>Private packages and a proxy cache of public repositories.</td>
+</tr>
+<tr>
+<td>AWS CodeBuild</td>
+<td>Managed build and test environments.</td>
+<td>CI builds without managing build servers.</td>
+</tr>
+<tr>
+<td>AWS CodeDeploy</td>
+<td>Deploys to EC2, on-premises servers, Lambda and ECS.</td>
+<td>In-place or blue&#x2F;green, with canary or linear traffic shifting and automatic rollback.</td>
+</tr>
+<tr>
+<td>Amazon CodeGuru</td>
+<td>ML code review (Reviewer) and runtime profiling (Profiler). ⚠️ CodeGuru Reviewer is in maintenance.</td>
+<td>Finding expensive lines of code in production.</td>
+</tr>
+<tr>
+<td>AWS CodePipeline</td>
+<td>CI&#x2F;CD release orchestration.</td>
+<td>Pipelines that deploy across accounts and Regions.</td>
+</tr>
+<tr>
+<td>AWS X-Ray</td>
+<td>Distributed tracing and service maps.</td>
+<td>Finding latency and errors across microservices.</td>
+</tr>
+</tbody></table>
+<h2 id="End-User-Computing-and-Frontend"><a href="#End-User-Computing-and-Frontend" class="headerlink" title="End User Computing and Frontend"></a>End User Computing and Frontend</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon AppStream 2.0</td>
+<td>Streams desktop applications to a browser; now Amazon WorkSpaces Applications.</td>
+<td>Delivering one app without a full desktop.</td>
+</tr>
+<tr>
+<td>Amazon WorkSpaces</td>
+<td>Managed virtual desktops.</td>
+<td>Remote employees, contractors and secure desktops.</td>
+</tr>
+<tr>
+<td>AWS Amplify</td>
+<td>Builds and hosts full-stack web and mobile apps with Git-based CI&#x2F;CD.</td>
+<td>Fast hosting of SPA and SSR front ends.</td>
+</tr>
+<tr>
+<td>Amazon API Gateway</td>
+<td>Managed REST, HTTP and WebSocket APIs.</td>
+<td>Throttling, usage plans, caching, IAM, Cognito or Lambda authorizers; edge-optimized, regional or private endpoints.</td>
+</tr>
+<tr>
+<td>AWS Device Farm</td>
+<td>Tests apps on real mobile devices and desktop browsers.</td>
+<td>Testing across many devices.</td>
+</tr>
+<tr>
+<td>Amazon Pinpoint</td>
+<td>Targeted marketing campaigns. ⚠️ Full shutdown on October 30, 2026.</td>
+<td>Move to AWS End User Messaging for SMS, voice and push.</td>
+</tr>
+</tbody></table>
+<h2 id="Internet-of-Things"><a href="#Internet-of-Things" class="headerlink" title="Internet of Things"></a>Internet of Things</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS IoT Core</td>
+<td>MQTT message broker, device shadows and a rules engine.</td>
+<td>Connecting devices and routing their messages to AWS services.</td>
+</tr>
+<tr>
+<td>AWS IoT Device Defender</td>
+<td>Audits device configuration and detects abnormal behaviour. ⚠️ The Detect feature is in maintenance.</td>
+<td>Fleet security audits.</td>
+</tr>
+<tr>
+<td>AWS IoT Device Management</td>
+<td>Registers, organizes and updates device fleets.</td>
+<td>Bulk onboarding and over-the-air jobs.</td>
+</tr>
+<tr>
+<td>AWS IoT Events</td>
+<td>Detects state changes from sensor data. ⚠️ Full shutdown on May 20, 2026.</td>
+<td>Not for new designs.</td>
+</tr>
+<tr>
+<td>AWS IoT Greengrass</td>
+<td>Runs Lambda functions, containers and ML at the edge, offline if needed.</td>
+<td>Local processing on gateways. Use V2; V1 reached end of support.</td>
+</tr>
+<tr>
+<td>AWS IoT SiteWise</td>
+<td>Collects and models industrial equipment data.</td>
+<td>Factory telemetry (OPC UA) at scale.</td>
+</tr>
+<tr>
+<td>AWS IoT Things Graph</td>
+<td>Visual IoT workflows. ⚠️ Full shutdown in 2022.</td>
+<td>Not for new designs.</td>
+</tr>
+<tr>
+<td>AWS IoT 1-Click</td>
+<td>Simple one-button devices. ⚠️ Full shutdown on January 29, 2025.</td>
+<td>Not for new designs.</td>
+</tr>
+</tbody></table>
+<h2 id="Machine-Learning"><a href="#Machine-Learning" class="headerlink" title="Machine Learning"></a>Machine Learning</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon Comprehend</td>
+<td>NLP: sentiment, entities, key phrases, language and PII detection.</td>
+<td>Analysing reviews, tickets or documents.</td>
+</tr>
+<tr>
+<td>Amazon Fraud Detector</td>
+<td>Managed fraud-detection models. ⚠️ Maintenance.</td>
+<td>Payment and sign-up fraud for existing users.</td>
+</tr>
+<tr>
+<td>Amazon Kendra</td>
+<td>ML-powered enterprise search. ⚠️ Maintenance.</td>
+<td>Natural-language search across company documents.</td>
+</tr>
+<tr>
+<td>Amazon Lex</td>
+<td>Voice and text chatbots.</td>
+<td>Conversational interfaces and contact-centre bots.</td>
+</tr>
+<tr>
+<td>Amazon Personalize</td>
+<td>Real-time recommendations.</td>
+<td>“Customers also bought” without building models.</td>
+</tr>
+<tr>
+<td>Amazon Polly</td>
+<td>Text to speech.</td>
+<td>Voice output and audio versions of articles.</td>
+</tr>
+<tr>
+<td>Amazon Rekognition</td>
+<td>Image and video analysis: labels, faces, moderation.</td>
+<td>Content moderation and identity checks.</td>
+</tr>
+<tr>
+<td>Amazon SageMaker AI</td>
+<td>Builds, trains and deploys custom ML models.</td>
+<td>Custom models; real-time, serverless, asynchronous or batch inference.</td>
+</tr>
+<tr>
+<td>Amazon Textract</td>
+<td>Extracts text, forms and tables from scanned documents.</td>
+<td>Processing invoices, forms and claims.</td>
+</tr>
+<tr>
+<td>Amazon Transcribe</td>
+<td>Speech to text.</td>
+<td>Call transcripts and subtitles.</td>
+</tr>
+<tr>
+<td>Amazon Translate</td>
+<td>Machine translation.</td>
+<td>Multilingual content and chat.</td>
+</tr>
+</tbody></table>
+<h2 id="Management-and-Governance"><a href="#Management-and-Governance" class="headerlink" title="Management and Governance"></a>Management and Governance</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS CloudFormation</td>
+<td>Infrastructure as code with stacks, change sets and drift detection.</td>
+<td>StackSets deploy to many accounts and Regions; DeletionPolicy keeps data.</td>
+</tr>
+<tr>
+<td>AWS CloudTrail</td>
+<td>Records API calls for audit.</td>
+<td>“Who did what?” Organization trails and log file integrity validation.</td>
+</tr>
+<tr>
+<td>Amazon CloudWatch</td>
+<td>Metrics, alarms, dashboards and synthetic canaries.</td>
+<td>Monitoring, alarms that trigger scaling or recovery, cross-account observability.</td>
+</tr>
+<tr>
+<td>Amazon CloudWatch Logs</td>
+<td>Central log storage with Logs Insights, metric filters and subscription filters.</td>
+<td>Streaming logs to Firehose, Lambda or OpenSearch, or into a central account.</td>
+</tr>
+<tr>
+<td>AWS CLI</td>
+<td>Command-line access to AWS APIs.</td>
+<td>Scripting. See the <a href="/handbook/cheat-sheets/aws-cli/">AWS CLI cheat sheet</a>.</td>
+</tr>
+<tr>
+<td>AWS Compute Optimizer</td>
+<td>Rightsizing recommendations for EC2, ASGs, EBS, Lambda, ECS on Fargate and RDS.</td>
+<td>Finding over-provisioned resources.</td>
+</tr>
+<tr>
+<td>AWS Config</td>
+<td>Resource configuration history and compliance rules.</td>
+<td>Detecting non-compliant resources, with conformance packs, aggregators and auto-remediation.</td>
+</tr>
+<tr>
+<td>AWS Control Tower</td>
+<td>Sets up and governs a multi-account landing zone.</td>
+<td>Preventive (SCP), detective (Config) and proactive controls, plus Account Factory.</td>
+</tr>
+<tr>
+<td>AWS Health Dashboard</td>
+<td>AWS events that affect your accounts.</td>
+<td>Automating responses to Health events through EventBridge.</td>
+</tr>
+<tr>
+<td>AWS License Manager</td>
+<td>Tracks and enforces software licences.</td>
+<td>Oracle, SQL Server and Windows BYOL, especially on Dedicated Hosts.</td>
+</tr>
+<tr>
+<td>Amazon Managed Grafana</td>
+<td>Managed Grafana dashboards.</td>
+<td>Visualizing metrics from many sources.</td>
+</tr>
+<tr>
+<td>Amazon Managed Service for Prometheus</td>
+<td>Prometheus-compatible metrics storage.</td>
+<td>Container and EKS monitoring with PromQL.</td>
+</tr>
+<tr>
+<td>AWS Management Console</td>
+<td>Web UI for AWS.</td>
+<td>Manual operations.</td>
+</tr>
+<tr>
+<td>AWS Organizations</td>
+<td>Groups accounts into OUs with consolidated billing and policies.</td>
+<td>SCPs, RCPs, tag and backup policies, and delegated administrators.</td>
+</tr>
+<tr>
+<td>AWS Proton</td>
+<td>Platform templates for self-service deployments. ⚠️ Full shutdown on October 7, 2026.</td>
+<td>Not for new designs.</td>
+</tr>
+<tr>
+<td>AWS Service Catalog</td>
+<td>Self-service catalog of approved CloudFormation products.</td>
+<td>Letting teams launch approved stacks with launch constraints.</td>
+</tr>
+<tr>
+<td>Service Quotas</td>
+<td>Views quotas and requests increases.</td>
+<td>Quota request templates for new accounts; alarms near limits.</td>
+</tr>
+<tr>
+<td>AWS Systems Manager</td>
+<td>Fleet operations: Session Manager, Patch Manager, Run Command, Parameter Store, Automation.</td>
+<td>Access without SSH or bastions; patching; managing hybrid servers.</td>
+</tr>
+<tr>
+<td>AWS Trusted Advisor</td>
+<td>Best-practice checks for cost, performance, security, fault tolerance and quotas.</td>
+<td>Quick account review. Full checks need Business Support or higher.</td>
+</tr>
+<tr>
+<td>AWS Well-Architected Tool</td>
+<td>Reviews workloads against the six pillars.</td>
+<td>Documenting risks and improvement plans.</td>
+</tr>
+</tbody></table>
+<h2 id="Migration-and-Transfer"><a href="#Migration-and-Transfer" class="headerlink" title="Migration and Transfer"></a>Migration and Transfer</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS Application Discovery Service</td>
+<td>Collects on-premises server inventory, utilization and dependencies. ⚠️ Maintenance.</td>
+<td>Planning migration waves.</td>
+</tr>
+<tr>
+<td>AWS Application Migration Service</td>
+<td>Continuous block-level replication of servers to EC2; now AWS Transform MGN.</td>
+<td>Rehosting (lift-and-shift) with minimal cutover downtime.</td>
+</tr>
+<tr>
+<td>AWS DMS</td>
+<td>Migrates databases with full load plus change data capture.</td>
+<td>Minimal-downtime database migration or continuous replication.</td>
+</tr>
+<tr>
+<td>AWS DataSync</td>
+<td>Online transfer from NFS, SMB, HDFS or object storage to S3, EFS or FSx.</td>
+<td>Scheduled, verified file transfers over the network.</td>
+</tr>
+<tr>
+<td>AWS Migration Hub</td>
+<td>Tracks migration progress. ⚠️ Maintenance.</td>
+<td>Existing users only.</td>
+</tr>
+<tr>
+<td>AWS SCT</td>
+<td>Converts schemas and code between engines, such as Oracle to Aurora PostgreSQL.</td>
+<td>Heterogeneous migration, used with DMS. DMS Schema Conversion is the managed option.</td>
+</tr>
+<tr>
+<td>AWS Snow Family</td>
+<td>Rugged devices for offline transfer and edge computing. ⚠️ Several devices, including Snowmobile, are retired; check current availability.</td>
+<td>Tens of terabytes or more over a slow link, or disconnected edge sites.</td>
+</tr>
+<tr>
+<td>AWS Transfer Family</td>
+<td>Managed SFTP, FTPS, FTP and AS2 endpoints backed by S3 or EFS.</td>
+<td>Partners who must keep using SFTP.</td>
+</tr>
+</tbody></table>
+<h2 id="Networking-and-Content-Delivery"><a href="#Networking-and-Content-Delivery" class="headerlink" title="Networking and Content Delivery"></a>Networking and Content Delivery</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon CloudFront</td>
+<td>CDN with edge caching, OAC for S3, signed URLs, Lambda@Edge and CloudFront Functions.</td>
+<td>Caching HTTP content, origin failover and geo restriction.</td>
+</tr>
+<tr>
+<td>AWS Direct Connect</td>
+<td>Dedicated private connection from your network to AWS.</td>
+<td>Consistent bandwidth and latency. Not encrypted by default: use MACsec or VPN over DX. Use two locations for resilience.</td>
+</tr>
+<tr>
+<td>Elastic Load Balancing</td>
+<td>ALB (L7), NLB (L4, static IPs) and Gateway Load Balancer (appliances).</td>
+<td>ALB for paths, hosts and WAF; NLB for TCP&#x2F;UDP or PrivateLink; GWLB for firewalls.</td>
+</tr>
+<tr>
+<td>AWS Global Accelerator</td>
+<td>Two static anycast IPs routing over the AWS network to the best Regional endpoint.</td>
+<td>Non-HTTP traffic, fixed IPs and fast cross-Region failover.</td>
+</tr>
+<tr>
+<td>AWS PrivateLink</td>
+<td>Private access to a service through interface VPC endpoints.</td>
+<td>Exposing a service across VPCs or accounts, even with overlapping CIDRs.</td>
+</tr>
+<tr>
+<td>Amazon Route 53</td>
+<td>DNS with health checks and many routing policies.</td>
+<td>Failover, latency, weighted and geo routing; Resolver endpoints for hybrid DNS.</td>
+</tr>
+<tr>
+<td>AWS Transit Gateway</td>
+<td>Regional hub connecting VPCs, VPNs and Direct Connect.</td>
+<td>Many VPCs plus on-premises, transitive routing and route-table segmentation.</td>
+</tr>
+<tr>
+<td>Amazon VPC</td>
+<td>Your isolated network: subnets, route tables, gateways, security groups and NACLs.</td>
+<td>Gateway endpoints for S3 and DynamoDB; flow logs; peering is not transitive.</td>
+</tr>
+<tr>
+<td>AWS VPN</td>
+<td>Site-to-Site VPN (IPsec, two tunnels) and Client VPN.</td>
+<td>Quick encrypted connectivity, or backup for Direct Connect.</td>
+</tr>
+</tbody></table>
+<h2 id="Security-Identity-and-Compliance"><a href="#Security-Identity-and-Compliance" class="headerlink" title="Security, Identity and Compliance"></a>Security, Identity and Compliance</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS Artifact</td>
+<td>On-demand compliance reports and agreements.</td>
+<td>Downloading SOC or PCI reports, accepting a BAA.</td>
+</tr>
+<tr>
+<td>AWS Audit Manager</td>
+<td>Collects audit evidence continuously. ⚠️ Maintenance.</td>
+<td>Existing audit programmes.</td>
+</tr>
+<tr>
+<td>AWS Certificate Manager</td>
+<td>Free public TLS certificates with automatic renewal.</td>
+<td>HTTPS on ELB, CloudFront and API Gateway. CloudFront certificates must be in us-east-1.</td>
+</tr>
+<tr>
+<td>AWS CloudHSM</td>
+<td>Dedicated, single-tenant hardware security modules.</td>
+<td>You must control the HSM and keys yourself, or use a KMS custom key store.</td>
+</tr>
+<tr>
+<td>Amazon Cognito</td>
+<td>User pools for app sign-in; identity pools for temporary AWS credentials.</td>
+<td>Customer identity with social or SAML federation.</td>
+</tr>
+<tr>
+<td>Amazon Detective</td>
+<td>Graph-based investigation of security findings.</td>
+<td>Finding the root cause behind a GuardDuty finding.</td>
+</tr>
+<tr>
+<td>AWS Directory Service</td>
+<td>AWS Managed Microsoft AD and AD Connector. ⚠️ Simple AD is in maintenance.</td>
+<td>Managed AD with trusts to on-premises AD, or a proxy to existing AD.</td>
+</tr>
+<tr>
+<td>AWS Firewall Manager</td>
+<td>Central WAF, Shield Advanced, security group and Network Firewall policies.</td>
+<td>Enforcing protections across every account in an organization.</td>
+</tr>
+<tr>
+<td>Amazon GuardDuty</td>
+<td>Threat detection from CloudTrail, VPC Flow Logs, DNS logs and more.</td>
+<td>Detecting compromised instances or credentials.</td>
+</tr>
+<tr>
+<td>AWS IAM Identity Center</td>
+<td>Workforce single sign-on to accounts and applications.</td>
+<td>Permission sets with an external IdP such as Entra ID or Okta.</td>
+</tr>
+<tr>
+<td>AWS IAM</td>
+<td>Users, roles and policies.</td>
+<td>Cross-account roles, permission boundaries and IAM Access Analyzer.</td>
+</tr>
+<tr>
+<td>Amazon Inspector</td>
+<td>Automated vulnerability scanning of EC2, ECR images and Lambda.</td>
+<td>Continuous CVE scanning.</td>
+</tr>
+<tr>
+<td>AWS KMS</td>
+<td>Managed encryption keys with key policies and grants.</td>
+<td>Encryption at rest, multi-Region keys and cross-account key use.</td>
+</tr>
+<tr>
+<td>Amazon Macie</td>
+<td>Discovers sensitive data in S3.</td>
+<td>Finding PII in buckets.</td>
+</tr>
+<tr>
+<td>AWS Network Firewall</td>
+<td>Managed stateful firewall and IPS for VPCs.</td>
+<td>Domain filtering and inspection in a central VPC with Transit Gateway.</td>
+</tr>
+<tr>
+<td>AWS RAM</td>
+<td>Shares resources across accounts.</td>
+<td>Sharing Transit Gateways, subnets and Resolver rules.</td>
+</tr>
+<tr>
+<td>AWS Secrets Manager</td>
+<td>Stores secrets with automatic rotation and cross-Region replication.</td>
+<td>Rotating database credentials.</td>
+</tr>
+<tr>
+<td>AWS Security Hub</td>
+<td>Aggregates findings and checks security posture.</td>
+<td>One security view across accounts with CIS and AWS standards.</td>
+</tr>
+<tr>
+<td>AWS STS</td>
+<td>Issues temporary credentials.</td>
+<td>AssumeRole, SAML or web identity federation; external ID for third parties.</td>
+</tr>
+<tr>
+<td>AWS Shield</td>
+<td>DDoS protection. Standard is free; Advanced adds a response team and cost protection.</td>
+<td>Protecting high-profile apps with Shield Advanced.</td>
+</tr>
+<tr>
+<td>AWS WAF</td>
+<td>Layer 7 web ACLs: managed rules, rate limits, IP and geo matches.</td>
+<td>Blocking SQL injection, XSS and bots on CloudFront, ALB, API Gateway, AppSync or Cognito.</td>
+</tr>
+</tbody></table>
+<h2 id="Storage"><a href="#Storage" class="headerlink" title="Storage"></a>Storage</h2><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>What it does</th>
+<th>When to pick it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS Backup</td>
+<td>Central policy-based backups across services.</td>
+<td>Cross-Region and cross-account copies, Vault Lock (WORM), organization backup policies.</td>
+</tr>
+<tr>
+<td>Amazon EBS</td>
+<td>Block storage for EC2 in one AZ.</td>
+<td>gp3 by default, io2 Block Express for high IOPS; snapshots for backup and copying.</td>
+</tr>
+<tr>
+<td>AWS Elastic Disaster Recovery</td>
+<td>Continuous block replication of servers to a low-cost staging area.</td>
+<td>Server DR with RPO in seconds and RTO in minutes, plus failback.</td>
+</tr>
+<tr>
+<td>Amazon EFS</td>
+<td>Managed elastic NFS for Linux across AZs.</td>
+<td>Shared files for EC2, containers and Lambda.</td>
+</tr>
+<tr>
+<td>Amazon FSx</td>
+<td>Managed Windows File Server, Lustre, NetApp ONTAP and OpenZFS.</td>
+<td>SMB with AD (Windows), HPC on S3 data (Lustre), multi-protocol (ONTAP).</td>
+</tr>
+<tr>
+<td>Amazon S3</td>
+<td>Object storage with many storage classes.</td>
+<td>Versioning, replication, Object Lock, lifecycle rules, Transfer Acceleration, Multi-Region Access Points.</td>
+</tr>
+<tr>
+<td>Amazon S3 Glacier</td>
+<td>Archive storage classes: Instant Retrieval, Flexible Retrieval and Deep Archive. ⚠️ The original vault API is in maintenance.</td>
+<td>Long-term archives. Deep Archive standard retrieval takes up to 12 hours.</td>
+</tr>
+<tr>
+<td>AWS Storage Gateway</td>
+<td>Hybrid access to AWS storage: S3 File, Volume and Tape Gateway.</td>
+<td>On-premises apps using NFS, SMB, iSCSI or virtual tape backed by AWS. ⚠️ FSx File Gateway is in maintenance.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Services"><a href="#Commonly-Confused-Services" class="headerlink" title="Commonly Confused Services"></a>Commonly Confused Services</h2><table>
+<thead>
+<tr>
+<th>Services</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SQS &#x2F; SNS &#x2F; EventBridge &#x2F; Kinesis Data Streams</td>
+<td>Queue for one consumer group; push fan-out; rule-based routing of events; ordered stream with replay for many consumers.</td>
+</tr>
+<tr>
+<td>Kinesis Data Streams &#x2F; Data Firehose &#x2F; MSK</td>
+<td>Real-time stream you consume; managed delivery to a destination; Kafka API compatibility.</td>
+</tr>
+<tr>
+<td>CloudFront &#x2F; Global Accelerator</td>
+<td>CloudFront caches HTTP content at the edge. Global Accelerator gives static IPs and routes TCP&#x2F;UDP without caching.</td>
+</tr>
+<tr>
+<td>Direct Connect &#x2F; Site-to-Site VPN</td>
+<td>Private, consistent and slow to provision; encrypted over the internet and fast to set up.</td>
+</tr>
+<tr>
+<td>VPC peering &#x2F; Transit Gateway &#x2F; PrivateLink</td>
+<td>Peering is one-to-one and non-transitive; Transit Gateway is a routed hub; PrivateLink exposes one service and tolerates overlapping CIDRs.</td>
+</tr>
+<tr>
+<td>RDS Multi-AZ &#x2F; read replicas &#x2F; Aurora Global Database</td>
+<td>Multi-AZ is synchronous HA; read replicas are asynchronous read scaling; Global Database is cross-Region DR.</td>
+</tr>
+<tr>
+<td>Aurora Global Database &#x2F; DynamoDB Global Tables</td>
+<td>Aurora has one writer Region; Global Tables accept writes in every Region.</td>
+</tr>
+<tr>
+<td>DataSync &#x2F; Transfer Family &#x2F; Snow Family &#x2F; Storage Gateway</td>
+<td>Online bulk copy; SFTP endpoint for partners; offline shipping; ongoing hybrid access.</td>
+</tr>
+<tr>
+<td>Application Migration Service &#x2F; DMS &#x2F; Elastic Disaster Recovery</td>
+<td>Rehost whole servers; migrate databases; replicate servers for DR.</td>
+</tr>
+<tr>
+<td>EBS &#x2F; EFS &#x2F; FSx</td>
+<td>Block storage for one instance; shared Linux NFS; specialized file systems such as SMB and Lustre.</td>
+</tr>
+<tr>
+<td>KMS &#x2F; CloudHSM</td>
+<td>Multi-tenant managed keys; single-tenant HSM you control.</td>
+</tr>
+<tr>
+<td>Secrets Manager &#x2F; Parameter Store</td>
+<td>Built-in rotation and replication; cheaper configuration and secret storage without native rotation.</td>
+</tr>
+<tr>
+<td>SCP &#x2F; permission boundary &#x2F; IAM policy</td>
+<td>SCPs cap whole accounts; boundaries cap one principal; IAM policies grant permissions.</td>
+</tr>
+<tr>
+<td>CloudTrail &#x2F; Config &#x2F; CloudWatch</td>
+<td>Who made which API call; what a resource looked like and whether it complies; metrics, logs and alarms.</td>
+</tr>
+<tr>
+<td>GuardDuty &#x2F; Inspector &#x2F; Macie &#x2F; Detective &#x2F; Security Hub</td>
+<td>Threats; vulnerabilities; sensitive data in S3; investigation; aggregation.</td>
+</tr>
+<tr>
+<td>Cognito &#x2F; IAM Identity Center</td>
+<td>Customers signing in to your app; employees signing in to AWS accounts and business apps.</td>
+</tr>
+<tr>
+<td>Savings Plans &#x2F; Reserved Instances &#x2F; Spot</td>
+<td>Flexible commitment; commitment for specific services such as RDS; spare capacity that can be interrupted.</td>
+</tr>
+<tr>
+<td>Athena &#x2F; Redshift &#x2F; EMR</td>
+<td>Serverless SQL on S3; data warehouse for frequent BI; managed big data frameworks.</td>
+</tr>
+</tbody></table>
+<h2 id="Disaster-Recovery-Strategies"><a href="#Disaster-Recovery-Strategies" class="headerlink" title="Disaster Recovery Strategies"></a>Disaster Recovery Strategies</h2><p>The four strategies from the <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html">AWS disaster recovery whitepaper</a> trade cost for faster recovery. See <a href="/handbook/glossary/rpo/">RPO</a> and <a href="/handbook/glossary/rto/">RTO</a> for the terms.</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Running in the recovery Region</th>
+<th>RPO &#x2F; RTO</th>
+<th>Typical services</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Backup and restore</td>
+<td>Only backups.</td>
+<td>Hours</td>
+<td>AWS Backup cross-Region copies, S3 replication, CloudFormation to rebuild.</td>
+</tr>
+<tr>
+<td>Pilot light</td>
+<td>Live data replication; compute is off.</td>
+<td>Tens of minutes</td>
+<td>Aurora Global Database, DynamoDB Global Tables, AMIs, Elastic Disaster Recovery.</td>
+</tr>
+<tr>
+<td>Warm standby</td>
+<td>A scaled-down but working copy.</td>
+<td>Minutes</td>
+<td>The above plus a small Auto Scaling group that scales up on failover.</td>
+</tr>
+<tr>
+<td>Multi-site active&#x2F;active</td>
+<td>Full capacity serving traffic.</td>
+<td>Near zero</td>
+<td>Route 53 or Global Accelerator, DynamoDB Global Tables.</td>
+</tr>
+</tbody></table>
+<h2 id="Keywords-in-the-Question"><a href="#Keywords-in-the-Question" class="headerlink" title="Keywords in the Question"></a>Keywords in the Question</h2><table>
+<thead>
+<tr>
+<th>Phrase</th>
+<th>Usually points to</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“Least operational overhead”</td>
+<td>Managed or serverless: Fargate, Lambda, DynamoDB, Aurora Serverless.</td>
+</tr>
+<tr>
+<td>“Most cost-effective”, interruptible work</td>
+<td>Spot Instances, S3 lifecycle rules, Savings Plans.</td>
+</tr>
+<tr>
+<td>“Static IP addresses” for global users</td>
+<td>Global Accelerator; NLB with Elastic IPs in one Region.</td>
+</tr>
+<tr>
+<td>“Real-time” with ordering or replay</td>
+<td>Kinesis Data Streams.</td>
+</tr>
+<tr>
+<td>“Near real-time” into S3 or Redshift</td>
+<td>Data Firehose.</td>
+</tr>
+<tr>
+<td>“Decouple” or “absorb spikes”</td>
+<td>SQS.</td>
+</tr>
+<tr>
+<td>“Fan out” to several consumers</td>
+<td>SNS with SQS subscriptions, or EventBridge.</td>
+</tr>
+<tr>
+<td>Data from Salesforce or other SaaS</td>
+<td>AppFlow; EventBridge for SaaS events.</td>
+</tr>
+<tr>
+<td>“Centrally govern” many accounts</td>
+<td>Organizations with SCPs, Control Tower.</td>
+</tr>
+<tr>
+<td>“Share” a resource with other accounts</td>
+<td>AWS RAM.</td>
+</tr>
+<tr>
+<td>Overlapping CIDR ranges</td>
+<td>PrivateLink.</td>
+</tr>
+<tr>
+<td>Many VPCs plus on-premises</td>
+<td>Transit Gateway.</td>
+</tr>
+<tr>
+<td>Partners require SFTP</td>
+<td>Transfer Family.</td>
+</tr>
+<tr>
+<td>Petabytes over limited bandwidth</td>
+<td>Offline transfer with the Snow Family, if available.</td>
+</tr>
+<tr>
+<td>Shared Windows files with AD</td>
+<td>FSx for Windows File Server.</td>
+</tr>
+<tr>
+<td>HPC on data in S3</td>
+<td>FSx for Lustre.</td>
+</tr>
+<tr>
+<td>WORM or compliance retention</td>
+<td>S3 Object Lock, AWS Backup Vault Lock.</td>
+</tr>
+<tr>
+<td>No SSH keys or bastion hosts</td>
+<td>Systems Manager Session Manager.</td>
+</tr>
+<tr>
+<td>Rotate database credentials</td>
+<td>Secrets Manager.</td>
+</tr>
+<tr>
+<td>Multi-Region writes</td>
+<td>DynamoDB Global Tables.</td>
+</tr>
+<tr>
+<td>Microsecond reads</td>
+<td>DynamoDB Accelerator (DAX).</td>
+</tr>
+<tr>
+<td>DDoS response team or cost protection</td>
+<td>Shield Advanced.</td>
+</tr>
+<tr>
+<td>PII in S3</td>
+<td>Macie.</td>
+</tr>
+</tbody></table>
+<p>For governance and cost habits that go with these services, see <a href="/handbook/best-practices/aws-cost-optimization/">AWS Cost Optimization</a> and <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a>. The <a href="/handbook/cheat-sheets/azure-services/">Azure Services</a> and <a href="/handbook/cheat-sheets/gcp-services/">GCP Services</a> cheat sheets cover the other two clouds in the same format.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Account-Structure"><span class="toc-text">Account Structure</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Global-Infrastructure"><span class="toc-text">Global Infrastructure</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Mapping-to-Azure-and-Google-Cloud"><span class="toc-text">Mapping to Azure and Google Cloud</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Analytics"><span class="toc-text">Analytics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Application-Integration"><span class="toc-text">Application Integration</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Blockchain-Business-Applications-and-Media"><span class="toc-text">Blockchain, Business Applications and Media</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Cloud-Financial-Management"><span class="toc-text">Cloud Financial Management</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Compute"><span class="toc-text">Compute</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Containers"><span class="toc-text">Containers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Database"><span class="toc-text">Database</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Developer-Tools"><span class="toc-text">Developer Tools</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#End-User-Computing-and-Frontend"><span class="toc-text">End User Computing and Frontend</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Internet-of-Things"><span class="toc-text">Internet of Things</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Machine-Learning"><span class="toc-text">Machine Learning</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Management-and-Governance"><span class="toc-text">Management and Governance</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Migration-and-Transfer"><span class="toc-text">Migration and Transfer</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Networking-and-Content-Delivery"><span class="toc-text">Networking and Content Delivery</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Security-Identity-and-Compliance"><span class="toc-text">Security, Identity and Compliance</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Storage"><span class="toc-text">Storage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Services"><span class="toc-text">Commonly Confused Services</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Disaster-Recovery-Strategies"><span class="toc-text">Disaster Recovery Strategies</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Keywords-in-the-Question"><span class="toc-text">Keywords in the Question</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>
