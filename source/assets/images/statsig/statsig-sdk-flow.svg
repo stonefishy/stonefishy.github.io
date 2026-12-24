@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" role="img" aria-labelledby="title desc">
+  <title id="title">How Statsig client and server SDKs evaluate gates and experiments</title>
+  <desc id="desc">You edit rules in the Statsig console. A client SDK with a client key fetches values already evaluated for one user and caches them. A server SDK with a secret key downloads the full rule set, evaluates any user locally in memory and syncs in the background. Both send exposures and events back to Statsig, which computes results.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path fill="#35566d" d="M0 0 10 5 0 10Z"/></marker>
+    <marker id="tipg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path fill="#26836f" d="M0 0 10 5 0 10Z"/></marker>
+    <style>
+      text{font:16px Arial,sans-serif;text-anchor:middle;fill:#17364c}
+      .head{font-weight:bold;font-size:19px}.small{font-size:14px}
+      .flow{stroke:#35566d;stroke-width:2;fill:none;marker-end:url(#tip)}
+      .evt{stroke:#26836f;stroke-width:2;fill:none;stroke-dasharray:7 5;marker-end:url(#tipg)}
+      .sig{fill:#efeaff;stroke:#8270c3;stroke-width:1.5}
+      .cli{fill:#e6f0ff;stroke:#4077bb;stroke-width:1.5}
+      .srv{fill:#fff4e0;stroke:#cc821b;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="960" height="560" rx="18" fill="#fff"/>
+
+  <rect class="sig" x="300" y="24" width="360" height="92" rx="12"/>
+  <text x="480" y="56" class="head">Statsig console</text>
+  <text x="480" y="82" class="small">gates, configs, experiments, metrics</text>
+  <text x="480" y="102" class="small">change rules here, no redeploy</text>
+  <path class="flow" d="M480 116V150"/>
+
+  <rect class="sig" x="300" y="152" width="360" height="72" rx="12"/>
+  <text x="480" y="182" class="head">Statsig servers</text>
+  <text x="480" y="206" class="small">rule sets + evaluation + event ingestion</text>
+
+  <path class="flow" d="M300 196C220 196 190 230 190 286"/>
+  <text x="176" y="240" class="small" style="text-anchor:end">values for THIS user</text>
+  <path class="flow" d="M660 196C740 196 770 230 770 286"/>
+  <text x="784" y="240" class="small" style="text-anchor:start">full rule set (sync)</text>
+
+  <rect class="cli" x="40" y="288" width="300" height="150" rx="12"/>
+  <text x="190" y="318" class="head">Client SDK</text>
+  <text x="190" y="342" class="small">browser, iOS, Android, React</text>
+  <text x="190" y="370">client-xxx key (safe to ship)</text>
+  <text x="190" y="396" class="small">initialize once per user,</text>
+  <text x="190" y="416" class="small">then read cached values</text>
+
+  <rect class="srv" x="620" y="288" width="300" height="150" rx="12"/>
+  <text x="770" y="318" class="head">Server SDK</text>
+  <text x="770" y="342" class="small">Node, Python, Java, Go, ...</text>
+  <text x="770" y="370">secret-xxx key (keep private)</text>
+  <text x="770" y="396" class="small">evaluates any user locally</text>
+  <text x="770" y="416" class="small">in memory, no call per check</text>
+
+  <path class="evt" d="M190 438V490H420"/>
+  <path class="evt" d="M770 438V490H540"/>
+  <rect class="sig" x="420" y="466" width="120" height="48" rx="10"/>
+  <text x="480" y="496" class="head">Pulse</text>
+  <text x="480" y="540" class="small">dashed: exposures + logEvent() are batched back to Statsig and become experiment results</text>
+</svg>

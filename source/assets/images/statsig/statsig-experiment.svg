@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" role="img" aria-labelledby="title desc">
+  <title id="title">How a Statsig experiment produces a result</title>
+  <desc id="desc">Users are assigned by hashing their userID into control or test. The app logs an exposure when it reads the experiment and logs purchase events. Statsig joins exposures with events per group and Pulse shows the metric difference with a confidence interval. The numbers are illustrative.</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path fill="#35566d" d="M0 0 10 5 0 10Z"/></marker>
+    <style>
+      text{font:16px Arial,sans-serif;text-anchor:middle;fill:#17364c}
+      .head{font-weight:bold;font-size:19px}.small{font-size:14px}.left{text-anchor:start}
+      .flow{stroke:#35566d;stroke-width:2;fill:none;marker-end:url(#tip)}
+      .usr{fill:#fff4e0;stroke:#cc821b;stroke-width:1.5}
+      .ctl{fill:#eef1f4;stroke:#6b7c8a;stroke-width:1.5}
+      .tst{fill:#e6f0ff;stroke:#4077bb;stroke-width:1.5}
+      .res{fill:#e3f6ee;stroke:#26836f;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="960" height="470" rx="18" fill="#fff"/>
+
+  <rect class="usr" x="24" y="160" width="170" height="110" rx="12"/>
+  <text x="109" y="196" class="head">Users</text>
+  <text x="109" y="222" class="small">hash(userID + salt)</text>
+  <text x="109" y="244" class="small">sticky assignment</text>
+
+  <path class="flow" d="M194 200C230 200 230 110 262 110"/>
+  <path class="flow" d="M194 230C230 230 230 320 262 320"/>
+  <text x="222" y="160" class="small" style="text-anchor:end">50%</text>
+  <text x="222" y="285" class="small" style="text-anchor:end">50%</text>
+
+  <rect class="ctl" x="264" y="60" width="260" height="110" rx="12"/>
+  <text x="394" y="92" class="head">Control</text>
+  <text x="394" y="118" class="small">multi-step checkout</text>
+  <text x="394" y="144" class="small">exposure + purchase events</text>
+
+  <rect class="tst" x="264" y="268" width="260" height="110" rx="12"/>
+  <text x="394" y="300" class="head">Test</text>
+  <text x="394" y="326" class="small">one-page checkout</text>
+  <text x="394" y="352" class="small">exposure + purchase events</text>
+
+  <path class="flow" d="M524 115C560 115 560 200 592 200"/>
+  <path class="flow" d="M524 323C560 323 560 240 592 240"/>
+
+  <rect class="res" x="594" y="40" width="342" height="360" rx="12"/>
+  <text x="765" y="72" class="head">Pulse (illustrative)</text>
+  <text x="765" y="96" class="small">Test vs Control, 95% confidence interval</text>
+  <line x1="765" y1="114" x2="765" y2="376" stroke="#6b7c8a" stroke-dasharray="4 4"/>
+  <text x="765" y="392" class="small">0%</text>
+
+  <text x="614" y="150" class="small left">purchase rate</text>
+  <line x1="800" y1="166" x2="890" y2="166" stroke="#26836f" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="845" cy="166" r="7" fill="#26836f"/>
+  <text x="845" y="192" class="small">+3.1% (positive)</text>
+
+  <text x="614" y="232" class="small left">checkout errors</text>
+  <line x1="730" y1="248" x2="800" y2="248" stroke="#6b7c8a" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="768" cy="248" r="7" fill="#6b7c8a"/>
+  <text x="765" y="274" class="small">+0.2% (not significant)</text>
+
+  <text x="614" y="314" class="small left">page load time</text>
+  <line x1="780" y1="330" x2="840" y2="330" stroke="#c0392b" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="810" cy="330" r="7" fill="#c0392b"/>
+  <text x="810" y="356" class="small">+4.0% slower</text>
+
+  <text x="480" y="444" class="small">An interval that crosses 0% means you can't tell the change apart from noise yet.</text>
+</svg>
