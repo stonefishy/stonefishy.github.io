@@ -141,7 +141,7 @@ Create the tag on the commit your pipeline built and tested, and record which in
 
 ❌ **Bad:** rebuilding from the tip of `release/2.x` days later and calling it 2.4.1.
 
-For undoing mistakes, see [Undo a Git Commit](/handbook/recipes/undo-a-git-commit/) and the [Git cheat sheet](/handbook/cheat-sheets/git/).
+For undoing mistakes, see [Undo a Git Commit](/handbook/recipes/undo-a-git-commit/).
 
 [Git branching workflows](https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows) · [git cherry-pick](https://git-scm.com/docs/git-cherry-pick) · [Trunk Based Development](https://trunkbaseddevelopment.com/) · [GitHub protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 

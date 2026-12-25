@@ -212,7 +212,7 @@ The [AWS vs Azure vs GCP](/handbook/comparisons/aws-vs-azure-vs-gcp/) comparison
 | AWS CloudTrail | Records API calls for audit. | "Who did what?" Organization trails and log file integrity validation. |
 | Amazon CloudWatch | Metrics, alarms, dashboards and synthetic canaries. | Monitoring, alarms that trigger scaling or recovery, cross-account observability. |
 | Amazon CloudWatch Logs | Central log storage with Logs Insights, metric filters and subscription filters. | Streaming logs to Firehose, Lambda or OpenSearch, or into a central account. |
-| AWS CLI | Command-line access to AWS APIs. | Scripting. See the [AWS CLI cheat sheet](/handbook/cheat-sheets/aws-cli/). |
+| AWS CLI | Command-line access to AWS APIs. | Scripting and automation from a terminal or pipeline. |
 | AWS Compute Optimizer | Rightsizing recommendations for EC2, ASGs, EBS, Lambda, ECS on Fargate and RDS. | Finding over-provisioned resources. |
 | AWS Config | Resource configuration history and compliance rules. | Detecting non-compliant resources, with conformance packs, aggregators and auto-remediation. |
 | AWS Control Tower | Sets up and governs a multi-account landing zone. | Preventive (SCP), detective (Config) and proactive controls, plus Account Factory. |

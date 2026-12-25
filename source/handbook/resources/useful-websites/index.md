@@ -95,7 +95,7 @@ The [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/) is a collect
 
 **Best for:** building and checking a regex before you put it in code.
 
-**Why I recommend it:** You choose the flavor your language uses, and it explains each token as you type. Use made-up sample data: saved or shared expressions are stored on the site. The [Regex Cheat Sheet](/handbook/cheat-sheets/regex/) covers the syntax.
+**Why I recommend it:** You choose the flavor your language uses, and it explains each token as you type. Use made-up sample data: saved or shared expressions are stored on the site.
 
 **Start with:** set the **Flavor** to match your language, then open the explanation panel.
 

@@ -83,4 +83,4 @@ Choose **AWS** when your teams already run AWS accounts, pipelines and on-call r
 
 For a new podcast platform with no history, any of the three will do. Pick the one your team can operate confidently at 3 a.m., keep the transcoder in a container so it stays portable, and revisit the choice only if data or identity pulls you strongly elsewhere.
 
-[AWS Regions](https://aws.amazon.com/about-aws/global-infrastructure/regional-product-services/) · [Azure regions](https://azure.microsoft.com/en-us/explore/global-infrastructure/products-by-region/) · [Google Cloud locations](https://cloud.google.com/about/locations) · [AWS CLI cheat sheet](/handbook/cheat-sheets/aws-cli/)
+[AWS Regions](https://aws.amazon.com/about-aws/global-infrastructure/regional-product-services/) · [Azure regions](https://azure.microsoft.com/en-us/explore/global-infrastructure/products-by-region/) · [Google Cloud locations](https://cloud.google.com/about/locations) · [AWS Services cheat sheet](/handbook/cheat-sheets/aws-services/)

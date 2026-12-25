@@ -15,7 +15,7 @@ The examples use the namespace `demo` and an app labelled `app=web`. Replace the
 
 ## How the Pieces Fit
 
-{% image /assets/images/handbook/kubernetes-objects.svg, width=680px, alt="Request path from client through Ingress controller and Service to Pods, and Deployment to ReplicaSet to Pods" %}
+{% image /assets/images/handbook/kubernetes-objects.svg, width=680px, alt="Request path from client through Ingress controller and Service to Pods; Deployment to ReplicaSet to Pods" %}
 
 Notice the two separate paths. The top path carries traffic: the Ingress controller follows routing rules and forwards requests to a Service, which picks Pods by label. The bottom path keeps Pods alive: a Deployment creates a ReplicaSet, which keeps the requested number of Pods running. The only link between the two paths is the label `app=web`.
 

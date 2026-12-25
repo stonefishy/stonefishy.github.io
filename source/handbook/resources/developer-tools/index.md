@@ -87,7 +87,7 @@ The [Network panel](https://developer.chrome.com/docs/devtools/network/) in Chro
 
 **Why I recommend it:** Word-level highlighting makes a one-character change in a long line easy to spot, which plain `git diff` output often hides.
 
-**Start with:** [Get started](https://dandavison.github.io/delta/get-started.html) in the delta manual, then [side-by-side view](https://dandavison.github.io/delta/side-by-side-view.html). Pair it with the [Git Cheat Sheet](/handbook/cheat-sheets/git/).
+**Start with:** [Get started](https://dandavison.github.io/delta/get-started.html) in the delta manual, then [side-by-side view](https://dandavison.github.io/delta/side-by-side-view.html).
 
 ### uv
 

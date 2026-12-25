@@ -299,4 +299,4 @@ See [RPO](/handbook/glossary/rpo/) and [RTO](/handbook/glossary/rto/) for the te
 | Reuse on-premises Windows or SQL licences | Azure Hybrid Benefit. |
 | Manage on-premises servers from Azure | Azure Arc. |
 
-For a side-by-side view of the three clouds, see [AWS vs Azure vs GCP](/handbook/comparisons/aws-vs-azure-vs-gcp/), plus the [AWS Services](/handbook/cheat-sheets/aws-services/) and [GCP Services](/handbook/cheat-sheets/gcp-services/) cheat sheets. The [Azure CLI cheat sheet](/handbook/cheat-sheets/azure-cli/) covers the commands.
+For a side-by-side view of the three clouds, see [AWS vs Azure vs GCP](/handbook/comparisons/aws-vs-azure-vs-gcp/), plus the [AWS Services](/handbook/cheat-sheets/aws-services/) and [GCP Services](/handbook/cheat-sheets/gcp-services/) cheat sheets.

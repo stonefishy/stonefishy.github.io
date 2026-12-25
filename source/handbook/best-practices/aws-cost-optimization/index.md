@@ -123,7 +123,7 @@ A cost surprise found a month later is expensive. Alerts catch it within days, b
 
 ❌ **Bad:** a budget email sent to a shared inbox nobody reads.
 
-A budget alert doesn't stop spending by itself. Budget actions can apply restrictions, but most teams use alerts to start a review. After each change, compare unit cost on the next bill, including retries and data transfer, and check that the latency target still holds. For more cloud context, see the [AWS CLI cheat sheet](/handbook/cheat-sheets/aws-cli/) and [Deploying Logto Server on AWS](/2026/12/05/deploying-logto-server-on-aws/), which shows how to trace traffic through NAT gateways.
+A budget alert doesn't stop spending by itself. Budget actions can apply restrictions, but most teams use alerts to start a review. After each change, compare unit cost on the next bill, including retries and data transfer, and check that the latency target still holds. For more cloud context, see the [AWS Services cheat sheet](/handbook/cheat-sheets/aws-services/) and [Deploying Logto Server on AWS](/2026/12/05/deploying-logto-server-on-aws/), which shows how to trace traffic through NAT gateways.
 
 [Cost Optimization Pillar](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) · [Cost allocation tags](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html) · [Savings Plans](https://docs.aws.amazon.com/savingsplans/latest/userguide/what-is-savings-plans.html) · [S3 lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)
 
