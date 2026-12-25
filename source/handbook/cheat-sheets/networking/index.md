@@ -151,7 +151,7 @@ Each layer wraps the one above it: an HTTP message goes inside a TCP segment, in
 | Capture packets | `sudo tcpdump -i any port 443` |
 | Interfaces and routes | `ip addr` and `ip route` |
 
-See [Find a Process Using a Port](/handbook/recipes/find-a-process-using-a-port/) for a worked example.
+For step-by-step diagnosis, see the [DNS Resolution Failures](/handbook/recipes/dns-resolution-failures/), [TLS Certificate Errors](/handbook/recipes/tls-certificate-errors/) and [502 and 504 Errors From a Load Balancer](/handbook/recipes/load-balancer-502-504/) playbooks.
 
 ## Commonly Confused Concepts
 

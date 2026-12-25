@@ -169,4 +169,4 @@ docker compose down -v
 | Docker Compose / Kubernetes | Several containers on one host for development; orchestration across a cluster with self-healing and scaling. |
 | Docker / Podman | Daemon-based; daemonless and rootless by default. See [Docker vs Podman](/handbook/comparisons/docker-vs-podman/). |
 
-To move an image without a registry, see [Export a Docker Image](/handbook/recipes/export-a-docker-image/). For running these images in a cluster, see the [Kubernetes cheat sheet](/handbook/cheat-sheets/kubernetes/), and the official [Dockerfile reference](https://docs.docker.com/reference/dockerfile/) for every instruction.
+To move an image without a registry, use `docker save` and `docker load` from the table above. For image design rules, see [Dockerfile and Container Images](/handbook/best-practices/dockerfile-and-container-images/). For running these images in a cluster, see the [Kubernetes cheat sheet](/handbook/cheat-sheets/kubernetes/), and the official [Dockerfile reference](https://docs.docker.com/reference/dockerfile/) for every instruction.

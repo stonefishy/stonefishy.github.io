@@ -3,7 +3,7 @@ title: Technical Books
 layout: sheet
 area: Engineering
 technologies: [System Design, Refactoring, SRE, SQL]
-updated: 2025-05-14
+updated: 2026-12-25
 description: A curated list of books on data systems, code design, architecture and reliability, with who each one suits and which chapter to read first.
 ---
 
@@ -15,11 +15,11 @@ I chose books that are still relevant years after publication, written by practi
 
 ### Designing Data-Intensive Applications
 
-[Designing Data-Intensive Applications](https://martin.kleppmann.com/2026/03/24/designing-data-intensive-applications-2e.html) by Martin Kleppmann, with Chris Riccomini as co-author of the second edition (O'Reilly, 2026), explains how databases, replication, partitioning and stream processing work under the hood.
+[Designing Data-Intensive Applications](https://martin.kleppmann.com/2026/03/24/designing-data-intensive-applications-2e.html) by Martin Kleppmann, with Chris Riccomini as co-author of the second edition (O'Reilly, March 2026), explains how databases, replication, partitioning and stream processing work under the hood.
 
 **Best for:** backend developers who choose or operate databases, queues and caches.
 
-**Why I recommend it:** It compares designs instead of teaching one product, so you learn why a replica can return stale data or why a distributed transaction is expensive. That's the knowledge you need when a vendor's documentation glosses over a trade-off. The [book website](https://dataintensive.net/) covers the 2017 first edition, which is still worth reading if you already own it.
+**Why I recommend it:** It compares designs instead of teaching one product, so you learn why a replica can return stale data or why a distributed transaction is expensive. That's the knowledge you need when a vendor's documentation glosses over a trade-off. The second edition updates the material for cloud services and newer data systems; the [book website](https://dataintensive.net/) has buying links. If you already own the 2017 first edition, it still covers the core ideas.
 
 **Start with:** the chapter on replication, especially reading your own writes and monotonic reads. The [Isolation Levels](/handbook/concepts/isolation-levels/) entry is a good companion.
 
@@ -69,13 +69,13 @@ I chose books that are still relevant years after publication, written by practi
 
 ### Fundamentals of Software Architecture
 
-[Fundamentals of Software Architecture](https://fundamentalsofsoftwarearchitecture.com/) by Mark Richards and Neal Ford (O'Reilly) is a broad introduction to architecture characteristics, styles and the architect's role.
+[Fundamentals of Software Architecture](https://fundamentalsofsoftwarearchitecture.com/) by Mark Richards and Neal Ford (O'Reilly, second edition) is a broad introduction to architecture characteristics, styles and the architect's role.
 
 **Best for:** senior developers moving into architecture decisions.
 
 **Why I recommend it:** It treats architecture as a set of trade-offs and gives you a consistent way to compare styles such as layered, event-driven and microservices against characteristics like scalability and testability.
 
-**Start with:** the chapters on architecture characteristics, then one architecture style you're considering.
+**Start with:** the chapters on architecture characteristics, then one architecture style you're considering. The book site also hosts free [architecture katas](https://fundamentalsofsoftwarearchitecture.com/katas/) for group practice.
 
 ### Clean Architecture
 
@@ -114,3 +114,5 @@ I chose books that are still relevant years after publication, written by practi
 Pick the book that matches the problem you're facing now. A slow query points to Use The Index, Luke!; stale reads or a database decision point to DDIA. Code you're afraid to change calls for Working Effectively with Legacy Code first and Refactoring second. A service that falls over when a dependency slows down needs Release It!.
 
 If you're building a reading list rather than solving a problem, start with DDIA and A Philosophy of Software Design: one for systems, one for code. Read a chapter, then try the idea on your own code before moving on. For free online material on the same topics, see [System Design Resources](/handbook/resources/system-design-resources/).
+
+**Related:** [Database Design Principles](/handbook/best-practices/database-design-principles/) ? [Consistency Models](/handbook/concepts/consistency-models/) ? [Resilience](/handbook/best-practices/resilience/) ? [Observability, SLOs and Alerting](/handbook/best-practices/observability-slos-alerting/) ? [Interview Preparation Resources](/handbook/resources/interview-preparation/)

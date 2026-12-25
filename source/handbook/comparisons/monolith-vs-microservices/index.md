@@ -3,7 +3,7 @@ title: Monolith vs Microservices
 layout: sheet
 area: Architecture
 technologies: [Architecture, Microservices, Distributed Systems]
-updated: 2026-01-03
+updated: 2026-12-25
 choices: ['Monolith', 'Microservices']
 criteria: ['Shared transactions', 'Independent releases']
 diagramSection: Which One Should You Choose?
@@ -13,6 +13,13 @@ description: Compare a modular monolith with microservices on releases, consiste
 A veterinary clinic chain lets pet owners book appointments online. Booking reserves a vet's time slot and holds a small deposit on the owner's card. A day before the visit, the system sends an SMS reminder.
 
 Now the SMS provider changes its API, and the reminder fix has to wait for next week's release because the billing team is still testing a new payment option. Would splitting the system into microservices help? Let's look at what each architecture is, where they differ, and how each one handles the same booking.
+
+## Key Points
+
+- A monolith builds and deploys as one unit. A modular monolith keeps that, but gives each module its own tables and a small interface.
+- Microservices let teams release and scale their parts independently, in exchange for network calls, separate databases and more to operate.
+- Consistency is the real cost of a split: every transaction that crosses services becomes a saga with an outbox, retries and compensation.
+- Start with a modular monolith, and extract parts that only need events, not a shared transaction, when release coupling really slows teams down.
 
 ## What Is a Monolith?
 
@@ -79,6 +86,8 @@ In return, the reminders team can switch SMS providers tonight, deploy only thei
 
 Choose a **monolith**, ideally a modular one, when related changes must commit together, when one or two teams own the product and when you'd rather spend operations effort on features than on platform. Choose **microservices** when separate teams are regularly blocked by each other's releases, when parts of the system have very different scaling or availability needs, and when you can staff the tracing, messaging and on-call work they require.
 
-For the clinic, start with the modular monolith and its single booking transaction. Extract reminders first if provider changes keep waiting on unrelated releases. It's a good candidate because it only needs events, not a share in the booking transaction. Measure release wait times before and after the split. For guidance once you do split, see [Microservices Design Principles](/handbook/best-practices/microservices-design-principles/) and [DDD](/handbook/glossary/ddd/) for finding service boundaries.
+For the clinic, start with the modular monolith and its single booking transaction. Extract reminders first if provider changes keep waiting on unrelated releases. It's a good candidate because it only needs events, not a share in the booking transaction. Measure release wait times before and after the split.
+
+**Related:** [Domain-Driven Design](/handbook/concepts/domain-driven-design/) · [Distributed Transactions: 2PC vs Saga](/handbook/concepts/distributed-transactions/) · [Idempotency](/handbook/concepts/idempotency/) · [Microservices Design Principles](/handbook/best-practices/microservices-design-principles/) · [Microservice Patterns](/handbook/cheat-sheets/microservice-patterns/) · [Event-Driven Design](/handbook/best-practices/event-driven-design/)
 
 [Microsoft architecture styles](https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/) · [Microservices by Lewis and Fowler](https://martinfowler.com/articles/microservices.html) · [Transactional outbox pattern](https://microservices.io/patterns/data/transactional-outbox.html)

@@ -65,7 +65,7 @@ Why does adding consumers stop helping once you reach a certain number? How can 
 | `auto.offset.reset` | Where to start with no committed offset: `earliest` or `latest`. | `latest` is the default, so a new group skips existing data. |
 | `max.poll.interval.ms` | Maximum time between `poll()` calls. | Exceed it and the consumer is removed from the group. Process faster or poll fewer records. |
 | Consumer lag | Latest offset minus committed offset. | The key health metric; alert on it. |
-| Share groups | Queue-style consumption (KIP-932): records are acknowledged individually and several consumers can share a partition. | Added in Kafka 4.x; Kafka 4.4 adds dead-letter queues for them. Check your version's status before relying on them. |
+| Share groups | Queue-style consumption (KIP-932): records are acknowledged individually and several consumers can share a partition. | Early access in Kafka 4.0, production-ready since 4.2; Kafka 4.4 adds dead-letter queues for them. |
 
 ## Delivery Semantics
 

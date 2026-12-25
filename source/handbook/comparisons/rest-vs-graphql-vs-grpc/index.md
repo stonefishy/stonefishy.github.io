@@ -3,7 +3,7 @@ title: REST vs GraphQL vs gRPC
 layout: sheet
 area: APIs
 technologies: [REST, GraphQL, gRPC, HTTP]
-updated: 2026-04-20
+updated: 2026-12-25
 choices: ['REST', 'GraphQL', 'gRPC']
 criteria: ['Cacheable resources', 'Client-selected fields', 'Typed streaming calls']
 diagramSection: Which One Should You Choose?
@@ -13,6 +13,13 @@ description: Compare REST, GraphQL and gRPC on contracts, caching, streaming and
 You're standing at a bus stop and open the transit app. The phone shows the next three departures. The departure board in the station hall shows twelve, with platforms and route colors. Meanwhile, every bus on the road reports its GPS position every few seconds.
 
 That's three API consumers with very different needs. REST, GraphQL and gRPC can each serve all of them, but not equally well. Let's look at what each one is, how they differ, and how they'd handle the same transit feature.
+
+## Key Points
+
+- REST models resources on plain HTTP, so browsers, CDNs and shared caches work with it without extra libraries.
+- GraphQL exposes one typed schema and lets each client pick its fields, at the cost of harder caching and resolvers that can fan out into many backend reads.
+- gRPC uses Protobuf contracts over HTTP/2 for compact, typed calls and built-in streaming, but browsers need gRPC-Web and a proxy or compatible server.
+- You don't have to pick one: REST for public resources, GraphQL for screen-shaped reads, and gRPC between services and devices is a common mix.
 
 ## What Is REST?
 
@@ -109,6 +116,8 @@ Generate the client for the on-board computer and the server for the tracking se
 
 Choose **REST** for public, resource-shaped data that many clients read the same way and that benefits from HTTP caching, like departures. Choose **GraphQL** when several clients need different slices of related data and you want them to evolve without new endpoints. Choose **gRPC** for internal service-to-service calls and device streams where typed contracts, low overhead and streaming matter more than browser access.
 
-You don't have to pick one for the whole system. Start with REST for the public API. Add GraphQL when you notice a new endpoint for every new screen, and use gRPC behind the scenes where streams and strict contracts pay off. For REST conventions, see [REST API Design Guidelines](/handbook/best-practices/rest-api-design-guidelines/).
+You don't have to pick one for the whole system. Start with REST for the public API. Add GraphQL when you notice a new endpoint for every new screen, and use gRPC behind the scenes where streams and strict contracts pay off.
+
+**Related:** [REST API Design Guidelines](/handbook/best-practices/rest-api-design-guidelines/) · [API Security and Secure Coding](/handbook/best-practices/api-security/) · [Idempotency](/handbook/concepts/idempotency/) · [Rate Limiting Algorithms](/handbook/concepts/rate-limiting-algorithms/) · [Service Mesh](/handbook/concepts/service-mesh/) · [Networking Cheat Sheet](/handbook/cheat-sheets/networking/)
 
 [HTTP caching](https://www.rfc-editor.org/rfc/rfc9111) · [GraphQL queries](https://graphql.org/learn/queries/) · [gRPC core concepts](https://grpc.io/docs/what-is-grpc/core-concepts/)

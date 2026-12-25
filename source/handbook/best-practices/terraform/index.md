@@ -159,7 +159,7 @@ Cheap checks catch most mistakes before a plan reaches a reviewer.
 
 When drift is found, decide deliberately: bring the change into code, or let the next apply revert it.
 
-Try it before your next refactor: rename one resource in a test environment without a `moved` block and read the plan. Then add the block and compare. See [Terraform vs AWS CDK](/handbook/comparisons/terraform-vs-aws-cdk/) and [Terraform Examples](/handbook/snippets/terraform-examples/) for related material.
+Try it before your next refactor: rename one resource in a test environment without a `moved` block and read the plan. Then add the block and compare. See [Terraform vs AWS CDK](/handbook/comparisons/terraform-vs-aws-cdk/) and the [Terraform cheat sheet](/handbook/cheat-sheets/terraform/) for related material.
 
 [Terraform style guide](https://developer.hashicorp.com/terraform/language/style) · [S3 backend](https://developer.hashicorp.com/terraform/language/backend/s3) · [Refactoring with moved blocks](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring) · [Terraform state](https://developer.hashicorp.com/terraform/language/state)
 

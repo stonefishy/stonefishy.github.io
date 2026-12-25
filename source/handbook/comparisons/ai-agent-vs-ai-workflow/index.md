@@ -14,6 +14,14 @@ A finance team reviews hundreds of travel expense claims a week. Most are routin
 
 A large language model (LLM) can help with both kinds. The question is how much control to give it. Should your code decide every step, or should the model decide what to check next? Let's look at what an AI workflow and an AI agent are, compare them, and review the same claims both ways.
 
+## Key Points
+
+- In an AI workflow, your code fixes the steps and branches, and the model fills in individual steps such as extraction or summarizing.
+- In an AI agent, the model picks the next tool call in a loop, within the tools, permissions, budgets and stop rules you set.
+- Calling tools doesn't make a system an agent. What matters is whether your code or the model decides what happens next.
+- Workflows are cheaper, predictable and unit-testable. Agents can follow evidence nobody planned for, but cost and paths vary, so you evaluate them on outcomes over many runs.
+- A common design is to run the workflow on every item, send only the exceptions to an agent, and leave final decisions with people.
+
 ## What Is an AI Workflow?
 
 An AI workflow is a system where **your code defines the path** and the LLM performs individual steps along it. [Anthropic's guide to building effective agents](https://www.anthropic.com/research/building-effective-agents) describes workflows as systems where LLMs and tools are orchestrated through predefined code paths. Common patterns include prompt chaining, routing, parallel calls and evaluator loops. The model might extract fields from a receipt or draft a summary, but the order of steps, the branches and the stopping point are all in your code. That makes a workflow predictable, cheap to run and easy to test step by step.
@@ -80,5 +88,7 @@ You may be wondering whether the agent's explanation can be trusted. Only as far
 Choose an **AI workflow** when the decision rules are known and the steps are the same for most items, as with extracting receipt fields and applying the expense policy. Choose an **AI agent** when the evidence path varies from case to case and a person would otherwise spend time following links, as with explaining unusual claims.
 
 In practice, combine them: let the workflow handle every claim and route only the exceptions to the agent. Before switching it on, run both on last quarter's claims that you didn't use while writing the prompts, with the same model and permissions. Compare reviewer time, cost per claim and unsupported statements. If the agent rarely changes the outcome, keep the workflow. If it keeps following the same path, such as always checking the itinerary for date findings, promote that step into the workflow and save the agent for what's left. Keep **Approve** and **Reject** with people in both paths. For a longer walkthrough of combining the two, see [AI Agent vs. AI Workflow: What to Build and When](/2026/02/11/ai-agent-vs-ai-workflow/).
+
+**Related:** [Agent Harness](/handbook/concepts/agent-harness/) · [Context Engineering](/handbook/concepts/context-engineering/) · [Prompt Injection](/handbook/concepts/prompt-injection/) · [Skills vs MCP vs Tools](/handbook/comparisons/skills-vs-mcp-vs-tools/) · [AI and LLMs](/handbook/cheat-sheets/ai-llm/) · [AI-Assisted Development Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/)
 
 [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents) · [OpenAI evaluation best practices](https://platform.openai.com/docs/guides/evaluation-best-practices)

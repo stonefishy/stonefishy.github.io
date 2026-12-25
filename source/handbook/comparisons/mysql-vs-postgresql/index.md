@@ -3,7 +3,7 @@ title: MySQL vs PostgreSQL
 layout: sheet
 area: Databases
 technologies: [MySQL, PostgreSQL, SQL]
-updated: 2026-04-27
+updated: 2026-12-25
 choices: ['MySQL', 'PostgreSQL']
 criteria: ['Existing InnoDB platform', 'Specialized constraints']
 diagramSection: Which One Should You Choose?
@@ -13,6 +13,13 @@ description: Compare MySQL and PostgreSQL on concurrency, data types, constraint
 You book a meeting room from 10:00 to 11:00. A colleague books the same room from 10:15 to 10:45. Both of you get a confirmation email.
 
 Didn't we add a unique key on `(room_id, starts_at)`? We did, but 10:00 and 10:15 are different values. MySQL and PostgreSQL can both store the bookings. They differ in how much of this rule the database can enforce for you. Let's see what each one is, where they differ, and how we'd stop the double booking in both.
+
+## Key Points
+
+- Both are mature open-source relational databases with MVCC. The differences that bite are defaults, data types and how many rules the database can enforce.
+- InnoDB defaults to Repeatable Read and PostgreSQL to Read Committed, so the same "read, check, then insert" code can behave differently.
+- PostgreSQL has range types, exclusion constraints and, since version 18, `WITHOUT OVERLAPS` keys. In MySQL you usually model such rules as rows and keys.
+- Stay on MySQL when your team already runs InnoDB well and the rules fit keys. Pick PostgreSQL when the database should enforce richer rules or you need extensions such as PostGIS.
 
 ## What Is MySQL?
 
@@ -100,4 +107,6 @@ Choose **MySQL** when you already run InnoDB with working backups, replication a
 
 For fixed slots in an existing MySQL application, keep MySQL and use the block table. For arbitrary intervals in a new application, the exclusion constraint is a strong reason to start on PostgreSQL. Either way, run the overlapping bookings from two connections at once, check the calendar query plan and restore a backup before you switch engines.
 
-[InnoDB isolation](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html) · [PostgreSQL range constraints](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT) · [ACID vs BASE](/handbook/concepts/acid-vs-base/) · [Database Design Principles](/handbook/best-practices/database-design-principles/)
+**Related:** [Database Isolation Levels](/handbook/concepts/isolation-levels/) · [MVCC](/handbook/concepts/mvcc/) · [ACID vs BASE](/handbook/concepts/acid-vs-base/) · [SQL vs NoSQL](/handbook/comparisons/sql-vs-nosql/) · [Database Design Principles](/handbook/best-practices/database-design-principles/) · [SQL Cheat Sheet](/handbook/cheat-sheets/sql/)
+
+[InnoDB isolation](https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html) · [PostgreSQL range constraints](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT) · [PostgreSQL CREATE TABLE](https://www.postgresql.org/docs/18/sql-createtable.html)

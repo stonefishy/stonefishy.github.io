@@ -3,7 +3,7 @@ title: AWS vs Azure vs GCP
 layout: sheet
 area: Cloud
 technologies: [AWS, Azure, GCP]
-updated: 2026-08-25
+updated: 2026-12-25
 choices: ['AWS', 'Azure', 'GCP']
 criteria: ['Existing AWS accounts', 'Entra-based governance', 'Data already in BigQuery']
 diagramSection: Which One Should You Choose?
@@ -13,6 +13,13 @@ description: Compare AWS, Azure and Google Cloud on resource hierarchy, identity
 Let's say you're building a podcast hosting platform. Creators upload audio, the platform converts it to a few formats, listeners download episodes from all over the world, and creators want a daily chart of downloads per episode.
 
 Amazon Web Services (AWS), Microsoft Azure and Google Cloud can all run this. They offer similar building blocks under different names, so the decision usually comes down to what you already have: accounts, identity, data and the skills of the people on call. Let's look at each provider, compare them across the same dimensions, then map the podcast workload onto all three.
+
+## Key Points
+
+- All three offer equivalent building blocks for storage, events, containers, CDN and analytics. The names, limits and billing units differ.
+- Each organizes resources differently: AWS accounts, Azure subscriptions and resource groups, Google Cloud projects. Scripts and CI should name the target explicitly.
+- The choice usually follows what you already have: AWS accounts and runbooks, Microsoft Entra ID governance, or data in BigQuery.
+- Price your own workload for a normal and a busy month, including egress, logs and support, rather than comparing list prices row by row.
 
 ## What Is AWS?
 
@@ -83,4 +90,6 @@ Choose **AWS** when your teams already run AWS accounts, pipelines and on-call r
 
 For a new podcast platform with no history, any of the three will do. Pick the one your team can operate confidently at 3 a.m., keep the transcoder in a container so it stays portable, and revisit the choice only if data or identity pulls you strongly elsewhere.
 
-[AWS Regions](https://aws.amazon.com/about-aws/global-infrastructure/regional-product-services/) · [Azure regions](https://azure.microsoft.com/en-us/explore/global-infrastructure/products-by-region/) · [Google Cloud locations](https://cloud.google.com/about/locations) · [AWS Services cheat sheet](/handbook/cheat-sheets/aws-services/)
+**Related:** [AWS Services](/handbook/cheat-sheets/aws-services/) · [Azure Services](/handbook/cheat-sheets/azure-services/) · [GCP Services](/handbook/cheat-sheets/gcp-services/) · [Cloud Cost Optimization](/handbook/best-practices/cloud-cost-optimization/) · [Zero Trust](/handbook/concepts/zero-trust/) · [Configure Multiple AWS Profiles](/handbook/recipes/configure-multiple-aws-profiles/)
+
+[AWS Regions](https://aws.amazon.com/about-aws/global-infrastructure/regional-product-services/) · [Azure regions](https://azure.microsoft.com/en-us/explore/global-infrastructure/products-by-region/) · [Google Cloud locations](https://cloud.google.com/about/locations)

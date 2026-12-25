@@ -5,14 +5,13 @@ const pinRank = item => item.pinned === true ? 0 : Number(item.pinned) || Infini
 const entries = site.pages.filter(item => item.layout === 'sheet').sort('title').toArray()
   .sort((a, b) => pinRank(a) === pinRank(b) ? 0 : pinRank(a) < pinRank(b) ? -1 : 1)
   .map(item => ({ item, section: sections.find(section => item.path.startsWith(section.path)) }))
-  .filter(entry => !current || current === entry.section);
+  .filter(entry => entry.section && (!current || current === entry.section));
 const glossary = page.section === 'glossary';
-const snippets = page.section === 'snippets';
-const filterLabel = !current ? 'technology' : glossary ? 'initial' : snippets ? 'language' : 'area';
+const filterLabel = !current ? 'technology' : glossary ? 'initial' : 'area';
 function filterValues(item) {
   if (!current) return item.technologies;
   if (glossary) return [item.title[0].toUpperCase()];
-  return [snippets ? item.language : item.area];
+  return [item.area];
 }
 const available = new Set(entries.flatMap(({item}) => filterValues(item)));
 const choices = glossary ? [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] : [...available].sort();
@@ -87,7 +86,7 @@ if (compact) {
             <% if (section.slug === 'resources') { %>
               <svg class="resource-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="<%= section.icon %>"/></svg>
             <% } %>
-            <small><%= current ? (snippets ? item.language : item.area) : `${section.title} / ${item.area}` %></small>
+            <small><%= current ? item.area : `${section.title} / ${item.area}` %></small>
             <strong><%= item.title %><%= item.expansion ? ' · ' + item.expansion : '' %> &rarr;</strong>
             <span><%= item.description %></span>
             <% if (item.flow) { %><small class="step-count"><%= item.flow.length %> steps</small><% } %>
@@ -97,13 +96,22 @@ if (compact) {
     </section>
     <% if (!current) { %>
       <div class="book-overview">
-        <h2>Recently Updated</h2>
-        <% entries.sort((a,b) => b.item.updated - a.item.updated).slice(0,5).forEach(({item, section}) => { %>
-          <a class="entry" href="<%= url_for(handbook_path(item)) %>">
-            <time><%= date(item.updated, 'MMM D, YYYY') %></time>
-            <strong><%= item.title %></strong><small><%= section.title %></small>
-          </a>
-        <% }) %>
+        <h2>Study Paths</h2>
+        <p class="path-intro">Ordered reading lists across sections for reviewing one area end to end.</p>
+        <div class="study-paths">
+          <% ((theme.handbook || {}).study_paths || []).forEach(path => {
+            const steps = path.steps.map(step => entries.find(({item}) => handbook_path(item) === `handbook/${step}/`)).filter(Boolean); %>
+            <section class="study-path">
+              <h3><%= path.title %></h3>
+              <p><%= path.description %></p>
+              <ol>
+                <% steps.forEach(({item, section}) => { %>
+                  <li><a href="<%= url_for(handbook_path(item)) %>"><%= item.title %></a> <small><%= section.title %></small></li>
+                <% }) %>
+              </ol>
+            </section>
+          <% }) %>
+        </div>
       </div>
     <% } %>
     <script>

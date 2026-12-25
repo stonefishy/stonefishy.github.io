@@ -154,6 +154,8 @@ See [REST vs GraphQL vs gRPC](/handbook/comparisons/rest-vs-graphql-vs-grpc/) an
 
 ## Classic Problems
 
+Each of these has a full walkthrough in [Case Studies](/handbook/case-studies/), from requirements and estimates to deep dives and trade-offs.
+
 | Problem | Key ideas |
 | --- | --- |
 | URL shortener | Base62 IDs from a counter or hash, read-heavy cache, 301 vs 302 redirects, analytics through a queue. |

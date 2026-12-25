@@ -169,4 +169,4 @@ The [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) lis
 | Open-weight / open-source model | Weights are downloadable; weights plus training code and data under an open licence. |
 | LoRA / full fine-tuning | Small adapters on a frozen model; updates every weight. |
 
-For tools and libraries, see [AI Tools](/handbook/resources/ai-tools/) and [MCP Servers](/handbook/resources/mcp-servers/).
+For tools and libraries, see [AI Developer Tools](/handbook/resources/ai-developer-tools/).

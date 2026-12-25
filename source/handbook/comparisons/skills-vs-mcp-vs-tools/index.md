@@ -3,7 +3,7 @@ title: Skills vs MCP vs Tools
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, MCP, Agent Skills]
-updated: 2026-09-13
+updated: 2026-12-25
 choices: ['Skills', 'MCP', 'Tools']
 criteria: ['Reuse a procedure', 'Connect multiple hosts', 'Call one operation']
 diagramSection: Which One Should You Choose?
@@ -13,6 +13,13 @@ description: Learn what Agent Skills, the Model Context Protocol and tools each 
 An alert fires at 2 a.m. and you ask your coding assistant to summarize what's going wrong with the `payments-api` service. You want the same format every time: impact, first error, suspected change and next step. You also want it to read the actual error logs, not guess.
 
 People often ask whether they need a skill, an MCP server or a tool for this. They aren't really alternatives. They solve different parts of the problem. Let's define each one, compare them, and build the incident summary with all three.
+
+## Key Points
+
+- A skill is a reusable package of instructions that the agent loads when a task matches. It teaches *how* to do something but grants no new access.
+- A tool is one callable operation with a name and an input schema. It's where access, permissions and side effects live.
+- MCP is the protocol that lets any compatible host discover and call tools, resources and prompts from one server.
+- They're layers, not alternatives: tools give access, MCP shares them across hosts, and skills make the procedure and format consistent.
 
 ## What Is a Skill?
 
@@ -108,6 +115,8 @@ Ask "summarize the payments-api alert" and the description matches, so the agent
 
 Choose a **skill** when the agent already has the access it needs but keeps doing the task differently. Capture the procedure, format and checks once. Choose **MCP** when the same capability must work across several hosts or agents, or when you want to use servers others have built. Choose a **tool** when the agent needs one new action or piece of data, and start with a plain tool in the host you already use.
 
-Most real setups use all three: tools for access, MCP to share them, skills to make the results consistent. Next time the summary comes out in the wrong shape, edit the skill. If a log entry is missing, test the tool. Reach for MCP when a second editor needs the same logs. See [Agent Skills](/handbook/resources/agent-skills/) and [MCP Servers](/handbook/resources/mcp-servers/) for ready-made options.
+Most real setups use all three: tools for access, MCP to share them, skills to make the results consistent. Next time the summary comes out in the wrong shape, edit the skill. If a log entry is missing, test the tool. Reach for MCP when a second editor needs the same logs.
+
+**Related:** [MCP Architecture](/handbook/concepts/mcp-architecture/) · [Agent Harness](/handbook/concepts/agent-harness/) · [Prompt Injection](/handbook/concepts/prompt-injection/) · [AI Agent vs AI Workflow](/handbook/comparisons/ai-agent-vs-ai-workflow/) · [AI Developer Tools](/handbook/resources/ai-developer-tools/) · [AI-Assisted Development Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/)
 
 [Agent Skills specification](https://agentskills.io/specification) · [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) · [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)

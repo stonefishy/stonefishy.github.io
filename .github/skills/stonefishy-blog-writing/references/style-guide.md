@@ -196,14 +196,14 @@ guidelines, not one endpoint walk-through.
 
 | Section | Purpose | Structure | Length |
 | --- | --- | --- | --- |
-| Concepts | Understand an idea | Short introduction → `What Is X?` (direct definition, origin, problem it solves) → `Why Do We Need It?` → `How It Works` (core parts with a diagram) → `Example` (complete, runnable where possible, with results) → `When to Use It` (fit, misfit, pitfalls) → `Summary` | 800–1500 words |
+| Concepts | Understand an idea | Short introduction → `Key Points` (3–5 bullets) → `What Is X?` (direct definition, origin, problem it solves) → `Why Do We Need It?` → `How It Works` (core parts with a diagram) → `Example` (complete, runnable where possible, with results) → `When to Use It` (fit, misfit, pitfalls) → `Summary` → a `**Related:**` line of Handbook links | 800–1500 words |
 | Glossary | Look up a term | Opening sentence with the bold full name and a one-sentence definition → 2–3 paragraphs on the core idea → one short example → `Related` links | 200–400 words |
-| Comparisons | Choose between options | Introduction → `What Is A?` / `What Is B?` (one paragraph each) → `Key Differences` (table across consistent dimensions such as model, performance, ecosystem and operations) → `A Practical Scenario` (the same requirement solved with each option) → `Which One Should You Choose?` (decision diagram and recommendation) | 800–1300 words |
-| Best Practices | Apply a set of rules | Introduction stating scope → numbered principles (`## 1. Use Nouns for Resources`), each with the reason and a ✅ Good / ❌ Bad example → final `## Checklist` with plain `-` bullets (rendered as checkboxes) | 900–1500 words |
+| Comparisons | Choose between options | Introduction → `Key Points` (3–5 bullets) → `What Is A?` / `What Is B?` (one paragraph each) → `Key Differences` (table across consistent dimensions such as model, performance, ecosystem and operations) → `A Practical Scenario` (the same requirement solved with each option) → `Which One Should You Choose?` (decision diagram and recommendation) → `**Related:**` line | 800–1300 words |
+| Best Practices | Apply a set of rules | Introduction stating scope and the running example → `Quick Reference` table (Rule, In short, Why) → numbered principles (`## 1. Use Nouns for Resources`), each with the reason and a ✅ Good / ❌ Bad example → final `## Checklist` with plain `-` bullets (rendered as checkboxes) | 900–1500 words |
 | Resources | Pick something to read or use | Introduction with selection criteria → category headings → `### Item name` entries giving what it is, **Best for**, **Why I recommend it** and **Start with**; 6–12 items with primary links → `How to Choose` | 700–1200 words |
-| Cheat Sheets | Scan quickly | One or two sentences of context → tables and commands grouped by task, with short notes on pitfalls | 200–400 words |
-| Snippets | Copy working code | The problem in one or two sentences → the code → how to run it and the expected output → why it works and edge cases | 300–600 words |
-| Recipes | Solve a concrete problem | The symptom → numbered steps with commands and expected results → verification and pitfalls | 350–700 words |
+| Cheat Sheets | Review a topic quickly | One or two sentences of context → concept tables (Concept, What it is, Key points) grouped by area, with commands where the topic is a tool → `Commonly Confused` table | As long as the topic needs; one line per row |
+| Case Studies | Design a whole system | Interview-style prompt → `Key Points` → `Requirements` (functional, non-functional) → `Capacity Estimates` → `API and Data Model` → `High-Level Design` (architecture SVG) → `Deep Dives` → `Scaling and Reliability` → `Trade-offs and Alternatives` table → `**Related:**` line | 1500–2200 words |
+| Troubleshooting (folder `recipes`) | Diagnose a production problem | The symptom → `Key Points` → `Quick Triage` table → numbered investigation steps with commands and what to look for → `Common Causes and Fixes` table → `Verify the Fix` → `Prevent It Next Time` → `**Related:**` line | 700–1100 words |
 
 For a large idea that is also a glossary term (DDD, CQRS, RAG, MCP), write the
 full explanation under Concepts and keep the Glossary entry short, linking to it.
@@ -217,10 +217,9 @@ what the reader will learn. Section-specific fields drive the theme:
 | Field | Used by | Effect |
 | --- | --- | --- |
 | `diagram`, `diagramAlt` | Concepts | Inline SVG drawn by `layout/_partial/concept.ejs`, also shown on the card |
-| `flow` | Recipes, Snippets, optional elsewhere | Numbered flowchart of 3–5 short, specific steps |
+| `flow` | Troubleshooting, optional elsewhere | Numbered flowchart of 3–5 short, specific steps |
 | `choices`, `criteria` | Comparisons | Decision diagram pairing each requirement with an option |
 | `diagramSection` | Any | Heading text under which the front-matter diagram appears |
-| `language` | Snippets | Language filter on the section page |
 | `expansion` | Glossary | Full name shown under the acronym |
 | `pinned` | Any | Lists the entry before the alphabetical entries in its section; a number such as `1` or `2` sets the order among pinned entries |
 

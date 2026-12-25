@@ -3,7 +3,7 @@ title: System Design Resources
 layout: sheet
 area: Architecture
 technologies: [System Design, SRE, Distributed Systems]
-updated: 2025-10-27
+updated: 2026-12-25
 description: A curated list of pattern catalogs, operations guides, papers and practice material for designing systems that hold up in production.
 ---
 
@@ -61,9 +61,9 @@ The [Amazon Builders' Library](https://builder.aws.com/learn/topics/builders-lib
 
 **Best for:** detailed operational techniques such as retries, timeouts, caching and deployments.
 
-**Why I recommend it:** Each article describes a specific practice in depth, including the failure that motivated it. They're short enough to read in one sitting and specific enough to change how you write a client.
+**Why I recommend it:** Each article describes a specific practice in depth, including the trade-offs that shaped it and the lessons from running it in production. They're short enough to read in one sitting and specific enough to change how you write a client.
 
-**Start with:** [Timeouts, retries, and backoff with jitter](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter).
+**Start with:** [Timeouts, retries, and backoff with jitter](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter), then [Fairness in multi-tenant systems](https://builder.aws.com/content/3Eupj3d2bo4fEvlzYbICMZNhQ3B/fairness-in-multi-tenant-systems).
 
 ## Distributed Systems Foundations
 
@@ -103,4 +103,6 @@ The [System Design Primer](https://github.com/donnemartin/system-design-primer) 
 
 Start with the problem in front of you. If you're designing something new, read the matching pattern in the Azure catalog or Microservices.io and pay attention to when *not* to use it. If you're reviewing a design, walk through the Well-Architected questions. If something is already failing under load, go to the SRE book and the Builders' Library.
 
-Save the Dynamo paper and Jepsen for questions about data consistency across replicas, and use the System Design Primer when you want breadth. When you're weighing a larger structural change, [Monolith vs Microservices](/handbook/comparisons/monolith-vs-microservices/) helps frame the decision.
+Save the Dynamo paper and Jepsen for questions about data consistency across replicas, and use the System Design Primer when you want breadth. If you're preparing for a design interview rather than a real system, [Interview Preparation Resources](/handbook/resources/interview-preparation/) adds timed practice. When you're weighing a larger structural change, [Monolith vs Microservices](/handbook/comparisons/monolith-vs-microservices/) helps frame the decision.
+
+**Related:** [System Design](/handbook/cheat-sheets/system-design/) ? [Microservice Patterns](/handbook/cheat-sheets/microservice-patterns/) ? [Consistency Models](/handbook/concepts/consistency-models/) ? [Consistent Hashing](/handbook/concepts/consistent-hashing/) ? [Resilience](/handbook/best-practices/resilience/)

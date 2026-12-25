@@ -3,7 +3,7 @@ title: Terraform vs AWS CDK
 layout: sheet
 area: Cloud
 technologies: [Terraform, AWS CDK, AWS]
-updated: 2025-12-03
+updated: 2026-12-25
 choices: ['Terraform', 'AWS CDK']
 criteria: ['Cross-provider resources', 'AWS application stacks']
 diagramSection: Which One Should You Choose?
@@ -13,6 +13,13 @@ description: Compare Terraform and the AWS CDK on language, state, providers and
 A photo-sharing app creates thumbnails in the background. Each upload puts a job on an Amazon SQS queue, a worker resizes the image, and failed jobs go to a dead-letter queue (DLQ) with an alarm. You want all of this in code so every environment looks the same.
 
 Terraform and the AWS Cloud Development Kit (CDK) are the two most common choices on AWS. Both will create the queue. The differences show up later: where the link to the real queue is stored, how you review a change and what happens when you rename something. Let's look at each tool, then build the same pipeline in both.
+
+## Key Points
+
+- Terraform describes resources in HCL and records them in a state file that you store and lock. The AWS CDK generates CloudFormation, which tracks the stack for you.
+- Terraform reaches far beyond AWS through providers. The CDK focuses on AWS, with high-level constructs that wire permissions and defaults.
+- Resource identity is where they differ most: a Terraform address lives in state and moves with `moved` blocks, while a CDK logical ID comes from the construct path.
+- Terraform suits shared, multi-provider infrastructure owned by a platform team. The CDK suits AWS-only application stacks written in the app's own language.
 
 ## What Is Terraform?
 
@@ -129,6 +136,8 @@ Notice where each tool keeps the link to the real queue. Terraform stores it in 
 
 Choose **Terraform** when your infrastructure spans more than AWS (DNS hosting, monitoring SaaS, other clouds), when a platform team wants one declarative language and plan format across everything, or when you already have modules and state in place. Choose the **AWS CDK** when an application team ships AWS-only stacks, wants to write infrastructure in the same language as the app and benefits from high-level constructs that wire permissions and defaults for them.
 
-Mixed setups are common: a platform team manages shared networking and DNS with Terraform, and application teams deploy their queues and workers with CDK, passing values between them as outputs. Whichever you pick, try the rename on a disposable queue with a test message in it. If you can explain the preview and still receive that message afterwards, you understand the tool well enough to trust it. For more, see the [Terraform cheat sheet](/handbook/cheat-sheets/terraform/), [Terraform examples](/handbook/snippets/terraform-examples/) and [an earlier comparison of Terraform and Pulumi](/2021/07/13/iac-tools-terraform-vs-pulumi/) (in Chinese).
+Mixed setups are common: a platform team manages shared networking and DNS with Terraform, and application teams deploy their queues and workers with CDK, passing values between them as outputs. Whichever you pick, try the rename on a disposable queue with a test message in it. If you can explain the preview and still receive that message afterwards, you understand the tool well enough to trust it. For another angle, see [an earlier comparison of Terraform and Pulumi](/2021/07/13/iac-tools-terraform-vs-pulumi/) (in Chinese).
+
+**Related:** [Terraform Cheat Sheet](/handbook/cheat-sheets/terraform/) · [Terraform Best Practices](/handbook/best-practices/terraform/) · [IaC](/handbook/glossary/iac/) · [AWS Services](/handbook/cheat-sheets/aws-services/) · [AWS vs Azure vs GCP](/handbook/comparisons/aws-vs-azure-vs-gcp/) · [Configure Multiple AWS Profiles](/handbook/recipes/configure-multiple-aws-profiles/)
 
 [Terraform state](https://developer.hashicorp.com/terraform/language/state) · [Terraform module refactoring](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring) · [AWS CDK identifiers](https://docs.aws.amazon.com/cdk/v2/guide/identifiers.html) · [CDK refactoring](https://docs.aws.amazon.com/cdk/v2/guide/refactor.html)

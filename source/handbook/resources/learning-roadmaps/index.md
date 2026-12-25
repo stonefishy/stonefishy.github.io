@@ -3,7 +3,7 @@ title: Learning Roadmaps
 layout: sheet
 area: Learning
 technologies: [Web, Java, SQL, Kubernetes]
-updated: 2026-03-24
+updated: 2026-12-25
 description: A staged list of free, official learning paths for web, Java, SQL and container skills, and how to pick your starting point.
 flow: ['Web foundations', 'A backend language', 'Data and SQL', 'Containers and Kubernetes']
 diagramSection: Roadmap Overviews
@@ -39,15 +39,15 @@ The four stages in the diagram follow the order most backend and full-stack path
 
 **Start with:** **Your first website** in the getting started modules, then the [Core modules](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core).
 
-### web.dev Learn
+### The Modern JavaScript Tutorial
 
-[web.dev Learn](https://web.dev/learn) is Google's set of in-depth courses on web platform topics.
+[The Modern JavaScript Tutorial](https://javascript.info/) is an open-source, community-maintained course on the JavaScript language and browser APIs.
 
-**Best for:** going deeper on one area after the basics, such as accessibility, forms or performance.
+**Best for:** going deeper on JavaScript after MDN's core modules, especially closures, promises and the event loop.
 
-**Why I recommend it:** Each course is focused on a single topic, so it fills specific gaps rather than repeating fundamentals you already know.
+**Why I recommend it:** Most chapters end with small tasks and solutions, and the language part is separate from the browser part, so backend developers can stop where they need to.
 
-**Start with:** [Learn HTML](https://web.dev/learn/html), then **Learn Accessibility** or **Learn Forms**.
+**Start with:** **Promises, async/await**, then compare what you learned with the [Event Loop](/handbook/concepts/event-loop/) entry.
 
 ## Stage 2: A Backend Language
 
@@ -59,7 +59,7 @@ The four stages in the diagram follow the order most backend and full-stack path
 
 **Why I recommend it:** The tutorials are organized from first steps through the language, the core APIs and the JVM, and they're updated for current Java releases rather than Java 8-era idioms.
 
-**Start with:** **Your First Steps in Java**, then **Getting to Know the Language**. For what changed recently, see [Exploring Java 21 New Features](/2025/12/06/exploring-java-21-new-features/).
+**Start with:** **Your First Steps in Java**, then **Getting to Know the Language**. The **Mastering the API** section includes a tutorial on virtual threads once you're comfortable with the basics.
 
 ### Spring Guides
 
@@ -103,7 +103,7 @@ Docker's [Get started with Docker containers](https://docs.docker.com/learn/path
 
 **Why I recommend it:** It explains what a container and an image are before asking you to build one, and each guide ends with questions you can use to check your understanding.
 
-**Start with:** [What is a container?](https://docs.docker.com/learn/content/what-is-a-container/). The [Docker Cheat Sheet](/handbook/cheat-sheets/docker/) covers the commands you'll repeat.
+**Start with:** the first guide in the path, which explains what a container is. The [Docker Cheat Sheet](/handbook/cheat-sheets/docker/) covers the commands you'll repeat.
 
 ### Kubernetes Basics
 
@@ -120,3 +120,5 @@ Docker's [Get started with Docker containers](https://docs.docker.com/learn/path
 Find your starting stage with a small project rather than a quiz. Build a task list with a form, a Java API and a database table, then package it in a container. Wherever you get stuck is where you start.
 
 Stay with one primary resource per stage until you finish it. Use roadmap.sh to decide what comes next, and the official documentation to learn it. When a tutorial ends, change one requirement, such as allowing a task without an owner, and make it work without the tutorial open. That's the clearest sign you're ready for the next stage.
+
+**Related:** [Containers](/handbook/concepts/containers/) ? [Event Loop](/handbook/concepts/event-loop/) ? [Database Indexes](/handbook/concepts/database-indexes/) ? [Kubernetes](/handbook/cheat-sheets/kubernetes/) ? [Interview Preparation Resources](/handbook/resources/interview-preparation/)
