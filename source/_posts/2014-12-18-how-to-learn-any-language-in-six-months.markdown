@@ -3,7 +3,7 @@
 title: "how to learn any language in six months"
 date: 2014-12-18 22:19:37 +0800
 comments: true
-categories: Others
+categories: Tools
 tags: [SoftSkill]
 ---
 Just see a video that teachs you how to learn any language in six months on youtube. It's created by Chris Lonsdale. I think it's very interesting and I believe those ways will be useful for us. So that's why I note it.
