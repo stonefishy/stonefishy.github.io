@@ -5,15 +5,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Docker | Andrewsy&#39;s Space</title>
-  <meta name="description" content="Build images, map ports, inspect container logs and run Compose services.">
+  <meta name="description" content="Review Docker&#39;s core concepts, Dockerfile instructions, storage, networking and Compose, with the commands that go with each and the pairs that are easy to confuse.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Docker">
 <meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/docker/index.html">
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
-<meta property="og:description" content="Build images, map ports, inspect container logs and run Compose services.">
+<meta property="og:description" content="Review Docker&#39;s core concepts, Dockerfile instructions, storage, networking and Compose, with the commands that go with each and the pairs that are easy to confuse.">
 <meta property="og:locale" content="en_US">
-<meta property="article:published_time" content="2026-12-24T16:24:52.075Z">
-<meta property="article:modified_time" content="2025-11-03T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T04:38:46.129Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
   <link rel="icon" href="/fish.svg">
@@ -68,63 +68,470 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
     <h1>Docker</h1>
     
-    <div class="meta">Containers &middot; Updated Nov 3, 2025</div>
+    <div class="meta">Containers &middot; Updated Dec 25, 2026</div>
     
     <div class="prose cheat-sheets">
-      <p>Should you open <code>localhost:80</code> or <code>localhost:8080</code> when Docker shows <code>8080:80</code>? Let’s run Nginx and check its access log.</p>
+      <p>Is a container a small virtual machine? Why does <code>EXPOSE 80</code> not make your app reachable? This sheet explains each Docker concept in one line, lists the commands you’ll use with it, and collects the pairs that are easy to mix up.</p>
 
       
       
-      <h2 id="Run-a-local-web-server"><a href="#Run-a-local-web-server" class="headerlink" title="Run a local web server"></a>Run a local web server</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">docker run --<span class="built_in">rm</span> -d --name handbook-web -p 127.0.0.1:8080:80 nginx:alpine</span><br><span class="line">curl -I http://127.0.0.1:8080</span><br><span class="line">docker logs --<span class="built_in">tail</span> 10 handbook-web</span><br><span class="line">docker stop handbook-web</span><br></pre></td></tr></table></figure>
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Image</td>
+<td>A read-only template made of stacked filesystem layers plus metadata such as the default command.</td>
+<td>Built from a Dockerfile. Identified by a tag (<code>nginx:1.27</code>) or an immutable digest (<code>nginx@sha256:...</code>).</td>
+</tr>
+<tr>
+<td>Layer</td>
+<td>One filesystem change produced by a Dockerfile instruction.</td>
+<td>Layers are shared and cached between images; a changed layer invalidates the cache for every layer after it.</td>
+</tr>
+<tr>
+<td>Container</td>
+<td>A running (or stopped) instance of an image with its own writable layer.</td>
+<td>Data in the writable layer disappears when the container is removed. Use volumes for state.</td>
+</tr>
+<tr>
+<td>Dockerfile</td>
+<td>A text file of instructions that builds an image.</td>
+<td>Order instructions from least to most frequently changing to reuse the cache.</td>
+</tr>
+<tr>
+<td>Registry</td>
+<td>A server that stores and distributes images, such as Docker Hub, ECR, ACR or Artifact Registry.</td>
+<td>A repository holds many tags of one image. Pin digests for reproducible deployments.</td>
+</tr>
+<tr>
+<td>Docker Engine</td>
+<td>The daemon (<code>dockerd</code>) and API that build and run containers.</td>
+<td>The CLI talks to it over a socket; access to that socket is effectively root access.</td>
+</tr>
+<tr>
+<td>containerd and runc</td>
+<td>The container runtime that manages containers, and the low-level tool that creates them.</td>
+<td>Kubernetes talks to containerd directly; it doesn’t need Docker Engine.</td>
+</tr>
+<tr>
+<td>Namespaces</td>
+<td>Linux kernel feature that isolates what a process can see: PIDs, network, mounts, users and hostnames.</td>
+<td>The reason a container is a process, not a VM: it shares the host kernel.</td>
+</tr>
+<tr>
+<td>Control groups (cgroups)</td>
+<td>Linux kernel feature that limits CPU, memory and I&#x2F;O.</td>
+<td>Set with <code>--memory</code> and <code>--cpus</code>; exceeding the memory limit gets the process OOM-killed.</td>
+</tr>
+<tr>
+<td>OCI</td>
+<td>The Open Container Initiative image and runtime specifications.</td>
+<td>Images built by Docker run on Podman, containerd and Kubernetes.</td>
+</tr>
+<tr>
+<td>BuildKit</td>
+<td>The default build engine since Docker Engine 23.</td>
+<td>Parallel stages, cache mounts, build secrets and multi-platform builds with <code>docker buildx</code>.</td>
+</tr>
+</tbody></table>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">docker version</span><br><span class="line">docker info</span><br><span class="line">docker system <span class="built_in">df</span></span><br></pre></td></tr></table></figure>
 
-<p>You should see <code>200 OK</code> from <code>curl</code> and a <code>HEAD /</code> request in the log. Your browser uses the port on the left, <strong>8080</strong>. Docker forwards the request from the host’s loopback interface to port <strong>80</strong> in the container.</p>
-<p>Want to try <code>docker port</code> or <code>docker exec</code> below? Leave <code>docker stop</code> until you’re done. With <code>--rm</code>, Docker removes the container as soon as it stops, but keeps the image.</p>
-<h2 id="Images-and-containers"><a href="#Images-and-containers" class="headerlink" title="Images and containers"></a>Images and containers</h2><table>
+<h2 id="Dockerfile-Instructions"><a href="#Dockerfile-Instructions" class="headerlink" title="Dockerfile Instructions"></a>Dockerfile Instructions</h2><table>
+<thead>
+<tr>
+<th>Instruction</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FROM</code></td>
+<td>Sets the base image and starts a build stage.</td>
+<td>Use small, pinned bases such as <code>-slim</code>, <code>alpine</code> or distroless. Several <code>FROM</code> lines make a multi-stage build.</td>
+</tr>
+<tr>
+<td><code>RUN</code></td>
+<td>Runs a command at build time and commits the result as a layer.</td>
+<td>Combine related commands and clean package caches in the same <code>RUN</code>.</td>
+</tr>
+<tr>
+<td><code>COPY</code></td>
+<td>Copies files from the build context into the image.</td>
+<td>Copy dependency manifests first, install, then copy source code, to keep the install layer cached.</td>
+</tr>
+<tr>
+<td><code>ADD</code></td>
+<td>Like <code>COPY</code>, but also extracts local tar archives and fetches URLs.</td>
+<td>Prefer <code>COPY</code> unless you need those features.</td>
+</tr>
+<tr>
+<td><code>WORKDIR</code></td>
+<td>Sets the working directory for later instructions and the container.</td>
+<td>Creates the directory if it doesn’t exist.</td>
+</tr>
+<tr>
+<td><code>ENV</code></td>
+<td>Sets environment variables at build time and run time.</td>
+<td>Values persist in the image; don’t use it for secrets.</td>
+</tr>
+<tr>
+<td><code>ARG</code></td>
+<td>Defines a build-time variable passed with <code>--build-arg</code>.</td>
+<td>Not available in the running container. Use <code>--secret</code> for credentials.</td>
+</tr>
+<tr>
+<td><code>EXPOSE</code></td>
+<td>Documents which port the app listens on.</td>
+<td>Doesn’t publish the port; you still need <code>-p</code>.</td>
+</tr>
+<tr>
+<td><code>USER</code></td>
+<td>Sets the user for later instructions and the container.</td>
+<td>Run as a non-root user in production.</td>
+</tr>
+<tr>
+<td><code>CMD</code></td>
+<td>Default command or arguments for the container.</td>
+<td>Replaced by arguments after the image name in <code>docker run</code>.</td>
+</tr>
+<tr>
+<td><code>ENTRYPOINT</code></td>
+<td>The executable the container always runs.</td>
+<td><code>CMD</code> supplies its default arguments. Override with <code>--entrypoint</code>.</td>
+</tr>
+<tr>
+<td><code>HEALTHCHECK</code></td>
+<td>A command Docker runs to report whether the container is healthy.</td>
+<td>Shows as <code>healthy</code> or <code>unhealthy</code>; Compose can wait for it. Kubernetes ignores it and uses probes.</td>
+</tr>
+<tr>
+<td><code>VOLUME</code></td>
+<td>Declares a mount point for external storage.</td>
+<td>Creates an anonymous volume if you don’t mount one.</td>
+</tr>
+<tr>
+<td><code>LABEL</code></td>
+<td>Adds metadata such as version or source repository.</td>
+<td>Use OCI label keys such as <code>org.opencontainers.image.source</code>.</td>
+</tr>
+</tbody></table>
+<p>Use the exec form, <code>CMD [&quot;node&quot;, &quot;server.js&quot;]</code>, so the app runs as PID 1 and receives <code>SIGTERM</code>. The shell form, <code>CMD node server.js</code>, wraps it in <code>/bin/sh -c</code>, which may not forward signals.</p>
+<p>A multi-stage build compiles in one stage and copies only the output into a small runtime image:</p>
+<figure class="highlight dockerfile"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">FROM</span> maven:<span class="number">3.9</span>-eclipse-temurin-<span class="number">21</span> AS build</span><br><span class="line"><span class="keyword">WORKDIR</span><span class="language-bash"> /src</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> pom.xml .</span></span><br><span class="line"><span class="keyword">RUN</span><span class="language-bash"> mvn -q dependency:go-offline</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> src ./src</span></span><br><span class="line"><span class="keyword">RUN</span><span class="language-bash"> mvn -q package -DskipTests</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">FROM</span> eclipse-temurin:<span class="number">21</span>-jre</span><br><span class="line"><span class="keyword">WORKDIR</span><span class="language-bash"> /app</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> --from=build /src/target/app.jar app.jar</span></span><br><span class="line"><span class="keyword">USER</span> <span class="number">1000</span></span><br><span class="line"><span class="keyword">ENTRYPOINT</span><span class="language-bash"> [<span class="string">&quot;java&quot;</span>, <span class="string">&quot;-jar&quot;</span>, <span class="string">&quot;app.jar&quot;</span>]</span></span><br></pre></td></tr></table></figure>
+
+<p>A <code>.dockerignore</code> file keeps <code>.git</code>, <code>node_modules</code>, build output and secrets out of the build context.</p>
+<h2 id="Images-and-Containers"><a href="#Images-and-Containers" class="headerlink" title="Images and Containers"></a>Images and Containers</h2><table>
 <thead>
 <tr>
 <th>Task</th>
 <th>Command</th>
+<th>Key points</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Build from the current directory</td>
-<td><code>docker build -t demo:local .</code></td>
+<td>Build and tag</td>
+<td><code>docker build -t shop-api:1.0 .</code></td>
+<td>The <code>.</code> is the build context sent to the builder.</td>
 </tr>
 <tr>
-<td>List images</td>
-<td><code>docker image ls</code></td>
+<td>Build for several platforms</td>
+<td><code>docker buildx build --platform linux/amd64,linux/arm64 -t REPO:1.0 --push .</code></td>
+<td>Needed when you build on Apple silicon and deploy to x86 servers.</td>
 </tr>
 <tr>
-<td>Include stopped containers</td>
+<td>List and inspect images</td>
+<td><code>docker images</code><br><code>docker history shop-api:1.0</code></td>
+<td><code>history</code> shows the size of each layer.</td>
+</tr>
+<tr>
+<td>Push to a registry</td>
+<td><code>docker tag shop-api:1.0 REGISTRY/shop-api:1.0</code><br><code>docker push REGISTRY/shop-api:1.0</code></td>
+<td>Log in first with <code>docker login</code>.</td>
+</tr>
+<tr>
+<td>Run in the background</td>
+<td><code>docker run -d --name api -p 8080:80 shop-api:1.0</code></td>
+<td><code>-p HOST:CONTAINER</code>: open <code>localhost:8080</code> on the host.</td>
+</tr>
+<tr>
+<td>Run once and remove</td>
+<td><code>docker run --rm -it alpine sh</code></td>
+<td><code>-i</code> keeps stdin open; <code>-t</code> allocates a terminal.</td>
+</tr>
+<tr>
+<td>Limit resources</td>
+<td><code>docker run -d --memory 512m --cpus 1.5 shop-api:1.0</code></td>
+<td>Maps to cgroup limits.</td>
+</tr>
+<tr>
+<td>Restart automatically</td>
+<td><code>docker run -d --restart unless-stopped shop-api:1.0</code></td>
+<td>Policies: <code>no</code>, <code>on-failure</code>, <code>always</code>, <code>unless-stopped</code>.</td>
+</tr>
+<tr>
+<td>List containers</td>
 <td><code>docker ps -a</code></td>
+<td>Without <code>-a</code> you only see running containers.</td>
 </tr>
 <tr>
-<td>Check published ports</td>
-<td><code>docker port handbook-web</code></td>
+<td>Logs</td>
+<td><code>docker logs -f --tail 100 api</code></td>
+<td>Shows the app’s stdout and stderr.</td>
 </tr>
 <tr>
-<td>Open a shell while running</td>
-<td><code>docker exec -it handbook-web sh</code></td>
+<td>Shell into a container</td>
+<td><code>docker exec -it api sh</code></td>
+<td>Runs a new process in the running container.</td>
 </tr>
 <tr>
-<td>Sample CPU and memory</td>
-<td><code>docker stats --no-stream</code></td>
+<td>Inspect details</td>
+<td><code>docker inspect api</code></td>
+<td>IP address, mounts, environment and health status.</td>
 </tr>
 <tr>
-<td>Check disk use</td>
-<td><code>docker system df</code></td>
+<td>Live resource usage</td>
+<td><code>docker stats</code></td>
+<td>CPU, memory, network and block I&#x2F;O per container.</td>
+</tr>
+<tr>
+<td>Stop and remove</td>
+<td><code>docker stop api</code><br><code>docker rm api</code></td>
+<td><code>stop</code> sends <code>SIGTERM</code>, then <code>SIGKILL</code> after 10 seconds.</td>
+</tr>
+<tr>
+<td>Clean up</td>
+<td><code>docker system prune</code></td>
+<td>Add <code>-a</code> to remove unused images and <code>--volumes</code> for volumes.</td>
+</tr>
+<tr>
+<td>Save an image to a file</td>
+<td><code>docker save -o app.tar shop-api:1.0</code></td>
+<td>Load it elsewhere with <code>docker load -i app.tar</code>.</td>
 </tr>
 </tbody></table>
-<p><code>exec</code> starts a process inside an existing container. <code>run</code> creates a new container, even if the image is already running.</p>
-<h2 id="Compose-v2"><a href="#Compose-v2" class="headerlink" title="Compose v2"></a>Compose v2</h2><p>Run from the directory containing <code>compose.yaml</code>. Replace <code>web</code> with a service name from the first command.</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">docker compose config --services</span><br><span class="line">docker compose up -d --build</span><br><span class="line">docker compose ps</span><br><span class="line">docker compose logs --<span class="built_in">tail</span> 50 web</span><br><span class="line">docker compose stop</span><br></pre></td></tr></table></figure>
+<h2 id="Storage"><a href="#Storage" class="headerlink" title="Storage"></a>Storage</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Volume</td>
+<td>Storage managed by Docker, outside the container’s writable layer.</td>
+<td><code>docker volume create pgdata</code><br><code>docker run -v pgdata:/var/lib/postgresql/data postgres:17</code></td>
+</tr>
+<tr>
+<td>Bind mount</td>
+<td>A host file or directory mounted into the container.</td>
+<td><code>docker run -v &quot;$PWD&quot;:/app node:22</code></td>
+</tr>
+<tr>
+<td>tmpfs mount</td>
+<td>In-memory storage that disappears when the container stops.</td>
+<td><code>docker run --tmpfs /tmp shop-api:1.0</code></td>
+</tr>
+<tr>
+<td>Writable layer</td>
+<td>Copy-on-write changes made inside the container.</td>
+<td><code>docker diff api</code></td>
+</tr>
+</tbody></table>
+<p>Use volumes for databases and other persistent data, and bind mounts for source code during development.</p>
+<h2 id="Networking"><a href="#Networking" class="headerlink" title="Networking"></a>Networking</h2><table>
+<thead>
+<tr>
+<th>Driver or concept</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Default bridge</td>
+<td>Network used when you don’t choose one.</td>
+<td>Containers can’t reach each other by name here.</td>
+</tr>
+<tr>
+<td>User-defined bridge</td>
+<td>A private network on one host with built-in DNS.</td>
+<td><code>docker network create shop</code><br><code>docker run -d --network shop --name db postgres:17</code></td>
+</tr>
+<tr>
+<td>Host</td>
+<td>The container shares the host’s network stack.</td>
+<td><code>docker run --network host shop-api:1.0</code> (no <code>-p</code> needed; fully supported on Linux hosts).</td>
+</tr>
+<tr>
+<td>None</td>
+<td>No networking.</td>
+<td><code>docker run --network none alpine</code></td>
+</tr>
+<tr>
+<td>Overlay</td>
+<td>Spans several Docker hosts in a Swarm.</td>
+<td><code>docker network create -d overlay shop</code></td>
+</tr>
+<tr>
+<td>Macvlan</td>
+<td>Gives a container its own MAC address on the physical network.</td>
+<td>For apps that must appear as physical devices.</td>
+</tr>
+<tr>
+<td>Port publishing</td>
+<td>Maps a host port to a container port.</td>
+<td><code>-p 8080:80</code>; <code>-p 127.0.0.1:8080:80</code> binds to localhost only.</td>
+</tr>
+</tbody></table>
+<p>On a user-defined network, the API container reaches the database at <code>db:5432</code>, not <code>localhost:5432</code>. Inside a container, <code>localhost</code> is the container itself.</p>
+<h2 id="Docker-Compose"><a href="#Docker-Compose" class="headerlink" title="Docker Compose"></a>Docker Compose</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Common commands</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Compose file</td>
+<td><code>compose.yaml</code> describing services, networks and volumes.</td>
+<td><code>docker compose config</code> validates and shows the merged file.</td>
+</tr>
+<tr>
+<td>Service</td>
+<td>One container definition, scalable to several replicas.</td>
+<td><code>docker compose up -d --scale worker=3</code></td>
+</tr>
+<tr>
+<td>Project</td>
+<td>All resources from one Compose file, named after its directory by default.</td>
+<td><code>docker compose ls</code></td>
+</tr>
+<tr>
+<td><code>depends_on</code></td>
+<td>Start order between services.</td>
+<td>Add <code>condition: service_healthy</code> to wait for a health check.</td>
+</tr>
+<tr>
+<td>Profiles</td>
+<td>Services started only when their profile is enabled.</td>
+<td><code>docker compose --profile debug up</code></td>
+</tr>
+<tr>
+<td>Environment</td>
+<td><code>.env</code> file and <code>environment:</code> entries.</td>
+<td><code>.env</code> fills variables in the Compose file itself.</td>
+</tr>
+</tbody></table>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">docker compose up -d --build</span><br><span class="line">docker compose ps</span><br><span class="line">docker compose logs -f api</span><br><span class="line">docker compose <span class="built_in">exec</span> api sh</span><br><span class="line">docker compose down -v</span><br></pre></td></tr></table></figure>
 
-<p><code>stop</code> preserves containers for <code>docker compose start</code>. <code>down</code> removes the project’s containers and default network. Keep persistent data in volumes or bind mounts, not the container’s writable layer.</p>
-<p><a target="_blank" rel="noopener" href="https://docs.docker.com/reference/cli/docker/">Docker CLI reference</a></p>
+<p><code>down -v</code> also removes named volumes, which deletes database data. Compose v2 is the <code>docker compose</code> plugin; the old <code>docker-compose</code> binary is end-of-life.</p>
+<h2 id="Security"><a href="#Security" class="headerlink" title="Security"></a>Security</h2><table>
+<thead>
+<tr>
+<th>Practice</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Run as a non-root user</td>
+<td>A container escape as root is a host compromise.</td>
+</tr>
+<tr>
+<td>Use small, pinned base images</td>
+<td>Fewer packages mean fewer vulnerabilities and reproducible builds.</td>
+</tr>
+<tr>
+<td>Scan images</td>
+<td><code>docker scout cves shop-api:1.0</code> or a registry scanner finds known CVEs.</td>
+</tr>
+<tr>
+<td>Keep secrets out of images</td>
+<td><code>ENV</code>, <code>ARG</code> and copied files remain in layers. Use build secrets and runtime secrets instead.</td>
+</tr>
+<tr>
+<td>Drop capabilities and use a read-only root filesystem</td>
+<td><code>--cap-drop ALL --read-only</code> limits what an attacker can change.</td>
+</tr>
+<tr>
+<td>Don’t mount the Docker socket</td>
+<td>Access to <code>/var/run/docker.sock</code> is equivalent to root on the host.</td>
+</tr>
+<tr>
+<td>Consider rootless mode</td>
+<td>Runs the daemon and containers as an unprivileged user.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Image &#x2F; container</td>
+<td>A read-only template; a running instance with its own writable layer.</td>
+</tr>
+<tr>
+<td>Container &#x2F; virtual machine</td>
+<td>Isolated processes sharing the host kernel; a full guest OS on virtual hardware. Containers start in seconds; VMs give stronger isolation.</td>
+</tr>
+<tr>
+<td><code>CMD</code> &#x2F; <code>ENTRYPOINT</code></td>
+<td>Default command that <code>docker run</code> arguments replace; the fixed executable that receives those arguments.</td>
+</tr>
+<tr>
+<td><code>COPY</code> &#x2F; <code>ADD</code></td>
+<td>Plain copy; copy plus tar extraction and URL download.</td>
+</tr>
+<tr>
+<td><code>ARG</code> &#x2F; <code>ENV</code></td>
+<td>Build time only; build time and run time.</td>
+</tr>
+<tr>
+<td><code>EXPOSE</code> &#x2F; <code>-p</code></td>
+<td>Documentation; actual port publishing.</td>
+</tr>
+<tr>
+<td><code>RUN</code> &#x2F; <code>CMD</code></td>
+<td>Executes while building the image; runs when the container starts.</td>
+</tr>
+<tr>
+<td>Volume &#x2F; bind mount</td>
+<td>Managed by Docker and portable; tied to a host path.</td>
+</tr>
+<tr>
+<td><code>docker stop</code> &#x2F; <code>docker kill</code></td>
+<td>Graceful <code>SIGTERM</code> then <code>SIGKILL</code>; immediate <code>SIGKILL</code>.</td>
+</tr>
+<tr>
+<td><code>docker exec</code> &#x2F; <code>docker attach</code></td>
+<td>Starts a new process in the container; connects to the main process’s terminal.</td>
+</tr>
+<tr>
+<td>Tag &#x2F; digest</td>
+<td>A movable name; an immutable content hash.</td>
+</tr>
+<tr>
+<td>Docker Compose &#x2F; Kubernetes</td>
+<td>Several containers on one host for development; orchestration across a cluster with self-healing and scaling.</td>
+</tr>
+<tr>
+<td>Docker &#x2F; Podman</td>
+<td>Daemon-based; daemonless and rootless by default. See <a href="/handbook/comparisons/docker-vs-podman/">Docker vs Podman</a>.</td>
+</tr>
+</tbody></table>
+<p>To move an image without a registry, see <a href="/handbook/recipes/export-a-docker-image/">Export a Docker Image</a>. For running these images in a cluster, see the <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes cheat sheet</a>, and the official <a target="_blank" rel="noopener" href="https://docs.docker.com/reference/dockerfile/">Dockerfile reference</a> for every instruction.</p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Run-a-local-web-server"><span class="toc-text">Run a local web server</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Images-and-containers"><span class="toc-text">Images and containers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Compose-v2"><span class="toc-text">Compose v2</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Dockerfile-Instructions"><span class="toc-text">Dockerfile Instructions</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Images-and-Containers"><span class="toc-text">Images and Containers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Storage"><span class="toc-text">Storage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Networking"><span class="toc-text">Networking</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Docker-Compose"><span class="toc-text">Docker Compose</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Security"><span class="toc-text">Security</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

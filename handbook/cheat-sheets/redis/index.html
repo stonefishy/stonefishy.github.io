@@ -1,0 +1,640 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Redis | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review Redis data types, persistence, eviction, replication, Cluster, caching patterns and common cache failures, with the commands that go with each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Redis">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/redis/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review Redis data types, persistence, eviction, replication, Cluster, caching patterns and common cache failures, with the commands that go with each.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Redis</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>Why is Redis fast if it runs commands on a single thread? What happens to a cache when thousands of requests miss the same key at once? This sheet explains each Redis concept in one line, lists the commands that go with it, and covers the caching problems that come up in design reviews.</p>
+
+      
+      
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>In-memory data store</td>
+<td>Keeps the whole dataset in RAM, with optional persistence to disk.</td>
+<td>Sub-millisecond latency; memory size limits the dataset.</td>
+</tr>
+<tr>
+<td>Data structure server</td>
+<td>Values are typed structures (lists, sets, hashes …), not just strings.</td>
+<td>Operations run on the server, such as <code>ZINCRBY</code> on a leaderboard.</td>
+</tr>
+<tr>
+<td>Single-threaded execution</td>
+<td>Commands execute one at a time on the main thread.</td>
+<td>Every command is atomic. A slow command (<code>KEYS *</code>, a huge <code>DEL</code>) blocks everyone. I&#x2F;O threads (6.0+) only handle network reads and writes.</td>
+</tr>
+<tr>
+<td>Keyspace</td>
+<td>All keys in a logical database.</td>
+<td>Use <code>prefix:id:field</code> naming, such as <code>user:42:profile</code>. Cluster supports only database 0.</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>Time to live on a key.</td>
+<td><code>EXPIRE</code>, <code>SET ... EX</code>. Expired keys are removed lazily on access and by a background sampler.</td>
+</tr>
+<tr>
+<td>RESP</td>
+<td>The Redis serialization protocol.</td>
+<td>Simple enough to debug with <code>redis-cli --verbose</code> or telnet.</td>
+</tr>
+<tr>
+<td>Licensing and forks</td>
+<td>Redis 8 is available under AGPLv3 as well as source-available licences. Valkey is the Linux Foundation fork of Redis 7.2.</td>
+<td>AWS and Google Cloud managed services offer Valkey. Commands are largely compatible.</td>
+</tr>
+</tbody></table>
+<h2 id="Data-Types"><a href="#Data-Types" class="headerlink" title="Data Types"></a>Data Types</h2><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>What it stores</th>
+<th>Common commands</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>String</td>
+<td>Text, numbers or bytes up to 512 MB.</td>
+<td><code>SET</code>, <code>GET</code>, <code>INCR</code>, <code>SETNX</code>, <code>MGET</code></td>
+<td>Cache values, counters, locks.</td>
+</tr>
+<tr>
+<td>Hash</td>
+<td>Field-value pairs under one key.</td>
+<td><code>HSET</code>, <code>HGET</code>, <code>HGETALL</code>, <code>HINCRBY</code></td>
+<td>Objects such as a user profile.</td>
+</tr>
+<tr>
+<td>List</td>
+<td>Ordered sequence; push and pop at both ends.</td>
+<td><code>LPUSH</code>, <code>RPOP</code>, <code>LRANGE</code>, <code>BLPOP</code></td>
+<td>Simple queues, recent-items lists.</td>
+</tr>
+<tr>
+<td>Set</td>
+<td>Unordered unique members.</td>
+<td><code>SADD</code>, <code>SISMEMBER</code>, <code>SINTER</code>, <code>SCARD</code></td>
+<td>Tags, unique visitors, mutual friends.</td>
+</tr>
+<tr>
+<td>Sorted set (ZSet)</td>
+<td>Unique members ordered by a score.</td>
+<td><code>ZADD</code>, <code>ZRANGE</code>, <code>ZREVRANK</code>, <code>ZINCRBY</code></td>
+<td>Leaderboards, priority queues, sliding-window rate limits.</td>
+</tr>
+<tr>
+<td>Stream</td>
+<td>Append-only log with IDs and consumer groups.</td>
+<td><code>XADD</code>, <code>XREADGROUP</code>, <code>XACK</code>, <code>XPENDING</code></td>
+<td>Event logs and reliable work queues.</td>
+</tr>
+<tr>
+<td>Bitmap</td>
+<td>Bit operations on a string.</td>
+<td><code>SETBIT</code>, <code>GETBIT</code>, <code>BITCOUNT</code></td>
+<td>Daily active users, feature flags per user ID.</td>
+</tr>
+<tr>
+<td>HyperLogLog</td>
+<td>Approximate unique count in about 12 KB.</td>
+<td><code>PFADD</code>, <code>PFCOUNT</code>, <code>PFMERGE</code></td>
+<td>Unique visitors, with about 0.81% standard error.</td>
+</tr>
+<tr>
+<td>Geospatial</td>
+<td>Longitude and latitude in a sorted set.</td>
+<td><code>GEOADD</code>, <code>GEOSEARCH</code></td>
+<td>Nearby drivers or stores.</td>
+</tr>
+<tr>
+<td>JSON</td>
+<td>Nested JSON documents.</td>
+<td><code>JSON.SET</code>, <code>JSON.GET</code></td>
+<td>Documents updated by path. Built into Redis 8.</td>
+</tr>
+<tr>
+<td>Probabilistic</td>
+<td>Bloom and cuckoo filters, count-min sketch, top-k.</td>
+<td><code>BF.ADD</code>, <code>BF.EXISTS</code></td>
+<td>“Definitely not present” checks before hitting the database.</td>
+</tr>
+<tr>
+<td>Vector set</td>
+<td>Vectors with similarity search.</td>
+<td><code>VADD</code>, <code>VSIM</code></td>
+<td>Semantic search; new in Redis 8.</td>
+</tr>
+</tbody></table>
+<p>The Redis Query Engine (<code>FT.CREATE</code>, <code>FT.SEARCH</code>) adds secondary indexes, full-text and vector search over hashes and JSON.</p>
+<h2 id="Persistence"><a href="#Persistence" class="headerlink" title="Persistence"></a>Persistence</h2><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>How it works</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RDB snapshots</td>
+<td>Forks and writes a point-in-time dump periodically (<code>SAVE</code>, <code>BGSAVE</code>).</td>
+<td>Compact and fast to restore; lose writes since the last snapshot.</td>
+</tr>
+<tr>
+<td>AOF</td>
+<td>Appends every write command to a log; <code>appendfsync everysec</code> is the usual setting.</td>
+<td>Lose at most about one second; larger files that need rewriting (<code>BGREWRITEAOF</code>).</td>
+</tr>
+<tr>
+<td>RDB + AOF</td>
+<td>AOF with an RDB preamble.</td>
+<td>The common production choice.</td>
+</tr>
+<tr>
+<td>No persistence</td>
+<td>Pure cache.</td>
+<td>Restarts empty; the database must absorb the warm-up load.</td>
+</tr>
+</tbody></table>
+<p><code>BGSAVE</code> uses fork and copy-on-write, so a busy instance can briefly need much more memory.</p>
+<h2 id="Memory-and-Eviction"><a href="#Memory-and-Eviction" class="headerlink" title="Memory and Eviction"></a>Memory and Eviction</h2><p><code>maxmemory</code> sets the limit; <code>maxmemory-policy</code> decides what happens when it’s reached:</p>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Evicts</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>noeviction</code></td>
+<td>Nothing; writes fail with an error. The default.</td>
+</tr>
+<tr>
+<td><code>allkeys-lru</code></td>
+<td>Least recently used keys from all keys. The usual cache setting.</td>
+</tr>
+<tr>
+<td><code>allkeys-lfu</code></td>
+<td>Least frequently used keys from all keys.</td>
+</tr>
+<tr>
+<td><code>volatile-lru</code> &#x2F; <code>volatile-lfu</code></td>
+<td>LRU or LFU among keys with a TTL.</td>
+</tr>
+<tr>
+<td><code>volatile-ttl</code></td>
+<td>Keys with the shortest remaining TTL.</td>
+</tr>
+<tr>
+<td><code>allkeys-random</code> &#x2F; <code>volatile-random</code></td>
+<td>Random keys.</td>
+</tr>
+</tbody></table>
+<p>LRU and LFU are approximated by sampling keys, not exact.</p>
+<h2 id="High-Availability-and-Scaling"><a href="#High-Availability-and-Scaling" class="headerlink" title="High Availability and Scaling"></a>High Availability and Scaling</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Replication</td>
+<td>Replicas copy the primary asynchronously.</td>
+<td>Scales reads; acknowledged writes can be lost on failover. <code>WAIT</code> blocks until N replicas acknowledge.</td>
+</tr>
+<tr>
+<td>Sentinel</td>
+<td>Monitors primaries, elects a new one on failure and tells clients.</td>
+<td>Run at least three Sentinels. High availability without sharding.</td>
+</tr>
+<tr>
+<td>Redis Cluster</td>
+<td>Shards data across primaries using 16,384 hash slots, each with replicas.</td>
+<td>Slot &#x3D; <code>CRC16(key) mod 16384</code>. Clients follow <code>MOVED</code> and <code>ASK</code> redirects.</td>
+</tr>
+<tr>
+<td>Hash tags</td>
+<td>Only the part inside <code>&#123;...&#125;</code> is hashed.</td>
+<td><code>cart:&#123;42&#125;</code> and <code>orders:&#123;42&#125;</code> land in the same slot, so multi-key commands work.</td>
+</tr>
+<tr>
+<td>Multi-key limits</td>
+<td>Cross-slot commands fail in Cluster mode.</td>
+<td>Design keys so related data shares a hash tag.</td>
+</tr>
+<tr>
+<td>Managed services</td>
+<td>ElastiCache and MemoryDB, Azure Managed Redis, Memorystore.</td>
+<td>MemoryDB adds a durable multi-AZ transaction log.</td>
+</tr>
+</tbody></table>
+<h2 id="Atomicity-and-Scripting"><a href="#Atomicity-and-Scripting" class="headerlink" title="Atomicity and Scripting"></a>Atomicity and Scripting</h2><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Single commands</td>
+<td>Each command is atomic.</td>
+<td><code>INCR</code> is safe for counters without locks.</td>
+</tr>
+<tr>
+<td><code>MULTI</code> &#x2F; <code>EXEC</code></td>
+<td>Queues commands and runs them together.</td>
+<td>No rollback: if one command fails at runtime, the others still run.</td>
+</tr>
+<tr>
+<td><code>WATCH</code></td>
+<td>Aborts <code>EXEC</code> if a watched key changed.</td>
+<td>Optimistic locking (check-and-set).</td>
+</tr>
+<tr>
+<td>Lua scripts</td>
+<td><code>EVAL</code> runs a script atomically on the server.</td>
+<td>Keep scripts short; they block the server.</td>
+</tr>
+<tr>
+<td>Functions</td>
+<td>Named, stored Lua libraries (<code>FUNCTION LOAD</code>, <code>FCALL</code>), Redis 7+.</td>
+<td>Survive restarts and replicate with the data.</td>
+</tr>
+<tr>
+<td>Pipelining</td>
+<td>Sends many commands without waiting for each reply.</td>
+<td>Cuts round trips, but isn’t atomic.</td>
+</tr>
+</tbody></table>
+<h2 id="Messaging"><a href="#Messaging" class="headerlink" title="Messaging"></a>Messaging</h2><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Delivery</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pub&#x2F;Sub</td>
+<td>Fire-and-forget to connected subscribers; nothing is stored.</td>
+<td>Live notifications where missed messages don’t matter.</td>
+</tr>
+<tr>
+<td>Sharded Pub&#x2F;Sub</td>
+<td><code>SPUBLISH</code> to the shard that owns the channel’s slot (7.0+).</td>
+<td>Pub&#x2F;Sub that scales with Cluster.</td>
+</tr>
+<tr>
+<td>Lists (<code>BLPOP</code>)</td>
+<td>One consumer takes each item; no acknowledgement.</td>
+<td>Simple job queues.</td>
+</tr>
+<tr>
+<td>Streams</td>
+<td>Stored log, consumer groups, pending-entries list and <code>XACK</code>.</td>
+<td>At-least-once processing with replay. For large-scale streaming see the <a href="/handbook/cheat-sheets/kafka/">Kafka cheat sheet</a>.</td>
+</tr>
+</tbody></table>
+<h2 id="Caching-Patterns"><a href="#Caching-Patterns" class="headerlink" title="Caching Patterns"></a>Caching Patterns</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>How it works</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cache-aside (lazy loading)</td>
+<td>App reads the cache; on a miss it reads the database and fills the cache.</td>
+<td>The most common pattern. On update, write the database, then delete the cache key.</td>
+</tr>
+<tr>
+<td>Read-through</td>
+<td>The cache layer loads from the database itself on a miss.</td>
+<td>Simpler app code; needs a library or proxy.</td>
+</tr>
+<tr>
+<td>Write-through</td>
+<td>Writes go to the cache and the database together.</td>
+<td>Cache is always fresh; every write pays both costs.</td>
+</tr>
+<tr>
+<td>Write-behind (write-back)</td>
+<td>Writes go to the cache; the database is updated later in batches.</td>
+<td>Fast writes; risk of data loss.</td>
+</tr>
+<tr>
+<td>Refresh-ahead</td>
+<td>Refreshes hot keys before they expire.</td>
+<td>Avoids latency spikes on popular keys.</td>
+</tr>
+<tr>
+<td>TTL with jitter</td>
+<td>Adds a random offset to TTLs.</td>
+<td>Prevents many keys expiring together.</td>
+</tr>
+</tbody></table>
+<p>Deleting the cache key after updating the database is safer than updating it, because two concurrent writers can otherwise leave an old value in the cache. Some teams delete it again after a short delay (“delayed double delete”).</p>
+<h2 id="Cache-Problems"><a href="#Cache-Problems" class="headerlink" title="Cache Problems"></a>Cache Problems</h2><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What happens</th>
+<th>Fixes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cache penetration</td>
+<td>Requests for keys that exist nowhere always miss and hit the database.</td>
+<td>Cache empty results with a short TTL; Bloom filter of valid IDs; validate input.</td>
+</tr>
+<tr>
+<td>Cache breakdown (hot key expiry)</td>
+<td>One popular key expires and many requests rebuild it at once.</td>
+<td>Mutex so one request rebuilds; logical expiry with background refresh; never expire very hot keys.</td>
+</tr>
+<tr>
+<td>Cache avalanche</td>
+<td>Many keys expire together, or the cache goes down.</td>
+<td>TTL jitter, replicas or Cluster, circuit breakers and rate limits on the database.</td>
+</tr>
+<tr>
+<td>Thundering herd</td>
+<td>Many clients retry or reload at the same moment.</td>
+<td>Request coalescing, backoff with jitter.</td>
+</tr>
+<tr>
+<td>Big key</td>
+<td>One key holds megabytes or millions of elements.</td>
+<td>Split it; delete with <code>UNLINK</code>; find with <code>redis-cli --bigkeys</code>.</td>
+</tr>
+<tr>
+<td>Hot key</td>
+<td>One key receives a large share of traffic, overloading one shard.</td>
+<td>Local in-process cache, or replicate it under several keys.</td>
+</tr>
+<tr>
+<td>Inconsistency</td>
+<td>Cache and database disagree after a write.</td>
+<td>Delete-after-write, short TTLs, or CDC-driven invalidation.</td>
+</tr>
+</tbody></table>
+<h2 id="Distributed-Locks-and-Rate-Limiting"><a href="#Distributed-Locks-and-Rate-Limiting" class="headerlink" title="Distributed Locks and Rate Limiting"></a>Distributed Locks and Rate Limiting</h2><table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>Command or approach</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Simple lock</td>
+<td><code>SET lock:order:42 &lt;token&gt; NX PX 30000</code></td>
+<td><code>NX</code> only if absent; always set an expiry.</td>
+</tr>
+<tr>
+<td>Safe unlock</td>
+<td>Lua script: delete only if the value equals your token.</td>
+<td>Prevents releasing someone else’s lock after yours expired.</td>
+</tr>
+<tr>
+<td>Lock renewal</td>
+<td>Extend the TTL while work continues (Redisson’s watchdog).</td>
+<td>Long work can outlive the lock otherwise.</td>
+</tr>
+<tr>
+<td>Redlock</td>
+<td>Acquire the lock on a majority of independent instances.</td>
+<td>Debated: clock drift and process pauses can still break mutual exclusion. Use fencing tokens, or a consensus store such as etcd, for correctness-critical locks.</td>
+</tr>
+<tr>
+<td>Fixed-window rate limit</td>
+<td><code>INCR</code> a key per window, <code>EXPIRE</code> it.</td>
+<td>Simple; allows bursts at window edges.</td>
+</tr>
+<tr>
+<td>Sliding-window rate limit</td>
+<td>Sorted set of timestamps; remove old entries and count.</td>
+<td>Accurate; more memory per user.</td>
+</tr>
+<tr>
+<td>Token bucket</td>
+<td>Lua script refilling tokens over time.</td>
+<td>Smooth limits with allowed bursts.</td>
+</tr>
+</tbody></table>
+<h2 id="Operations"><a href="#Operations" class="headerlink" title="Operations"></a>Operations</h2><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Command</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Connect</td>
+<td><code>redis-cli -h HOST -p 6379 --tls</code></td>
+<td>Use <code>AUTH</code> or ACL users; never expose Redis to the internet.</td>
+</tr>
+<tr>
+<td>Server stats</td>
+<td><code>INFO memory</code>, <code>INFO stats</code></td>
+<td>Watch <code>used_memory</code>, <code>evicted_keys</code> and hit ratio (<code>keyspace_hits</code> vs <code>keyspace_misses</code>).</td>
+</tr>
+<tr>
+<td>Iterate keys</td>
+<td><code>SCAN 0 MATCH user:* COUNT 100</code></td>
+<td>Never use <code>KEYS *</code> in production; it blocks.</td>
+</tr>
+<tr>
+<td>Delete large keys</td>
+<td><code>UNLINK key</code></td>
+<td>Frees memory in the background, unlike <code>DEL</code>.</td>
+</tr>
+<tr>
+<td>Slow commands</td>
+<td><code>SLOWLOG GET 10</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Key memory</td>
+<td><code>MEMORY USAGE key</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Find big keys</td>
+<td><code>redis-cli --bigkeys</code></td>
+<td>Samples the keyspace with <code>SCAN</code>.</td>
+</tr>
+<tr>
+<td>Watch commands live</td>
+<td><code>MONITOR</code></td>
+<td>Very expensive; only briefly in development.</td>
+</tr>
+<tr>
+<td>Access control</td>
+<td><code>ACL SETUSER app on &gt;PASSWORD ~app:* +@read +@write</code></td>
+<td>Least-privilege users per application.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis &#x2F; Memcached</td>
+<td>Rich data types, persistence and replication; simple multi-threaded string cache. See <a href="/handbook/comparisons/redis-vs-memcached/">Redis vs Memcached</a>.</td>
+</tr>
+<tr>
+<td>RDB &#x2F; AOF</td>
+<td>Periodic snapshots; log of every write.</td>
+</tr>
+<tr>
+<td>Sentinel &#x2F; Cluster</td>
+<td>Failover for one primary; sharding plus failover across many.</td>
+</tr>
+<tr>
+<td><code>DEL</code> &#x2F; <code>UNLINK</code></td>
+<td>Frees memory synchronously; frees it in a background thread.</td>
+</tr>
+<tr>
+<td><code>KEYS</code> &#x2F; <code>SCAN</code></td>
+<td>Blocks while scanning everything; iterates incrementally with a cursor.</td>
+</tr>
+<tr>
+<td><code>MULTI</code> &#x2F; Lua script</td>
+<td>Queued commands without conditional logic or rollback; atomic script with logic.</td>
+</tr>
+<tr>
+<td>Pipelining &#x2F; transaction</td>
+<td>Fewer round trips, not atomic; atomic execution.</td>
+</tr>
+<tr>
+<td>Pub&#x2F;Sub &#x2F; Streams</td>
+<td>Not stored, lost if no one listens; stored, acknowledged and replayable.</td>
+</tr>
+<tr>
+<td>LRU &#x2F; LFU</td>
+<td>Evicts what was used least recently; evicts what is used least often.</td>
+</tr>
+<tr>
+<td>Cache penetration &#x2F; breakdown &#x2F; avalanche</td>
+<td>Keys that don’t exist; one hot key expiring; many keys expiring or the cache failing.</td>
+</tr>
+<tr>
+<td>Cache-aside &#x2F; write-through</td>
+<td>App loads on miss; every write updates the cache too.</td>
+</tr>
+<tr>
+<td>Redis &#x2F; Valkey</td>
+<td>Redis Ltd.’s project; the Linux Foundation fork used by many cloud providers.</td>
+</tr>
+</tbody></table>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Data-Types"><span class="toc-text">Data Types</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Persistence"><span class="toc-text">Persistence</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Memory-and-Eviction"><span class="toc-text">Memory and Eviction</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Availability-and-Scaling"><span class="toc-text">High Availability and Scaling</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Atomicity-and-Scripting"><span class="toc-text">Atomicity and Scripting</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Messaging"><span class="toc-text">Messaging</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Caching-Patterns"><span class="toc-text">Caching Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Cache-Problems"><span class="toc-text">Cache Problems</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Distributed-Locks-and-Rate-Limiting"><span class="toc-text">Distributed Locks and Rate Limiting</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Operations"><span class="toc-text">Operations</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

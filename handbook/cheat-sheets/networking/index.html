@@ -1,0 +1,703 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Networking | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review network layers, IP addressing, TCP and UDP, HTTP versions, TLS and DNS, with the commands for debugging each and the pairs that are easy to confuse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Networking">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/networking/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review network layers, IP addressing, TCP and UDP, HTTP versions, TLS and DNS, with the commands for debugging each and the pairs that are easy to confuse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Networking</h1>
+    
+    <div class="meta">Networking &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>What actually happens between typing a URL and seeing the page? Why does HTTP&#x2F;3 run over UDP? This sheet explains each networking concept in one line, gives the command to inspect it, and collects the pairs that are easy to mix up.</p>
+
+      
+      
+      <h2 id="Network-Layers"><a href="#Network-Layers" class="headerlink" title="Network Layers"></a>Network Layers</h2><table>
+<thead>
+<tr>
+<th>OSI layer</th>
+<th>TCP&#x2F;IP layer</th>
+<th>What it does</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>7 Application</td>
+<td>Application</td>
+<td>Protocols that applications speak.</td>
+<td>HTTP, DNS, SMTP, SSH, gRPC</td>
+</tr>
+<tr>
+<td>6 Presentation</td>
+<td>Application</td>
+<td>Encoding, compression and encryption.</td>
+<td>TLS, JSON, UTF-8</td>
+</tr>
+<tr>
+<td>5 Session</td>
+<td>Application</td>
+<td>Opening and managing sessions.</td>
+<td>TLS sessions, RPC sessions</td>
+</tr>
+<tr>
+<td>4 Transport</td>
+<td>Transport</td>
+<td>End-to-end delivery between processes, using ports.</td>
+<td>TCP, UDP, QUIC</td>
+</tr>
+<tr>
+<td>3 Network</td>
+<td>Internet</td>
+<td>Addressing and routing between networks.</td>
+<td>IP, ICMP, routers</td>
+</tr>
+<tr>
+<td>2 Data link</td>
+<td>Link</td>
+<td>Delivery within one local network, using MAC addresses.</td>
+<td>Ethernet, Wi-Fi, ARP, switches</td>
+</tr>
+<tr>
+<td>1 Physical</td>
+<td>Link</td>
+<td>Bits on a medium.</td>
+<td>Cables, radio, fibre</td>
+</tr>
+</tbody></table>
+<p>Each layer wraps the one above it: an HTTP message goes inside a TCP segment, inside an IP packet, inside an Ethernet frame.</p>
+<h2 id="IP-Addressing"><a href="#IP-Addressing" class="headerlink" title="IP Addressing"></a>IP Addressing</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>IPv4 address</td>
+<td>32-bit address such as <code>203.0.113.10</code>.</td>
+<td>About 4.3 billion addresses; exhausted, hence NAT.</td>
+</tr>
+<tr>
+<td>IPv6 address</td>
+<td>128-bit address such as <code>2001:db8::1</code>.</td>
+<td>Huge address space; no NAT needed.</td>
+</tr>
+<tr>
+<td>CIDR</td>
+<td>Address plus prefix length, such as <code>10.0.0.0/16</code>.</td>
+<td><code>/16</code> &#x3D; 65,536 addresses, <code>/24</code> &#x3D; 256, <code>/32</code> &#x3D; one address.</td>
+</tr>
+<tr>
+<td>Private ranges</td>
+<td><code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code> (RFC 1918).</td>
+<td>Not routed on the internet. Avoid overlaps between VPCs you may connect.</td>
+</tr>
+<tr>
+<td>Loopback</td>
+<td><code>127.0.0.1</code> and <code>::1</code>.</td>
+<td>Traffic never leaves the host.</td>
+</tr>
+<tr>
+<td>NAT</td>
+<td>Rewrites private source addresses to a public one.</td>
+<td>Lets many hosts share one public IP; inbound connections need port forwarding.</td>
+</tr>
+<tr>
+<td>Default gateway</td>
+<td>The router a host sends traffic to for other networks.</td>
+<td></td>
+</tr>
+<tr>
+<td>Subnet</td>
+<td>A range of addresses on one network segment.</td>
+<td>Cloud providers reserve a few addresses in each subnet.</td>
+</tr>
+<tr>
+<td>Port</td>
+<td>16-bit number identifying a process: 0–65535.</td>
+<td>Well-known: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS, 5432 PostgreSQL, 6379 Redis.</td>
+</tr>
+<tr>
+<td>MAC address</td>
+<td>48-bit hardware address on the local network.</td>
+<td>ARP maps IPv4 addresses to MAC addresses.</td>
+</tr>
+<tr>
+<td>DHCP</td>
+<td>Hands out IP addresses, gateway and DNS servers automatically.</td>
+<td></td>
+</tr>
+<tr>
+<td>ICMP</td>
+<td>Control and error messages.</td>
+<td>Used by <code>ping</code> and <code>traceroute</code>.</td>
+</tr>
+</tbody></table>
+<h2 id="TCP-and-UDP"><a href="#TCP-and-UDP" class="headerlink" title="TCP and UDP"></a>TCP and UDP</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TCP</td>
+<td>Connection-oriented, reliable, ordered byte stream.</td>
+<td>Retransmits lost segments; used by HTTP&#x2F;1.1, HTTP&#x2F;2, databases.</td>
+</tr>
+<tr>
+<td>UDP</td>
+<td>Connectionless datagrams with no delivery guarantee.</td>
+<td>Low overhead; used by DNS, video, games and QUIC.</td>
+</tr>
+<tr>
+<td>Three-way handshake</td>
+<td><code>SYN</code>, <code>SYN-ACK</code>, <code>ACK</code>.</td>
+<td>One round trip before data flows. See <a href="/handbook/concepts/tcp-handshake/">TCP Three-Way Handshake</a>.</td>
+</tr>
+<tr>
+<td>Connection teardown</td>
+<td><code>FIN</code> and <code>ACK</code> in each direction.</td>
+<td>The side that closes first enters <code>TIME_WAIT</code> for 2×MSL.</td>
+</tr>
+<tr>
+<td>Sequence numbers and ACKs</td>
+<td>Track every byte sent and received.</td>
+<td>Detect loss, reorder segments.</td>
+</tr>
+<tr>
+<td>Flow control</td>
+<td>The receive window stops a sender overwhelming a receiver.</td>
+<td></td>
+</tr>
+<tr>
+<td>Congestion control</td>
+<td>Slow start and congestion avoidance adapt to the network.</td>
+<td>Algorithms include CUBIC and BBR.</td>
+</tr>
+<tr>
+<td>Head-of-line blocking</td>
+<td>One lost packet delays everything behind it in the stream.</td>
+<td>Why HTTP&#x2F;2 over TCP still stalls on loss, and why QUIC exists.</td>
+</tr>
+<tr>
+<td>Keep-alive and pooling</td>
+<td>Reuse connections for many requests.</td>
+<td>Saves handshakes; essential for latency.</td>
+</tr>
+<tr>
+<td>QUIC</td>
+<td>Transport over UDP with built-in TLS 1.3 and independent streams.</td>
+<td>Faster setup and no TCP head-of-line blocking; survives IP changes.</td>
+</tr>
+</tbody></table>
+<h2 id="HTTP"><a href="#HTTP" class="headerlink" title="HTTP"></a>HTTP</h2><table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Key features</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HTTP&#x2F;1.1</td>
+<td>Text protocol, persistent connections, one request at a time per connection. Browsers open several connections per host.</td>
+</tr>
+<tr>
+<td>HTTP&#x2F;2</td>
+<td>Binary framing, many streams multiplexed on one TCP connection, header compression (HPACK).</td>
+</tr>
+<tr>
+<td>HTTP&#x2F;3</td>
+<td>HTTP over QUIC (UDP), header compression (QPACK), no transport-level head-of-line blocking.</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Purpose</th>
+<th>Safe</th>
+<th>Idempotent</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET</code></td>
+<td>Read a resource.</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>HEAD</code></td>
+<td>Headers only.</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td>Create or run a process.</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td>Replace a resource.</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td>Partially update a resource.</td>
+<td>No</td>
+<td>Not necessarily</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td>Remove a resource.</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>OPTIONS</code></td>
+<td>Ask what is allowed; used by CORS preflight.</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Status class</th>
+<th>Meaning</th>
+<th>Common codes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1xx</td>
+<td>Informational</td>
+<td>101 Switching Protocols (WebSocket upgrade)</td>
+</tr>
+<tr>
+<td>2xx</td>
+<td>Success</td>
+<td>200 OK, 201 Created, 204 No Content</td>
+</tr>
+<tr>
+<td>3xx</td>
+<td>Redirection</td>
+<td>301 Moved Permanently, 302 Found, 304 Not Modified, 307&#x2F;308 keep the method</td>
+</tr>
+<tr>
+<td>4xx</td>
+<td>Client error</td>
+<td>400 Bad Request, 401 Unauthorized (not authenticated), 403 Forbidden (not allowed), 404 Not Found, 409 Conflict, 429 Too Many Requests</td>
+</tr>
+<tr>
+<td>5xx</td>
+<td>Server error</td>
+<td>500 Internal Server Error, 502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Header</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Cache-Control</code></td>
+<td><code>max-age</code>, <code>no-store</code>, <code>no-cache</code> (revalidate), <code>public</code>, <code>private</code>.</td>
+</tr>
+<tr>
+<td><code>ETag</code> &#x2F; <code>If-None-Match</code></td>
+<td>Conditional requests that return 304 when unchanged.</td>
+</tr>
+<tr>
+<td><code>Authorization</code></td>
+<td>Credentials such as <code>Bearer &lt;token&gt;</code>.</td>
+</tr>
+<tr>
+<td><code>Content-Type</code> &#x2F; <code>Accept</code></td>
+<td>Format of the body; formats the client accepts.</td>
+</tr>
+<tr>
+<td><code>Set-Cookie</code></td>
+<td>Cookies with <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>.</td>
+</tr>
+<tr>
+<td><code>Access-Control-Allow-Origin</code></td>
+<td>CORS: which origins a browser may let read the response.</td>
+</tr>
+<tr>
+<td><code>X-Forwarded-For</code> &#x2F; <code>Forwarded</code></td>
+<td>Original client IP behind proxies.</td>
+</tr>
+</tbody></table>
+<h2 id="TLS-and-HTTPS"><a href="#TLS-and-HTTPS" class="headerlink" title="TLS and HTTPS"></a>TLS and HTTPS</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TLS</td>
+<td>Encrypts and authenticates a connection.</td>
+<td>Use TLS 1.2 or 1.3; older versions are deprecated.</td>
+</tr>
+<tr>
+<td>TLS 1.3 handshake</td>
+<td>Key exchange and server authentication in one round trip.</td>
+<td>Resumption can send data with 0-RTT, at a replay risk.</td>
+</tr>
+<tr>
+<td>Certificate</td>
+<td>Binds a public key to a domain name, signed by a certificate authority.</td>
+<td>Browsers verify the chain up to a trusted root and the hostname.</td>
+</tr>
+<tr>
+<td>SNI</td>
+<td>Client sends the hostname in the handshake.</td>
+<td>Lets one IP serve certificates for many domains.</td>
+</tr>
+<tr>
+<td>Symmetric vs asymmetric encryption</td>
+<td>One shared key, or a public&#x2F;private key pair.</td>
+<td>Asymmetric crypto agrees on a key; symmetric crypto encrypts the data.</td>
+</tr>
+<tr>
+<td>Forward secrecy</td>
+<td>Ephemeral keys per session.</td>
+<td>A stolen server key can’t decrypt past traffic.</td>
+</tr>
+<tr>
+<td>mTLS</td>
+<td>Both client and server present certificates.</td>
+<td>Service-to-service authentication in zero-trust networks and service meshes.</td>
+</tr>
+<tr>
+<td>TLS termination</td>
+<td>Decrypting at a load balancer or proxy.</td>
+<td>Re-encrypt to backends when policy requires end-to-end encryption.</td>
+</tr>
+<tr>
+<td>HSTS</td>
+<td>Tells browsers to use HTTPS only for a domain.</td>
+<td>Prevents downgrade attacks.</td>
+</tr>
+</tbody></table>
+<h2 id="DNS"><a href="#DNS" class="headerlink" title="DNS"></a>DNS</h2><table>
+<thead>
+<tr>
+<th>Record</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>A</code> &#x2F; <code>AAAA</code></td>
+<td>Name to IPv4 or IPv6 address.</td>
+</tr>
+<tr>
+<td><code>CNAME</code></td>
+<td>Alias to another name. Not allowed at the zone apex.</td>
+</tr>
+<tr>
+<td><code>ALIAS</code> &#x2F; <code>ANAME</code></td>
+<td>Provider-specific apex alias, such as Route 53 alias records.</td>
+</tr>
+<tr>
+<td><code>MX</code></td>
+<td>Mail servers for the domain.</td>
+</tr>
+<tr>
+<td><code>TXT</code></td>
+<td>Text, such as SPF, DKIM or domain verification.</td>
+</tr>
+<tr>
+<td><code>NS</code></td>
+<td>Authoritative name servers for the zone.</td>
+</tr>
+<tr>
+<td><code>SOA</code></td>
+<td>Zone metadata and negative-caching TTL.</td>
+</tr>
+<tr>
+<td><code>SRV</code></td>
+<td>Service host and port.</td>
+</tr>
+<tr>
+<td><code>CAA</code></td>
+<td>Which certificate authorities may issue certificates.</td>
+</tr>
+<tr>
+<td><code>PTR</code></td>
+<td>Reverse lookup from IP to name.</td>
+</tr>
+</tbody></table>
+<p><strong>Resolution:</strong> the client asks a recursive resolver, which checks its cache, then asks a root server, the TLD servers (<code>.com</code>) and the domain’s authoritative servers. Each answer is cached for its TTL, so lower TTLs before a migration.</p>
+<h2 id="What-Happens-When-You-Open-a-URL"><a href="#What-Happens-When-You-Open-a-URL" class="headerlink" title="What Happens When You Open a URL"></a>What Happens When You Open a URL</h2><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Parse</td>
+<td>The browser parses the URL and checks HSTS and its caches.</td>
+</tr>
+<tr>
+<td>2. DNS</td>
+<td>Resolves the hostname to an IP address.</td>
+</tr>
+<tr>
+<td>3. Connect</td>
+<td>TCP handshake (or QUIC) to port 443.</td>
+</tr>
+<tr>
+<td>4. TLS</td>
+<td>Handshake, certificate validation and key agreement.</td>
+</tr>
+<tr>
+<td>5. Request</td>
+<td>Sends an HTTP request with headers and cookies.</td>
+</tr>
+<tr>
+<td>6. Edge and server</td>
+<td>CDN, load balancer, reverse proxy and application handle it.</td>
+</tr>
+<tr>
+<td>7. Response</td>
+<td>Status, headers and body, possibly compressed.</td>
+</tr>
+<tr>
+<td>8. Render</td>
+<td>The browser parses HTML, fetches CSS, JavaScript and images, then renders.</td>
+</tr>
+</tbody></table>
+<h2 id="Debugging-Commands"><a href="#Debugging-Commands" class="headerlink" title="Debugging Commands"></a>Debugging Commands</h2><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Is the host reachable?</td>
+<td><code>ping example.com</code></td>
+</tr>
+<tr>
+<td>Which route do packets take?</td>
+<td><code>traceroute example.com</code> (Windows: <code>tracert</code>)</td>
+</tr>
+<tr>
+<td>Resolve DNS</td>
+<td><code>dig example.com A +short</code> or <code>nslookup example.com</code></td>
+</tr>
+<tr>
+<td>Trace DNS delegation</td>
+<td><code>dig +trace example.com</code></td>
+</tr>
+<tr>
+<td>Inspect an HTTP exchange</td>
+<td><code>curl -v https://example.com</code></td>
+</tr>
+<tr>
+<td>Timing breakdown</td>
+<td><code>curl -o /dev/null -s -w &quot;dns %&#123;time_namelookup&#125; connect %&#123;time_connect&#125; tls %&#123;time_appconnect&#125; total %&#123;time_total&#125;\n&quot; https://example.com</code></td>
+</tr>
+<tr>
+<td>Check a TLS certificate</td>
+<td><code>openssl s_client -connect example.com:443 -servername example.com</code></td>
+</tr>
+<tr>
+<td>Is a port open?</td>
+<td><code>nc -zv example.com 443</code></td>
+</tr>
+<tr>
+<td>Listening sockets</td>
+<td><code>ss -tlnp</code> (Linux) or <code>netstat -ano</code> (Windows)</td>
+</tr>
+<tr>
+<td>Capture packets</td>
+<td><code>sudo tcpdump -i any port 443</code></td>
+</tr>
+<tr>
+<td>Interfaces and routes</td>
+<td><code>ip addr</code> and <code>ip route</code></td>
+</tr>
+</tbody></table>
+<p>See <a href="/handbook/recipes/find-a-process-using-a-port/">Find a Process Using a Port</a> for a worked example.</p>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TCP &#x2F; UDP</td>
+<td>Reliable, ordered, connection-oriented; fast, connectionless, no guarantees.</td>
+</tr>
+<tr>
+<td>HTTP&#x2F;2 &#x2F; HTTP&#x2F;3</td>
+<td>Multiplexed over TCP; multiplexed over QUIC on UDP.</td>
+</tr>
+<tr>
+<td>HTTP &#x2F; HTTPS</td>
+<td>Plain text; HTTP inside TLS.</td>
+</tr>
+<tr>
+<td>401 &#x2F; 403</td>
+<td>Not authenticated; authenticated but not allowed.</td>
+</tr>
+<tr>
+<td>301 &#x2F; 302 &#x2F; 307 &#x2F; 308</td>
+<td>Permanent; temporary; temporary keeping the method; permanent keeping the method.</td>
+</tr>
+<tr>
+<td>502 &#x2F; 503 &#x2F; 504</td>
+<td>Bad response from upstream; service unavailable or overloaded; upstream timed out.</td>
+</tr>
+<tr>
+<td><code>PUT</code> &#x2F; <code>PATCH</code></td>
+<td>Replace the whole resource; change part of it.</td>
+</tr>
+<tr>
+<td><code>no-cache</code> &#x2F; <code>no-store</code></td>
+<td>Cache but revalidate before use; never store.</td>
+</tr>
+<tr>
+<td>Switch &#x2F; router</td>
+<td>Forwards frames within a network by MAC; routes packets between networks by IP.</td>
+</tr>
+<tr>
+<td>Public &#x2F; private IP</td>
+<td>Routable on the internet; used inside private networks behind NAT.</td>
+</tr>
+<tr>
+<td>NAT &#x2F; proxy</td>
+<td>Rewrites addresses at the network layer; terminates and re-creates connections at the application layer.</td>
+</tr>
+<tr>
+<td>Forward &#x2F; reverse proxy</td>
+<td>Represents clients; represents servers.</td>
+</tr>
+<tr>
+<td>DNS <code>A</code> &#x2F; <code>CNAME</code></td>
+<td>Points to an IP; points to another name.</td>
+</tr>
+<tr>
+<td>TLS &#x2F; mTLS</td>
+<td>Server proves its identity; both sides prove their identities.</td>
+</tr>
+<tr>
+<td>Encryption &#x2F; hashing &#x2F; encoding</td>
+<td>Reversible with a key; one-way; reversible with no secret (Base64).</td>
+</tr>
+<tr>
+<td>Latency &#x2F; bandwidth</td>
+<td>How long one trip takes; how much data fits through per second.</td>
+</tr>
+<tr>
+<td>WebSocket &#x2F; SSE &#x2F; long polling</td>
+<td>Two-way persistent connection; one-way server push over HTTP; repeated held requests.</td>
+</tr>
+<tr>
+<td>CORS &#x2F; CSRF</td>
+<td>Browser rule for reading cross-origin responses; attack that forges a user’s requests. See the <a href="/handbook/cheat-sheets/security/">Security cheat sheet</a>.</td>
+</tr>
+</tbody></table>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Network-Layers"><span class="toc-text">Network Layers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#IP-Addressing"><span class="toc-text">IP Addressing</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#TCP-and-UDP"><span class="toc-text">TCP and UDP</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#HTTP"><span class="toc-text">HTTP</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#TLS-and-HTTPS"><span class="toc-text">TLS and HTTPS</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#DNS"><span class="toc-text">DNS</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Happens-When-You-Open-a-URL"><span class="toc-text">What Happens When You Open a URL</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Debugging-Commands"><span class="toc-text">Debugging Commands</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

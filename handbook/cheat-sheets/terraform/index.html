@@ -4,17 +4,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Terraform Commands | Andrewsy&#39;s Space</title>
-  <meta name="description" content="Check configuration, review a saved plan and inspect managed resources.">
+  <title>Terraform | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review Terraform&#39;s core concepts, HCL building blocks, state, modules and workflow commands, with the pairs that are easy to confuse.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Terraform Commands">
+<meta property="og:title" content="Terraform">
 <meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/terraform/index.html">
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
-<meta property="og:description" content="Check configuration, review a saved plan and inspect managed resources.">
+<meta property="og:description" content="Review Terraform&#39;s core concepts, HCL building blocks, state, modules and workflow commands, with the pairs that are easy to confuse.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/terraform-saved-plan-flow.svg">
-<meta property="article:published_time" content="2026-12-24T16:24:52.075Z">
-<meta property="article:modified_time" content="2026-10-30T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/terraform-saved-plan-flow.svg">
@@ -68,23 +68,303 @@
   <article>
     
     <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
-    <h1>Terraform Commands</h1>
+    <h1>Terraform</h1>
     
-    <div class="meta">Infrastructure &middot; Updated Oct 30, 2026</div>
+    <div class="meta">Infrastructure &middot; Updated Dec 25, 2026</div>
     
     <div class="prose cheat-sheets">
-      <p>Terraform reports one resource to add and one to destroy. Are you creating a new database and removing an old one, or replacing the database your application is using? Look for <code>-/+</code> next to the resource address.</p>
+      <p>What does Terraform actually compare when it builds a plan? Why does renaming a resource destroy it? This sheet explains each Terraform concept in one line, lists the commands that go with it, and collects the pairs that are easy to mix up. It covers Terraform 1.x; OpenTofu, the open-source fork, shares almost all of it.</p>
 
       
       
-      <h2 id="From-configuration-to-a-reviewed-plan"><a href="#From-configuration-to-a-reviewed-plan" class="headerlink" title="From configuration to a reviewed plan"></a>From configuration to a reviewed plan</h2><p>Run these in the root module. Confirm the backend, provider account and target region before planning. Terraform workspaces separate state, not credentials.</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">terraform <span class="built_in">fmt</span> -check -recursive</span><br><span class="line">terraform init</span><br><span class="line">terraform validate</span><br><span class="line">terraform workspace show</span><br><span class="line">terraform plan -out=review.tfplan</span><br><span class="line">terraform show review.tfplan</span><br></pre></td></tr></table></figure>
-
-<p><code>fmt -check</code> reports formatting differences without rewriting files. <code>init</code> prepares the backend, modules and providers. <code>validate</code> checks configuration consistency, not whether the cloud will accept the changes.</p>
-<h2 id="Read-the-symbols"><a href="#Read-the-symbols" class="headerlink" title="Read the symbols"></a>Read the symbols</h2><table>
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><table>
 <thead>
 <tr>
-<th>Plan symbol</th>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Infrastructure as code</td>
+<td>Infrastructure described in version-controlled files.</td>
+<td>Reviewable, repeatable and reproducible across environments.</td>
+</tr>
+<tr>
+<td>Declarative model</td>
+<td>You describe the desired end state; Terraform works out the steps.</td>
+<td>Order comes from references between resources, not from file order.</td>
+</tr>
+<tr>
+<td>HCL</td>
+<td>HashiCorp Configuration Language, the <code>.tf</code> file syntax.</td>
+<td>JSON (<code>.tf.json</code>) also works for generated configuration.</td>
+</tr>
+<tr>
+<td>Provider</td>
+<td>A plugin that talks to an API, such as AWS, Azure, Google Cloud or Kubernetes.</td>
+<td>Pin versions in <code>required_providers</code>; <code>.terraform.lock.hcl</code> records the exact versions. Commit the lock file.</td>
+</tr>
+<tr>
+<td>Resource</td>
+<td>An infrastructure object Terraform creates and manages.</td>
+<td>Address: <code>aws_s3_bucket.logs</code>.</td>
+</tr>
+<tr>
+<td>Data source</td>
+<td>Reads existing information without managing it.</td>
+<td><code>data &quot;aws_ami&quot; &quot;ubuntu&quot;</code> looks up an image ID.</td>
+</tr>
+<tr>
+<td>State</td>
+<td>Terraform’s record mapping resource addresses to real object IDs and attributes.</td>
+<td>Needed to know what exists. Store it remotely, lock it, encrypt it; it can contain secrets.</td>
+</tr>
+<tr>
+<td>Backend</td>
+<td>Where state is stored and locked.</td>
+<td>S3, Azure Storage, Google Cloud Storage or HCP Terraform.</td>
+</tr>
+<tr>
+<td>Plan</td>
+<td>The proposed changes: configuration compared with state and the real infrastructure.</td>
+<td>Save with <code>-out</code> and apply exactly what was reviewed.</td>
+</tr>
+<tr>
+<td>Root module</td>
+<td>The directory where you run Terraform.</td>
+<td>Holds backend and provider configuration.</td>
+</tr>
+<tr>
+<td>Module</td>
+<td>A reusable folder of <code>.tf</code> files with inputs and outputs.</td>
+<td>Call it with a <code>module</code> block; pin a version for registry modules.</td>
+</tr>
+<tr>
+<td>Workspace (CLI)</td>
+<td>A separate state for the same configuration.</td>
+<td>Same backend and credentials. Many teams prefer one directory per environment.</td>
+</tr>
+<tr>
+<td>Dependency graph</td>
+<td>Terraform builds a graph from references and runs independent operations in parallel.</td>
+<td><code>depends_on</code> adds hidden dependencies; use it sparingly.</td>
+</tr>
+<tr>
+<td>Drift</td>
+<td>Real infrastructure changed outside Terraform.</td>
+<td>Detect with <code>terraform plan -refresh-only</code>.</td>
+</tr>
+</tbody></table>
+<h2 id="Configuration-Building-Blocks"><a href="#Configuration-Building-Blocks" class="headerlink" title="Configuration Building Blocks"></a>Configuration Building Blocks</h2><table>
+<thead>
+<tr>
+<th>Block</th>
+<th>What it does</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>terraform</code></td>
+<td>Required Terraform and provider versions, backend.</td>
+<td><code>required_version = &quot;&gt;= 1.6&quot;</code></td>
+</tr>
+<tr>
+<td><code>provider</code></td>
+<td>Configures a provider: region, credentials, aliases.</td>
+<td><code>provider &quot;aws&quot; &#123; region = &quot;eu-west-1&quot; &#125;</code></td>
+</tr>
+<tr>
+<td><code>resource</code></td>
+<td>Declares a managed object.</td>
+<td><code>resource &quot;aws_s3_bucket&quot; &quot;logs&quot; &#123; bucket = &quot;acme-logs&quot; &#125;</code></td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>Reads an existing object.</td>
+<td><code>data &quot;aws_caller_identity&quot; &quot;me&quot; &#123;&#125;</code></td>
+</tr>
+<tr>
+<td><code>variable</code></td>
+<td>An input value with type, default and validation.</td>
+<td><code>variable &quot;env&quot; &#123; type = string &#125;</code></td>
+</tr>
+<tr>
+<td><code>locals</code></td>
+<td>Named expressions reused in the module.</td>
+<td><code>locals &#123; name = &quot;$&#123;var.env&#125;-api&quot; &#125;</code></td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>Exposes values to the caller or the CLI.</td>
+<td><code>output &quot;url&quot; &#123; value = aws_lb.web.dns_name &#125;</code></td>
+</tr>
+<tr>
+<td><code>module</code></td>
+<td>Calls a child module.</td>
+<td><code>module &quot;vpc&quot; &#123; source = &quot;terraform-aws-modules/vpc/aws&quot; version = &quot;~&gt; 5.0&quot; &#125;</code></td>
+</tr>
+<tr>
+<td><code>import</code></td>
+<td>Brings an existing object under management (1.5+).</td>
+<td><code>import &#123; to = aws_s3_bucket.logs  id = &quot;acme-logs&quot; &#125;</code></td>
+</tr>
+<tr>
+<td><code>moved</code></td>
+<td>Records a renamed or moved address so it isn’t destroyed (1.1+).</td>
+<td><code>moved &#123; from = aws_instance.web  to = aws_instance.api &#125;</code></td>
+</tr>
+<tr>
+<td><code>removed</code></td>
+<td>Stops managing an object without destroying it (1.7+).</td>
+<td><code>removed &#123; from = aws_instance.old  lifecycle &#123; destroy = false &#125; &#125;</code></td>
+</tr>
+<tr>
+<td><code>check</code></td>
+<td>Assertions reported after plan and apply (1.5+).</td>
+<td>Health check that an endpoint returns 200.</td>
+</tr>
+</tbody></table>
+<p>Variable values come from, in increasing precedence: defaults, environment variables (<code>TF_VAR_env</code>), <code>terraform.tfvars</code>, <code>*.auto.tfvars</code>, and <code>-var</code> or <code>-var-file</code> on the command line.</p>
+<h2 id="Meta-Arguments-and-Lifecycle"><a href="#Meta-Arguments-and-Lifecycle" class="headerlink" title="Meta-Arguments and Lifecycle"></a>Meta-Arguments and Lifecycle</h2><table>
+<thead>
+<tr>
+<th>Meta-argument</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>count</code></td>
+<td>Creates N copies, addressed by index: <code>aws_instance.web[0]</code>.</td>
+<td>Removing a middle item shifts every index after it and recreates those objects.</td>
+</tr>
+<tr>
+<td><code>for_each</code></td>
+<td>Creates one copy per map key or set element: <code>aws_instance.web[&quot;api&quot;]</code>.</td>
+<td>Stable addresses; preferred for named collections.</td>
+</tr>
+<tr>
+<td><code>depends_on</code></td>
+<td>Declares a dependency Terraform can’t infer.</td>
+<td>Overuse makes plans less precise.</td>
+</tr>
+<tr>
+<td><code>provider</code></td>
+<td>Selects an aliased provider configuration.</td>
+<td>Multi-region or multi-account deployments.</td>
+</tr>
+<tr>
+<td><code>create_before_destroy</code></td>
+<td>Creates the replacement before destroying the old object.</td>
+<td>Avoids downtime for replacements; names must not clash.</td>
+</tr>
+<tr>
+<td><code>prevent_destroy</code></td>
+<td>Makes any plan that would destroy the object fail.</td>
+<td>Protects databases and state buckets.</td>
+</tr>
+<tr>
+<td><code>ignore_changes</code></td>
+<td>Ignores changes to listed attributes.</td>
+<td>For attributes changed by autoscaling or other tools.</td>
+</tr>
+<tr>
+<td><code>replace_triggered_by</code></td>
+<td>Replaces the object when another resource changes.</td>
+<td>Recreate instances when a launch template changes.</td>
+</tr>
+<tr>
+<td><code>precondition</code> &#x2F; <code>postcondition</code></td>
+<td>Custom checks on inputs and results.</td>
+<td>Fail early with a clear error message.</td>
+</tr>
+</tbody></table>
+<h2 id="Workflow-Commands"><a href="#Workflow-Commands" class="headerlink" title="Workflow Commands"></a>Workflow Commands</h2><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Command</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Initialize</td>
+<td><code>terraform init</code></td>
+<td>Downloads providers and modules and configures the backend. <code>-upgrade</code> updates within constraints.</td>
+</tr>
+<tr>
+<td>Format</td>
+<td><code>terraform fmt -recursive</code></td>
+<td><code>-check</code> in CI reports differences without changing files.</td>
+</tr>
+<tr>
+<td>Validate</td>
+<td><code>terraform validate</code></td>
+<td>Checks syntax and internal consistency, not whether the cloud accepts it.</td>
+</tr>
+<tr>
+<td>Plan and save</td>
+<td><code>terraform plan -out=review.tfplan</code></td>
+<td>Review it with <code>terraform show review.tfplan</code>.</td>
+</tr>
+<tr>
+<td>Apply a saved plan</td>
+<td><code>terraform apply review.tfplan</code></td>
+<td>No extra prompt; Terraform refuses a stale plan.</td>
+</tr>
+<tr>
+<td>Destroy</td>
+<td><code>terraform destroy</code></td>
+<td>Same as <code>terraform plan -destroy</code> followed by apply.</td>
+</tr>
+<tr>
+<td>Force replacement</td>
+<td><code>terraform apply -replace=aws_instance.web</code></td>
+<td>Replaces the deprecated <code>terraform taint</code>.</td>
+</tr>
+<tr>
+<td>Target one resource</td>
+<td><code>terraform plan -target=aws_instance.web</code></td>
+<td>For recovery only; it skips the rest of the graph.</td>
+</tr>
+<tr>
+<td>Detect drift</td>
+<td><code>terraform plan -refresh-only</code></td>
+<td>Shows changes made outside Terraform without proposing fixes.</td>
+</tr>
+<tr>
+<td>CI exit codes</td>
+<td><code>terraform plan -detailed-exitcode</code></td>
+<td>0 no changes, 1 error, 2 changes present.</td>
+</tr>
+<tr>
+<td>Show outputs</td>
+<td><code>terraform output -json</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Interactive expressions</td>
+<td><code>terraform console</code></td>
+<td>Test functions and expressions against the state.</td>
+</tr>
+<tr>
+<td>Dependency graph</td>
+<td><code>terraform graph</code></td>
+<td>DOT output for visualization.</td>
+</tr>
+<tr>
+<td>Run tests</td>
+<td><code>terraform test</code></td>
+<td>Runs <code>.tftest.hcl</code> files (1.6+).</td>
+</tr>
+</tbody></table>
+<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/terraform-saved-plan-flow.svg" alt="terraform plan writes review.tfplan from configuration and state and real resources; apply changes resources and records them in state" style="width:640px;"/></div><span class="image-caption">terraform plan writes review.tfplan from configuration and state and real resources; apply changes resources and records them in state</span></div>
+
+<h2 id="Reading-a-Plan"><a href="#Reading-a-Plan" class="headerlink" title="Reading a Plan"></a>Reading a Plan</h2><table>
+<thead>
+<tr>
+<th>Symbol</th>
 <th>Action</th>
 </tr>
 </thead>
@@ -106,48 +386,124 @@
 </tr>
 <tr>
 <td><code>+/-</code></td>
-<td>Create a replacement before destroying the old object</td>
+<td>Create the replacement first, then destroy the old object</td>
+</tr>
+<tr>
+<td><code>&lt;=</code></td>
+<td>Read a data source</td>
 </tr>
 </tbody></table>
-<p>For a replacement, look for the attribute marked <code>forces replacement</code>. Is that the setting you meant to change? Even with <code>+/-</code>, creating the new database first doesn’t copy your data.</p>
-<p><code>terraform apply review.tfplan</code> executes the saved plan <strong>without another approval prompt</strong>. Only run it after approval. Keep plans and state private; they can contain sensitive values.</p>
-<div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/terraform-saved-plan-flow.svg" alt="terraform plan writes review.tfplan from configuration" style="width:640px;"/></div><span class="image-caption">terraform plan writes review.tfplan from configuration</span></div>
-
-<p>What if someone else applies a change while your plan is waiting for review? Terraform compares the saved plan with the current state and refuses to apply a stale plan. Run <code>terraform plan -out=review.tfplan</code> again and review the new output.</p>
-<h2 id="Inspect-before-changing"><a href="#Inspect-before-changing" class="headerlink" title="Inspect before changing"></a>Inspect before changing</h2><table>
+<p>Look for <code># forces replacement</code> next to an attribute: changing it can’t be done in place. Replacing a database doesn’t copy its data.</p>
+<h2 id="State-Operations"><a href="#State-Operations" class="headerlink" title="State Operations"></a>State Operations</h2><table>
 <thead>
 <tr>
 <th>Task</th>
 <th>Command</th>
+<th>Key points</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>List tracked addresses</td>
+<td>List addresses</td>
 <td><code>terraform state list</code></td>
+<td></td>
 </tr>
 <tr>
-<td>Inspect one address</td>
+<td>Show one object</td>
 <td><code>terraform state show aws_instance.web</code></td>
+<td></td>
 </tr>
 <tr>
-<td>List required providers</td>
-<td><code>terraform providers</code></td>
+<td>Rename an address</td>
+<td><code>terraform state mv OLD NEW</code></td>
+<td>Prefer a <code>moved</code> block, which is reviewed in a plan.</td>
 </tr>
 <tr>
-<td>Preview drift without proposing infrastructure changes</td>
-<td><code>terraform plan -refresh-only</code></td>
+<td>Stop managing an object</td>
+<td><code>terraform state rm aws_instance.old</code></td>
+<td>Prefer a <code>removed</code> block. The object keeps running.</td>
 </tr>
 <tr>
-<td>Check formatting and rewrite locally</td>
-<td><code>terraform fmt -recursive</code></td>
+<td>Import an object</td>
+<td><code>terraform import ADDRESS ID</code></td>
+<td>Prefer an <code>import</code> block; <code>terraform plan -generate-config-out=gen.tf</code> writes the configuration.</td>
+</tr>
+<tr>
+<td>Pull or push raw state</td>
+<td><code>terraform state pull</code> &#x2F; <code>push</code></td>
+<td>Last resort; back up first.</td>
+</tr>
+<tr>
+<td>Release a stuck lock</td>
+<td><code>terraform force-unlock LOCK_ID</code></td>
+<td>Only when no other run is active.</td>
 </tr>
 </tbody></table>
-<p>For automation, <code>terraform plan -detailed-exitcode</code> returns <strong>0</strong> for no change, <strong>1</strong> for error and <strong>2</strong> for a non-empty plan.</p>
-<p><a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/cli/commands">Terraform CLI documentation</a></p>
+<p>Never edit the state file by hand. For S3, enable versioning on the state bucket and use <code>use_lockfile = true</code> for native locking; DynamoDB locking is deprecated.</p>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Resource &#x2F; data source</td>
+<td>Creates and manages an object; only reads one.</td>
+</tr>
+<tr>
+<td><code>count</code> &#x2F; <code>for_each</code></td>
+<td>Index-based addresses that shift; key-based addresses that stay stable.</td>
+</tr>
+<tr>
+<td>Variable &#x2F; local &#x2F; output</td>
+<td>Input from the caller; internal named value; value returned to the caller.</td>
+</tr>
+<tr>
+<td>State &#x2F; plan</td>
+<td>The record of what exists; the proposed changes.</td>
+</tr>
+<tr>
+<td><code>terraform plan</code> &#x2F; <code>terraform plan -refresh-only</code></td>
+<td>Proposes changes to match configuration; only updates state to match reality.</td>
+</tr>
+<tr>
+<td>Workspace &#x2F; separate directories</td>
+<td>Same code and backend, separate state; separate code, backend and credentials per environment.</td>
+</tr>
+<tr>
+<td><code>terraform import</code> command &#x2F; <code>import</code> block</td>
+<td>Changes state immediately; is reviewed in a plan and can generate configuration.</td>
+</tr>
+<tr>
+<td><code>state mv</code> &#x2F; <code>moved</code> block</td>
+<td>Manual state edit; refactor recorded in code.</td>
+</tr>
+<tr>
+<td><code>-target</code> &#x2F; <code>-replace</code></td>
+<td>Plans only part of the graph; forces one object to be recreated.</td>
+</tr>
+<tr>
+<td>Module &#x2F; provider</td>
+<td>Reusable configuration you write; plugin that talks to an API.</td>
+</tr>
+<tr>
+<td>Terraform &#x2F; OpenTofu</td>
+<td>HashiCorp’s Business Source License product; the MPL-licensed Linux Foundation fork.</td>
+</tr>
+<tr>
+<td>Terraform &#x2F; CloudFormation or CDK</td>
+<td>Multicloud with its own state; AWS-only, with state managed by AWS. See <a href="/handbook/comparisons/terraform-vs-aws-cdk/">Terraform vs AWS CDK</a>.</td>
+</tr>
+<tr>
+<td>CLI workspace &#x2F; HCP Terraform workspace</td>
+<td>A separate state file; a managed unit with its own state, variables and run history.</td>
+</tr>
+</tbody></table>
+<p>The <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/cli/commands">Terraform CLI documentation</a> covers every command and flag.</p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#From-configuration-to-a-reviewed-plan"><span class="toc-text">From configuration to a reviewed plan</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Read-the-symbols"><span class="toc-text">Read the symbols</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Inspect-before-changing"><span class="toc-text">Inspect before changing</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Configuration-Building-Blocks"><span class="toc-text">Configuration Building Blocks</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Meta-Arguments-and-Lifecycle"><span class="toc-text">Meta-Arguments and Lifecycle</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Workflow-Commands"><span class="toc-text">Workflow Commands</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Reading-a-Plan"><span class="toc-text">Reading a Plan</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#State-Operations"><span class="toc-text">State Operations</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

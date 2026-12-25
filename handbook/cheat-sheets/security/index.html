@@ -1,0 +1,646 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review authentication, authorization, OAuth 2.0 and OpenID Connect, tokens, cryptography and the OWASP Top 10:2025, with the defences for each and the pairs that are easy to confuse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Security">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/security/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review authentication, authorization, OAuth 2.0 and OpenID Connect, tokens, cryptography and the OWASP Top 10:2025, with the defences for each and the pairs that are easy to confuse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Security</h1>
+    
+    <div class="meta">Security &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>Is a JWT encrypted? Which OAuth flow should a single-page app use? This sheet explains the security concepts that application developers meet every day, in one line each, with the defence that goes with every common attack.</p>
+
+      
+      
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CIA triad</td>
+<td>Confidentiality, integrity and availability.</td>
+<td>Every control protects at least one of them.</td>
+</tr>
+<tr>
+<td>Authentication (AuthN)</td>
+<td>Proving who someone is.</td>
+<td>Passwords, passkeys, MFA, certificates.</td>
+</tr>
+<tr>
+<td>Authorization (AuthZ)</td>
+<td>Deciding what they may do.</td>
+<td>Check on the server for every request and every object.</td>
+</tr>
+<tr>
+<td>Least privilege</td>
+<td>Grant only the access needed, for only as long as needed.</td>
+<td>Limits the damage from a compromised account.</td>
+</tr>
+<tr>
+<td>Defence in depth</td>
+<td>Several independent layers of controls.</td>
+<td>One failed control doesn’t expose everything.</td>
+</tr>
+<tr>
+<td>Zero trust</td>
+<td>Never trust by network location; verify every request.</td>
+<td>Strong identity, device checks and per-request authorization.</td>
+</tr>
+<tr>
+<td>Threat modelling</td>
+<td>Identifying what can go wrong before building.</td>
+<td>STRIDE: spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege.</td>
+</tr>
+<tr>
+<td>Attack surface</td>
+<td>Every entry point an attacker can reach.</td>
+<td>Remove unused endpoints, ports and dependencies.</td>
+</tr>
+<tr>
+<td>Secure by default</td>
+<td>The default configuration is the safe one.</td>
+<td>Users shouldn’t need to opt in to security.</td>
+</tr>
+</tbody></table>
+<h2 id="Authentication"><a href="#Authentication" class="headerlink" title="Authentication"></a>Authentication</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Password hashing</td>
+<td>Store a slow, salted hash, never the password.</td>
+<td>Use Argon2id, scrypt or bcrypt. Never MD5 or plain SHA-256.</td>
+</tr>
+<tr>
+<td>Salt</td>
+<td>Random value unique to each password.</td>
+<td>Defeats precomputed rainbow tables.</td>
+</tr>
+<tr>
+<td>Pepper</td>
+<td>Secret added to every hash, stored outside the database.</td>
+<td>Extra protection if only the database leaks.</td>
+</tr>
+<tr>
+<td>Multi-factor authentication (MFA)</td>
+<td>Two or more of: something you know, have or are.</td>
+<td>TOTP apps and hardware keys beat SMS codes.</td>
+</tr>
+<tr>
+<td>Passkeys (WebAuthn &#x2F; FIDO2)</td>
+<td>Public-key credentials bound to a site.</td>
+<td>Phishing-resistant; no shared secret on the server.</td>
+</tr>
+<tr>
+<td>Session cookie</td>
+<td>Server-side session referenced by a random ID.</td>
+<td>Mark it <code>HttpOnly</code>, <code>Secure</code> and <code>SameSite</code>; rotate it after login.</td>
+</tr>
+<tr>
+<td>Single sign-on (SSO)</td>
+<td>Log in once with an identity provider for many apps.</td>
+<td>OIDC for modern apps, SAML for many enterprise apps.</td>
+</tr>
+<tr>
+<td>Brute-force protection</td>
+<td>Rate limits, lockouts and CAPTCHAs.</td>
+<td>Also check passwords against known breached lists.</td>
+</tr>
+</tbody></table>
+<h2 id="Authorization-Models"><a href="#Authorization-Models" class="headerlink" title="Authorization Models"></a>Authorization Models</h2><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>How it decides</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RBAC</td>
+<td>Permissions attached to roles; users get roles.</td>
+<td><code>admin</code>, <code>editor</code>, <code>viewer</code>.</td>
+</tr>
+<tr>
+<td>ABAC</td>
+<td>Rules over attributes of the user, resource and context.</td>
+<td>“Managers may approve expenses in their own department during business hours”.</td>
+</tr>
+<tr>
+<td>ReBAC</td>
+<td>Relationships between users and objects.</td>
+<td>“Can edit if a member of the document’s team” (Google Zanzibar, OpenFGA).</td>
+</tr>
+<tr>
+<td>ACL</td>
+<td>A list of who can access each object.</td>
+<td>File-system permissions.</td>
+</tr>
+<tr>
+<td>Policy as code</td>
+<td>Authorization rules in a policy engine.</td>
+<td>Open Policy Agent, Cedar.</td>
+</tr>
+</tbody></table>
+<h2 id="OAuth-2-0-and-OpenID-Connect"><a href="#OAuth-2-0-and-OpenID-Connect" class="headerlink" title="OAuth 2.0 and OpenID Connect"></a>OAuth 2.0 and OpenID Connect</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OAuth 2.0</td>
+<td>A framework for delegated <strong>authorization</strong>: an app gets limited access to an API on a user’s behalf.</td>
+<td>It doesn’t define user identity by itself.</td>
+</tr>
+<tr>
+<td>OpenID Connect (OIDC)</td>
+<td>An identity layer on top of OAuth 2.0 for <strong>authentication</strong>.</td>
+<td>Adds the ID token, the <code>openid</code> scope and the UserInfo endpoint.</td>
+</tr>
+<tr>
+<td>Roles</td>
+<td>Resource owner (user), client (app), authorization server, resource server (API).</td>
+<td></td>
+</tr>
+<tr>
+<td>Access token</td>
+<td>Credential the client sends to the API.</td>
+<td>Short-lived; opaque or a JWT. The audience is the API.</td>
+</tr>
+<tr>
+<td>Refresh token</td>
+<td>Gets new access tokens without asking the user again.</td>
+<td>Long-lived; store securely, rotate on use.</td>
+</tr>
+<tr>
+<td>ID token</td>
+<td>A JWT telling the client who logged in.</td>
+<td>The audience is the client; don’t send it to APIs as an access token.</td>
+</tr>
+<tr>
+<td>Scope</td>
+<td>The permissions requested, such as <code>orders:read</code>.</td>
+<td>Request the minimum.</td>
+</tr>
+<tr>
+<td>Authorization code + PKCE</td>
+<td>Browser redirect returns a code that the app exchanges for tokens, proving possession of a code verifier.</td>
+<td>Recommended for web, mobile and single-page apps.</td>
+</tr>
+<tr>
+<td>Client credentials</td>
+<td>A service authenticates as itself with no user.</td>
+<td>Machine-to-machine calls.</td>
+</tr>
+<tr>
+<td>Device authorization</td>
+<td>The user approves on another device using a code.</td>
+<td>TVs and CLIs.</td>
+</tr>
+<tr>
+<td>Implicit and password grants</td>
+<td>Legacy flows that return tokens in URLs or collect user passwords.</td>
+<td>Omitted from OAuth 2.1; don’t use them for new apps.</td>
+</tr>
+<tr>
+<td>SAML 2.0</td>
+<td>XML-based SSO protocol.</td>
+<td>Common in enterprise; OIDC is preferred for new apps.</td>
+</tr>
+</tbody></table>
+<p>See <a href="/handbook/concepts/oauth2-vs-oidc/">OAuth 2.0 vs OpenID Connect</a>.</p>
+<h2 id="Tokens-and-JWT"><a href="#Tokens-and-JWT" class="headerlink" title="Tokens and JWT"></a>Tokens and JWT</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>JWT</td>
+<td>Header, payload and signature, Base64URL-encoded and separated by dots.</td>
+<td>Signed, <strong>not encrypted</strong> by default: anyone can read the payload. See <a href="/handbook/concepts/jwt/">JWT Explained</a>.</td>
+</tr>
+<tr>
+<td>JWS &#x2F; JWE</td>
+<td>Signed JWT; encrypted JWT.</td>
+<td>Use JWE only if the payload must be confidential.</td>
+</tr>
+<tr>
+<td>Signing algorithms</td>
+<td><code>HS256</code> (shared secret) or <code>RS256</code> &#x2F; <code>ES256</code> (private key signs, public key verifies).</td>
+<td>Asymmetric keys let many services verify without being able to issue tokens.</td>
+</tr>
+<tr>
+<td>Validation</td>
+<td>Check signature, <code>alg</code>, <code>iss</code>, <code>aud</code>, <code>exp</code> and <code>nbf</code>.</td>
+<td>Reject <code>alg: none</code> and pin the expected algorithm.</td>
+</tr>
+<tr>
+<td>JWKS</td>
+<td>Published set of public keys, identified by <code>kid</code>.</td>
+<td>Allows key rotation without redeploying services.</td>
+</tr>
+<tr>
+<td>Revocation</td>
+<td>Self-contained tokens stay valid until they expire.</td>
+<td>Keep access tokens short-lived; use a deny list or introspection if you must revoke.</td>
+</tr>
+<tr>
+<td>Storage in the browser</td>
+<td>Cookies or memory.</td>
+<td><code>HttpOnly</code> cookies resist XSS theft; <code>localStorage</code> doesn’t. The backend-for-frontend pattern keeps tokens off the browser.</td>
+</tr>
+</tbody></table>
+<h2 id="Cryptography"><a href="#Cryptography" class="headerlink" title="Cryptography"></a>Cryptography</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Symmetric encryption</td>
+<td>One key encrypts and decrypts.</td>
+<td>AES-256-GCM. Fast; the problem is sharing the key.</td>
+</tr>
+<tr>
+<td>Asymmetric encryption</td>
+<td>Public key encrypts or verifies; private key decrypts or signs.</td>
+<td>RSA, elliptic curves. Used for key exchange and signatures.</td>
+</tr>
+<tr>
+<td>Hashing</td>
+<td>One-way fixed-size digest.</td>
+<td>SHA-256 for integrity; not for passwords.</td>
+</tr>
+<tr>
+<td>HMAC</td>
+<td>Hash with a secret key.</td>
+<td>Proves integrity and origin, such as webhook signatures.</td>
+</tr>
+<tr>
+<td>Digital signature</td>
+<td>Private key signs; anyone with the public key verifies.</td>
+<td>Integrity, authenticity and non-repudiation.</td>
+</tr>
+<tr>
+<td>Encryption in transit</td>
+<td>TLS on every connection.</td>
+<td>Including internal service traffic.</td>
+</tr>
+<tr>
+<td>Encryption at rest</td>
+<td>Disk, database or field-level encryption.</td>
+<td>Managed keys in a KMS; envelope encryption with data keys.</td>
+</tr>
+<tr>
+<td>Key management</td>
+<td>Generate, store, rotate and revoke keys.</td>
+<td>Keys belong in a KMS or HSM, never in source code.</td>
+</tr>
+<tr>
+<td>Secrets management</td>
+<td>Central store for passwords, API keys and certificates.</td>
+<td>Vault, AWS Secrets Manager, Azure Key Vault. Rotate automatically.</td>
+</tr>
+</tbody></table>
+<h2 id="OWASP-Top-10-2025"><a href="#OWASP-Top-10-2025" class="headerlink" title="OWASP Top 10:2025"></a>OWASP Top 10:2025</h2><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>What it is</th>
+<th>Main defences</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A01 Broken Access Control</td>
+<td>Users act outside their permissions, including IDOR and SSRF.</td>
+<td>Deny by default; check ownership on every object; validate outbound URLs.</td>
+</tr>
+<tr>
+<td>A02 Security Misconfiguration</td>
+<td>Default credentials, verbose errors, open storage, missing headers.</td>
+<td>Hardened baselines, infrastructure as code, configuration scanning.</td>
+</tr>
+<tr>
+<td>A03 Software Supply Chain Failures</td>
+<td>Vulnerable or malicious dependencies, build systems and pipelines.</td>
+<td>Lock files, SBOMs, dependency scanning, signed artifacts, pinned CI actions.</td>
+</tr>
+<tr>
+<td>A04 Cryptographic Failures</td>
+<td>Weak or missing encryption of sensitive data.</td>
+<td>TLS everywhere, strong algorithms, a KMS, no home-made crypto.</td>
+</tr>
+<tr>
+<td>A05 Injection</td>
+<td>Untrusted input interpreted as code: SQL, OS commands, XSS.</td>
+<td>Parameterized queries, output encoding, allow-list validation.</td>
+</tr>
+<tr>
+<td>A06 Insecure Design</td>
+<td>Missing security controls in the design itself.</td>
+<td>Threat modelling, abuse cases, secure design patterns.</td>
+</tr>
+<tr>
+<td>A07 Authentication Failures</td>
+<td>Credential stuffing, weak passwords, broken session handling.</td>
+<td>MFA, rate limiting, breached-password checks, secure sessions.</td>
+</tr>
+<tr>
+<td>A08 Software or Data Integrity Failures</td>
+<td>Trusting unsigned updates, plugins or serialized data.</td>
+<td>Verify signatures; avoid deserializing untrusted data.</td>
+</tr>
+<tr>
+<td>A09 Security Logging and Alerting Failures</td>
+<td>Attacks go unnoticed.</td>
+<td>Log security events without secrets; alert on them.</td>
+</tr>
+<tr>
+<td>A10 Mishandling of Exceptional Conditions</td>
+<td>Errors that fail open, leak details or leave inconsistent state.</td>
+<td>Fail closed, handle errors centrally, return generic messages.</td>
+</tr>
+</tbody></table>
+<p>Source: <a target="_blank" rel="noopener" href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a>.</p>
+<h2 id="Common-Attacks"><a href="#Common-Attacks" class="headerlink" title="Common Attacks"></a>Common Attacks</h2><table>
+<thead>
+<tr>
+<th>Attack</th>
+<th>How it works</th>
+<th>Defence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SQL injection</td>
+<td>Input changes a SQL query.</td>
+<td>Parameterized queries or an ORM; least-privilege database users.</td>
+</tr>
+<tr>
+<td>Cross-site scripting (XSS)</td>
+<td>Injected script runs in other users’ browsers.</td>
+<td>Context-aware output encoding, Content Security Policy, <code>HttpOnly</code> cookies.</td>
+</tr>
+<tr>
+<td>Cross-site request forgery (CSRF)</td>
+<td>A malicious site makes the browser send an authenticated request.</td>
+<td><code>SameSite</code> cookies, anti-CSRF tokens, checking <code>Origin</code>.</td>
+</tr>
+<tr>
+<td>Server-side request forgery (SSRF)</td>
+<td>The server is tricked into fetching internal URLs, such as cloud metadata.</td>
+<td>Allow-list destinations, block internal ranges, IMDSv2 on AWS.</td>
+</tr>
+<tr>
+<td>Insecure direct object reference (IDOR)</td>
+<td>Changing an ID in the URL exposes another user’s data.</td>
+<td>Check ownership on the server for every object.</td>
+</tr>
+<tr>
+<td>Path traversal</td>
+<td><code>../</code> in a file name reads files outside the intended folder.</td>
+<td>Normalize paths and allow-list file names.</td>
+</tr>
+<tr>
+<td>Clickjacking</td>
+<td>Your page is framed and users are tricked into clicking.</td>
+<td><code>Content-Security-Policy: frame-ancestors</code> or <code>X-Frame-Options</code>.</td>
+</tr>
+<tr>
+<td>Man in the middle</td>
+<td>Attacker intercepts traffic.</td>
+<td>TLS with certificate validation, HSTS.</td>
+</tr>
+<tr>
+<td>Credential stuffing</td>
+<td>Leaked passwords tried on your site.</td>
+<td>MFA, rate limits, breached-password detection.</td>
+</tr>
+<tr>
+<td>Replay</td>
+<td>A captured request is sent again.</td>
+<td>Nonces, timestamps and idempotency keys.</td>
+</tr>
+<tr>
+<td>Denial of service</td>
+<td>Exhausts resources.</td>
+<td>Rate limits, autoscaling, CDN and DDoS protection.</td>
+</tr>
+<tr>
+<td>Prompt injection</td>
+<td>Untrusted text instructs an LLM to ignore its rules.</td>
+<td>Treat model output as untrusted; limit tool permissions. See <a href="/handbook/cheat-sheets/ai-llm/">AI and LLMs</a>.</td>
+</tr>
+</tbody></table>
+<h2 id="Secure-Development-Practices"><a href="#Secure-Development-Practices" class="headerlink" title="Secure Development Practices"></a>Secure Development Practices</h2><table>
+<thead>
+<tr>
+<th>Practice</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Validate input</td>
+<td>Allow-list types, lengths and formats at the boundary.</td>
+</tr>
+<tr>
+<td>Encode output</td>
+<td>Encode for the context: HTML, attribute, URL or JavaScript.</td>
+</tr>
+<tr>
+<td>Security headers</td>
+<td><code>Content-Security-Policy</code>, <code>Strict-Transport-Security</code>, <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy</code>.</td>
+</tr>
+<tr>
+<td>CORS</td>
+<td>Allow specific origins; never reflect any origin together with credentials.</td>
+</tr>
+<tr>
+<td>Dependency scanning</td>
+<td>Dependabot, Snyk or OWASP Dependency-Check in CI.</td>
+</tr>
+<tr>
+<td>SAST &#x2F; DAST &#x2F; SCA</td>
+<td>Scan source code; test the running app; analyse third-party components.</td>
+</tr>
+<tr>
+<td>Secret scanning</td>
+<td>Block commits that contain keys; rotate anything leaked.</td>
+</tr>
+<tr>
+<td>Audit logging</td>
+<td>Who did what, when and from where.</td>
+</tr>
+<tr>
+<td>Penetration testing</td>
+<td>Experts attack the system to find weaknesses.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Authentication &#x2F; authorization</td>
+<td>Who you are; what you may do.</td>
+</tr>
+<tr>
+<td>OAuth 2.0 &#x2F; OpenID Connect</td>
+<td>Delegated access to APIs; user login on top of OAuth.</td>
+</tr>
+<tr>
+<td>Access token &#x2F; ID token &#x2F; refresh token</td>
+<td>For the API; for the client to learn who logged in; for getting new access tokens.</td>
+</tr>
+<tr>
+<td>OIDC &#x2F; SAML</td>
+<td>JSON and JWT, suited to modern web and mobile; XML, common in enterprise SSO.</td>
+</tr>
+<tr>
+<td>Session cookie &#x2F; JWT</td>
+<td>Server-side state referenced by an ID, easy to revoke; self-contained token, hard to revoke before expiry.</td>
+</tr>
+<tr>
+<td>Encryption &#x2F; hashing &#x2F; encoding</td>
+<td>Reversible with a key; one-way; reversible without a secret.</td>
+</tr>
+<tr>
+<td>Hashing &#x2F; HMAC &#x2F; signature</td>
+<td>Integrity only; integrity plus a shared secret; integrity plus public verification.</td>
+</tr>
+<tr>
+<td>Symmetric &#x2F; asymmetric</td>
+<td>One shared key; a public and private key pair.</td>
+</tr>
+<tr>
+<td>XSS &#x2F; CSRF</td>
+<td>Runs attacker script in your page; forges requests from another site.</td>
+</tr>
+<tr>
+<td>CORS &#x2F; CSRF</td>
+<td>A browser relaxation of the same-origin policy; an attack that CORS doesn’t prevent.</td>
+</tr>
+<tr>
+<td>RBAC &#x2F; ABAC</td>
+<td>Permissions by role; rules over attributes.</td>
+</tr>
+<tr>
+<td>SAST &#x2F; DAST</td>
+<td>Analyses code without running it; tests the running application.</td>
+</tr>
+<tr>
+<td>Vulnerability &#x2F; exploit &#x2F; threat</td>
+<td>A weakness; a way to use it; someone or something that might.</td>
+</tr>
+<tr>
+<td><code>HS256</code> &#x2F; <code>RS256</code></td>
+<td>Shared secret signs and verifies; private key signs, public key verifies.</td>
+</tr>
+</tbody></table>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Authentication"><span class="toc-text">Authentication</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Authorization-Models"><span class="toc-text">Authorization Models</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#OAuth-2-0-and-OpenID-Connect"><span class="toc-text">OAuth 2.0 and OpenID Connect</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Tokens-and-JWT"><span class="toc-text">Tokens and JWT</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Cryptography"><span class="toc-text">Cryptography</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#OWASP-Top-10-2025"><span class="toc-text">OWASP Top 10:2025</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Attacks"><span class="toc-text">Common Attacks</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Secure-Development-Practices"><span class="toc-text">Secure Development Practices</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

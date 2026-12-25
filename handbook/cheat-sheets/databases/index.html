@@ -1,0 +1,659 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Databases | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review database types, indexes, transactions, isolation levels, locking, replication, sharding and backups, with the pairs that are easy to confuse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Databases">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/databases/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review database types, indexes, transactions, isolation levels, locking, replication, sharding and backups, with the pairs that are easy to confuse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.129Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Databases</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>Why is a query slow even though the column has an index? What actually happens when two transactions update the same row? This sheet covers how databases store, protect and scale data. The <a href="/handbook/cheat-sheets/sql/">SQL cheat sheet</a> covers the query language itself.</p>
+
+      
+      
+      <h2 id="Database-Types"><a href="#Database-Types" class="headerlink" title="Database Types"></a>Database Types</h2><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Data model</th>
+<th>Examples</th>
+<th>Good for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Relational</td>
+<td>Tables with a fixed schema, joins and transactions.</td>
+<td>PostgreSQL, MySQL, SQL Server, Oracle</td>
+<td>Business data with relationships and strong consistency.</td>
+</tr>
+<tr>
+<td>Document</td>
+<td>JSON-like documents with flexible fields.</td>
+<td>MongoDB, Couchbase, Firestore</td>
+<td>Aggregates read and written together, evolving schemas.</td>
+</tr>
+<tr>
+<td>Key-value</td>
+<td>A value looked up by a key.</td>
+<td>Redis, DynamoDB, etcd</td>
+<td>Caches, sessions, very high throughput by key.</td>
+</tr>
+<tr>
+<td>Wide-column</td>
+<td>Rows with many sparse columns, partitioned by key.</td>
+<td>Cassandra, HBase, Bigtable</td>
+<td>Huge write volumes and time-ordered data.</td>
+</tr>
+<tr>
+<td>Graph</td>
+<td>Nodes and edges with properties.</td>
+<td>Neo4j, Neptune</td>
+<td>Relationship-heavy queries such as recommendations and fraud rings.</td>
+</tr>
+<tr>
+<td>Time-series</td>
+<td>Timestamped measurements with retention and downsampling.</td>
+<td>TimescaleDB, InfluxDB, Prometheus</td>
+<td>Metrics, IoT and monitoring data.</td>
+</tr>
+<tr>
+<td>Search engine</td>
+<td>Inverted indexes for full-text search.</td>
+<td>Elasticsearch, OpenSearch</td>
+<td>Text search, log analytics and faceted filtering.</td>
+</tr>
+<tr>
+<td>Columnar (OLAP)</td>
+<td>Stores each column together for fast scans and aggregation.</td>
+<td>Redshift, BigQuery, ClickHouse, Snowflake</td>
+<td>Analytics over billions of rows.</td>
+</tr>
+<tr>
+<td>Vector</td>
+<td>Embeddings with approximate nearest-neighbour search.</td>
+<td>pgvector, Pinecone, Milvus</td>
+<td>Semantic search and RAG. See <a href="/handbook/concepts/vector-database/">Vector Database</a>.</td>
+</tr>
+<tr>
+<td>Distributed SQL</td>
+<td>Relational and transactional, but horizontally scalable.</td>
+<td>Spanner, CockroachDB, TiDB, YugabyteDB</td>
+<td>Global relational data that outgrows one primary.</td>
+</tr>
+</tbody></table>
+<h2 id="Storage-Engines"><a href="#Storage-Engines" class="headerlink" title="Storage Engines"></a>Storage Engines</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Page</td>
+<td>Fixed-size block (8 KB in PostgreSQL, 16 KB in InnoDB) that the database reads and writes.</td>
+<td>I&#x2F;O is counted in pages, not rows.</td>
+</tr>
+<tr>
+<td>Buffer pool &#x2F; shared buffers</td>
+<td>In-memory cache of pages.</td>
+<td>A high hit ratio means most reads avoid disk.</td>
+</tr>
+<tr>
+<td>Write-ahead log (WAL &#x2F; redo log)</td>
+<td>Changes are appended to a log before data pages are updated.</td>
+<td>Gives durability and crash recovery; also feeds replication and CDC.</td>
+</tr>
+<tr>
+<td>B-tree engine</td>
+<td>Updates pages in place; balanced tree indexes.</td>
+<td>Fast reads and range scans. Used by PostgreSQL and InnoDB.</td>
+</tr>
+<tr>
+<td>LSM tree</td>
+<td>Buffers writes in memory, flushes sorted files, then compacts them.</td>
+<td>Very fast writes, extra read and compaction cost. Used by RocksDB, Cassandra and many key-value stores.</td>
+</tr>
+<tr>
+<td>Row store vs column store</td>
+<td>Stores whole rows together, or each column together.</td>
+<td>Row stores suit OLTP; column stores suit OLAP.</td>
+</tr>
+<tr>
+<td>MVCC</td>
+<td>Multi-version concurrency control: writers create new row versions; readers see a snapshot.</td>
+<td>Readers don’t block writers. Old versions need cleanup (PostgreSQL <code>VACUUM</code>, InnoDB purge).</td>
+</tr>
+</tbody></table>
+<h2 id="Indexes"><a href="#Indexes" class="headerlink" title="Indexes"></a>Indexes</h2><table>
+<thead>
+<tr>
+<th>Index type</th>
+<th>What it is</th>
+<th>When to use it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>B-tree</td>
+<td>Sorted, balanced tree; the default index.</td>
+<td>Equality, ranges, sorting and prefix <code>LIKE &#39;abc%&#39;</code>.</td>
+</tr>
+<tr>
+<td>Hash</td>
+<td>Hash table on the key.</td>
+<td>Equality only.</td>
+</tr>
+<tr>
+<td>Composite</td>
+<td>Index on several columns, such as <code>(customer_id, created_at)</code>.</td>
+<td>Follows the leftmost-prefix rule: helps <code>customer_id</code> alone, not <code>created_at</code> alone. Put equality columns first.</td>
+</tr>
+<tr>
+<td>Covering</td>
+<td>Contains every column a query needs (<code>INCLUDE</code> in PostgreSQL).</td>
+<td>Enables index-only scans without reading the table.</td>
+</tr>
+<tr>
+<td>Clustered</td>
+<td>The table itself is stored in index order.</td>
+<td>InnoDB clusters by primary key; random UUID keys cause page splits.</td>
+</tr>
+<tr>
+<td>Secondary</td>
+<td>Any index other than the clustered one.</td>
+<td>In InnoDB it stores the primary key, so lookups go through two trees.</td>
+</tr>
+<tr>
+<td>Unique</td>
+<td>Rejects duplicate values.</td>
+<td>Enforces rules such as one account per email.</td>
+</tr>
+<tr>
+<td>Partial</td>
+<td>Indexes only rows matching a condition.</td>
+<td><code>WHERE status = &#39;active&#39;</code> on a mostly inactive table.</td>
+</tr>
+<tr>
+<td>Expression</td>
+<td>Indexes the result of an expression.</td>
+<td><code>LOWER(email)</code> for case-insensitive lookups.</td>
+</tr>
+<tr>
+<td>GIN &#x2F; inverted</td>
+<td>Maps each element to the rows that contain it.</td>
+<td>Full-text search, JSONB and arrays.</td>
+</tr>
+<tr>
+<td>GiST, SP-GiST, BRIN</td>
+<td>Spatial and range indexes; BRIN stores block summaries.</td>
+<td>Geospatial data; BRIN for huge append-only tables ordered by time.</td>
+</tr>
+</tbody></table>
+<p><strong>Why an index isn’t used:</strong> low selectivity (a full scan is cheaper), a function or implicit type cast on the column, a leading wildcard (<code>LIKE &#39;%abc&#39;</code>), a composite index whose first column isn’t filtered, stale statistics, or <code>OR</code> across different columns. Check with <code>EXPLAIN ANALYZE</code>.</p>
+<p><strong>Cost of indexes:</strong> every insert, update and delete must also update each index, and indexes use memory and disk. Index for your real queries, not every column.</p>
+<h2 id="Transactions-and-Isolation"><a href="#Transactions-and-Isolation" class="headerlink" title="Transactions and Isolation"></a>Transactions and Isolation</h2><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Atomicity</td>
+<td>All statements in a transaction succeed, or none do.</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Each transaction moves the database from one valid state to another, respecting constraints.</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>Concurrent transactions don’t see each other’s partial work, to the degree the isolation level promises.</td>
+</tr>
+<tr>
+<td>Durability</td>
+<td>A committed transaction survives a crash, thanks to the WAL.</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Anomaly</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Dirty read</td>
+<td>Reading another transaction’s uncommitted change.</td>
+</tr>
+<tr>
+<td>Non-repeatable read</td>
+<td>Reading the same row twice and getting different values.</td>
+</tr>
+<tr>
+<td>Phantom read</td>
+<td>Running the same query twice and getting a different set of rows.</td>
+</tr>
+<tr>
+<td>Lost update</td>
+<td>Two transactions read, modify and write the same row; one change is overwritten.</td>
+</tr>
+<tr>
+<td>Write skew</td>
+<td>Two transactions read overlapping data and write different rows, together breaking a rule, such as both on-call doctors going off duty.</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Isolation level</th>
+<th>Prevents</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read uncommitted</td>
+<td>Nothing guaranteed</td>
+<td>PostgreSQL treats it as read committed.</td>
+</tr>
+<tr>
+<td>Read committed</td>
+<td>Dirty reads</td>
+<td>Default in PostgreSQL, SQL Server and Oracle.</td>
+</tr>
+<tr>
+<td>Repeatable read</td>
+<td>Dirty and non-repeatable reads</td>
+<td>Default in MySQL InnoDB. PostgreSQL’s snapshot implementation also prevents phantoms.</td>
+</tr>
+<tr>
+<td>Serializable</td>
+<td>All of the above, including write skew</td>
+<td>Transactions may fail with serialization errors; retry them.</td>
+</tr>
+</tbody></table>
+<p>See <a href="/handbook/concepts/isolation-levels/">Database Isolation Levels</a> and <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> for worked examples.</p>
+<h2 id="Locking-and-Concurrency"><a href="#Locking-and-Concurrency" class="headerlink" title="Locking and Concurrency"></a>Locking and Concurrency</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Shared (S) lock</td>
+<td>Allows other readers, blocks writers.</td>
+<td></td>
+</tr>
+<tr>
+<td>Exclusive (X) lock</td>
+<td>Blocks other locking readers and all writers.</td>
+<td>Taken by <code>UPDATE</code> and <code>DELETE</code>.</td>
+</tr>
+<tr>
+<td>Row vs table lock</td>
+<td>Locks one row, or the whole table.</td>
+<td>DDL such as <code>ALTER TABLE</code> may need a table lock; plan migrations carefully.</td>
+</tr>
+<tr>
+<td><code>SELECT ... FOR UPDATE</code></td>
+<td>Locks the selected rows until commit.</td>
+<td>Pessimistic locking for read-modify-write.</td>
+</tr>
+<tr>
+<td><code>SKIP LOCKED</code></td>
+<td>Skips rows already locked.</td>
+<td>Builds a simple job queue on a table.</td>
+</tr>
+<tr>
+<td>Gap and next-key locks</td>
+<td>InnoDB locks the gaps between index records.</td>
+<td>Prevent phantoms in repeatable read; can cause surprising blocking.</td>
+</tr>
+<tr>
+<td>Pessimistic locking</td>
+<td>Lock first, then change.</td>
+<td>Suits high contention and short transactions.</td>
+</tr>
+<tr>
+<td>Optimistic locking</td>
+<td>Check a version column on update: <code>WHERE id = ? AND version = ?</code>.</td>
+<td>No locks held; retry on conflict. Suits low contention.</td>
+</tr>
+<tr>
+<td>Deadlock</td>
+<td>Two transactions each wait for a lock the other holds.</td>
+<td>The database aborts one. Lock rows in a consistent order and keep transactions short.</td>
+</tr>
+<tr>
+<td>Advisory lock</td>
+<td>Application-defined lock managed by the database.</td>
+<td>Ensures only one instance runs a scheduled job.</td>
+</tr>
+</tbody></table>
+<h2 id="Replication"><a href="#Replication" class="headerlink" title="Replication"></a>Replication</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Primary-replica (leader-follower)</td>
+<td>One node accepts writes; replicas copy its log.</td>
+<td>Scales reads and provides failover.</td>
+</tr>
+<tr>
+<td>Synchronous replication</td>
+<td>Commit waits for a replica to confirm.</td>
+<td>No data loss on failover, but higher latency.</td>
+</tr>
+<tr>
+<td>Asynchronous replication</td>
+<td>Commit returns before replicas apply the change.</td>
+<td>Fast, but a failover can lose recent writes.</td>
+</tr>
+<tr>
+<td>Replication lag</td>
+<td>The delay before a replica sees a write.</td>
+<td>Users may not see their own update; read your own writes from the primary.</td>
+</tr>
+<tr>
+<td>Physical vs logical replication</td>
+<td>Copies WAL bytes, or copies row changes.</td>
+<td>Logical allows different versions, subsets of tables and CDC.</td>
+</tr>
+<tr>
+<td>Multi-primary</td>
+<td>Several nodes accept writes.</td>
+<td>Needs conflict resolution, such as last-writer-wins.</td>
+</tr>
+<tr>
+<td>Leaderless with quorums</td>
+<td>Any replica accepts writes; reads and writes use quorums.</td>
+<td>With N replicas, <code>W + R &gt; N</code> makes reads overlap the latest write. Used by Cassandra-style systems.</td>
+</tr>
+<tr>
+<td>Failover</td>
+<td>Promoting a replica when the primary fails.</td>
+<td>Beware split brain: two nodes both acting as primary.</td>
+</tr>
+</tbody></table>
+<h2 id="Scaling-and-Partitioning"><a href="#Scaling-and-Partitioning" class="headerlink" title="Scaling and Partitioning"></a>Scaling and Partitioning</h2><table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Vertical scaling</td>
+<td>A bigger machine.</td>
+<td>Simple, but has a ceiling and a single point of failure.</td>
+</tr>
+<tr>
+<td>Read replicas</td>
+<td>Send reads to replicas.</td>
+<td>Doesn’t help write throughput.</td>
+</tr>
+<tr>
+<td>Connection pooling</td>
+<td>Reuse a small set of database connections.</td>
+<td>PgBouncer, RDS Proxy or HikariCP. Each PostgreSQL connection is a separate process.</td>
+</tr>
+<tr>
+<td>Caching</td>
+<td>Keep hot data in memory in front of the database.</td>
+<td>See the <a href="/handbook/cheat-sheets/redis/">Redis cheat sheet</a>.</td>
+</tr>
+<tr>
+<td>Partitioning</td>
+<td>Splits one table into parts inside one database.</td>
+<td>By range (date), list (region) or hash. Old partitions can be dropped instantly.</td>
+</tr>
+<tr>
+<td>Sharding</td>
+<td>Splits data across several databases by a shard key.</td>
+<td>Choose a key with even distribution that most queries include. Cross-shard joins and transactions are hard.</td>
+</tr>
+<tr>
+<td>Range vs hash sharding</td>
+<td>Contiguous key ranges, or a hash of the key.</td>
+<td>Range allows range scans but risks hot spots; hash spreads load but scatters ranges.</td>
+</tr>
+<tr>
+<td>Consistent hashing</td>
+<td>Maps keys and nodes onto a ring.</td>
+<td>Adding a node moves only a fraction of keys.</td>
+</tr>
+<tr>
+<td>CQRS</td>
+<td>Separate models or stores for writes and reads.</td>
+<td>See <a href="/handbook/concepts/cqrs/">CQRS</a>.</td>
+</tr>
+</tbody></table>
+<h2 id="Backup-and-Recovery"><a href="#Backup-and-Recovery" class="headerlink" title="Backup and Recovery"></a>Backup and Recovery</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Logical backup</td>
+<td>SQL or data export, such as <code>pg_dump</code> or <code>mysqldump</code>.</td>
+<td>Portable and selective; slow for large databases.</td>
+</tr>
+<tr>
+<td>Physical backup</td>
+<td>Copy of data files, such as <code>pg_basebackup</code> or storage snapshots.</td>
+<td>Fast to restore a whole instance.</td>
+</tr>
+<tr>
+<td>Point-in-time recovery (PITR)</td>
+<td>Base backup plus archived WAL replayed up to a chosen moment.</td>
+<td>Recovers from “someone dropped a table at 14:03”.</td>
+</tr>
+<tr>
+<td>RPO and RTO</td>
+<td>How much data you can lose, and how long recovery can take.</td>
+<td>See <a href="/handbook/glossary/rpo/">RPO</a> and <a href="/handbook/glossary/rto/">RTO</a>.</td>
+</tr>
+<tr>
+<td>Restore testing</td>
+<td>Regularly restoring a backup to prove it works.</td>
+<td>A backup you’ve never restored is unproven.</td>
+</tr>
+</tbody></table>
+<h2 id="Schema-Design"><a href="#Schema-Design" class="headerlink" title="Schema Design"></a>Schema Design</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>First normal form (1NF)</td>
+<td>Atomic values; no repeating groups.</td>
+</tr>
+<tr>
+<td>Second normal form (2NF)</td>
+<td>1NF, and every non-key column depends on the whole key.</td>
+</tr>
+<tr>
+<td>Third normal form (3NF)</td>
+<td>2NF, and no column depends on another non-key column.</td>
+</tr>
+<tr>
+<td>Denormalization</td>
+<td>Deliberately duplicating data to avoid joins on hot read paths.</td>
+</tr>
+<tr>
+<td>Surrogate vs natural key</td>
+<td>A generated ID, or a real-world identifier such as an email. Surrogate keys don’t change when business data does.</td>
+</tr>
+<tr>
+<td>UUID vs sequence</td>
+<td>Globally unique without coordination, or compact and ordered. UUIDv7 is time-ordered and avoids random index inserts.</td>
+</tr>
+<tr>
+<td>Soft delete</td>
+<td>Marking rows as deleted instead of removing them. Every query must filter them out.</td>
+</tr>
+</tbody></table>
+<p><a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a> expands on these rules.</p>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OLTP &#x2F; OLAP</td>
+<td>Many small, concurrent transactions; few large analytical scans.</td>
+</tr>
+<tr>
+<td>Clustered &#x2F; non-clustered index</td>
+<td>The table data itself in index order; a separate structure pointing to rows.</td>
+</tr>
+<tr>
+<td>Partitioning &#x2F; sharding</td>
+<td>Split inside one database; split across several servers.</td>
+</tr>
+<tr>
+<td>Replication &#x2F; sharding</td>
+<td>Copies the same data for availability and reads; divides different data for write scale.</td>
+</tr>
+<tr>
+<td>Synchronous &#x2F; asynchronous replication</td>
+<td>No loss but slower commits; fast commits with possible loss on failover.</td>
+</tr>
+<tr>
+<td>Optimistic &#x2F; pessimistic locking</td>
+<td>Detect conflicts at write time; prevent them by locking first.</td>
+</tr>
+<tr>
+<td>Repeatable read &#x2F; serializable</td>
+<td>Stable reads of rows you’ve seen; transactions behave as if run one after another.</td>
+</tr>
+<tr>
+<td>Isolation (ACID) &#x2F; consistency (CAP)</td>
+<td>How concurrent transactions see each other; whether every node returns the latest write. See <a href="/handbook/concepts/cap-theorem/">CAP Theorem</a>.</td>
+</tr>
+<tr>
+<td>ACID &#x2F; BASE</td>
+<td>Strong transactional guarantees; basically available, soft state, eventually consistent.</td>
+</tr>
+<tr>
+<td>B-tree &#x2F; LSM tree</td>
+<td>Read-optimized, updates in place; write-optimized, appends and compacts.</td>
+</tr>
+<tr>
+<td>Index scan &#x2F; index-only scan &#x2F; sequential scan</td>
+<td>Index then table; index alone; whole table.</td>
+</tr>
+<tr>
+<td>Logical &#x2F; physical backup</td>
+<td>Portable export of data; fast copy of data files.</td>
+</tr>
+<tr>
+<td>MySQL &#x2F; PostgreSQL</td>
+<td>See <a href="/handbook/comparisons/mysql-vs-postgresql/">MySQL vs PostgreSQL</a>.</td>
+</tr>
+</tbody></table>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Database-Types"><span class="toc-text">Database Types</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Storage-Engines"><span class="toc-text">Storage Engines</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Indexes"><span class="toc-text">Indexes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Transactions-and-Isolation"><span class="toc-text">Transactions and Isolation</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Locking-and-Concurrency"><span class="toc-text">Locking and Concurrency</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Replication"><span class="toc-text">Replication</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Partitioning"><span class="toc-text">Scaling and Partitioning</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Backup-and-Recovery"><span class="toc-text">Backup and Recovery</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Schema-Design"><span class="toc-text">Schema Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

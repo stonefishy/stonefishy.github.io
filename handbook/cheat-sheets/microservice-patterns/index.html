@@ -1,0 +1,549 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Microservice Patterns | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review microservice patterns for decomposition, data management, communication, resilience, deployment, observability and testing, with the problem each solves and the pairs that are easy to confuse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Microservice Patterns">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/microservice-patterns/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review microservice patterns for decomposition, data management, communication, resilience, deployment, observability and testing, with the problem each solves and the pairs that are easy to confuse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Microservice Patterns</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>How do two services keep data consistent without a shared transaction? Where should authentication happen when a request crosses ten services? This sheet lists the common microservice patterns, each with the problem it solves and its main trade-off, so you can review them quickly. Names follow Chris Richardson’s <a target="_blank" rel="noopener" href="https://microservices.io/patterns/">Microservice Architecture patterns</a> where possible.</p>
+
+      
+      
+      <h2 id="Decomposition"><a href="#Decomposition" class="headerlink" title="Decomposition"></a>Decomposition</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Decompose by business capability</td>
+<td>How to split a system into services.</td>
+<td>One service per capability such as Ordering, Billing or Shipping.</td>
+</tr>
+<tr>
+<td>Decompose by subdomain (bounded context)</td>
+<td>Where the model boundaries are.</td>
+<td>Use DDD bounded contexts; each service owns its own model. See <a href="/handbook/concepts/domain-driven-design/">Domain-Driven Design</a>.</td>
+</tr>
+<tr>
+<td>Strangler fig</td>
+<td>Migrating a monolith without a big-bang rewrite.</td>
+<td>Route features one at a time to new services behind a proxy until the monolith can be retired.</td>
+</tr>
+<tr>
+<td>Anti-corruption layer</td>
+<td>Integrating with a legacy or external model without polluting yours.</td>
+<td>A translation layer at the boundary.</td>
+</tr>
+<tr>
+<td>Modular monolith</td>
+<td>Gaining modularity without distributed-system costs.</td>
+<td>Clear modules in one deployable; split later if needed. See <a href="/handbook/comparisons/monolith-vs-microservices/">Monolith vs Microservices</a>.</td>
+</tr>
+</tbody></table>
+<h2 id="Data-Management"><a href="#Data-Management" class="headerlink" title="Data Management"></a>Data Management</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Database per service</td>
+<td>Services coupled through a shared schema.</td>
+<td>Each service owns its data; others access it only through its API or events.</td>
+</tr>
+<tr>
+<td>Shared database</td>
+<td>Quick integration between services.</td>
+<td>An anti-pattern for independent services: schema changes break others.</td>
+</tr>
+<tr>
+<td>Saga</td>
+<td>Business transactions that span several services without distributed locks.</td>
+<td>A sequence of local transactions with compensating actions on failure.</td>
+</tr>
+<tr>
+<td>Choreography saga</td>
+<td>Coordinating a saga without a central controller.</td>
+<td>Each service reacts to events. Loosely coupled, but the flow is hard to follow.</td>
+</tr>
+<tr>
+<td>Orchestration saga</td>
+<td>Making a saga’s flow explicit.</td>
+<td>An orchestrator tells each service what to do. Easier to track; a central component to maintain.</td>
+</tr>
+<tr>
+<td>Transactional outbox</td>
+<td>Updating the database and publishing an event atomically (the dual-write problem).</td>
+<td>Write the event to an outbox table in the same transaction; a relay or CDC publishes it.</td>
+</tr>
+<tr>
+<td>Change data capture (CDC)</td>
+<td>Publishing changes without touching application code.</td>
+<td>Debezium reads the database log and emits events.</td>
+</tr>
+<tr>
+<td>CQRS</td>
+<td>Queries that need data from several services or a different shape.</td>
+<td>Separate write and read models; the read model is updated from events. See <a href="/handbook/concepts/cqrs/">CQRS</a>.</td>
+</tr>
+<tr>
+<td>Event sourcing</td>
+<td>Needing a complete history or rebuilding state.</td>
+<td>Store events as the source of truth; derive current state. Pairs naturally with CQRS.</td>
+</tr>
+<tr>
+<td>API composition</td>
+<td>Querying data owned by several services.</td>
+<td>A composer calls each service and joins the results in memory. Simple, but adds latency.</td>
+</tr>
+<tr>
+<td>Idempotent consumer</td>
+<td>At-least-once delivery producing duplicate effects.</td>
+<td>Record processed message IDs or use natural idempotent operations.</td>
+</tr>
+</tbody></table>
+<h2 id="Communication"><a href="#Communication" class="headerlink" title="Communication"></a>Communication</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Synchronous request&#x2F;response</td>
+<td>A caller needs an immediate answer.</td>
+<td>REST or gRPC. Creates temporal coupling: the callee must be up.</td>
+</tr>
+<tr>
+<td>Asynchronous messaging</td>
+<td>Decoupling services in time and absorbing load.</td>
+<td>Commands or events through a broker such as Kafka or RabbitMQ.</td>
+</tr>
+<tr>
+<td>Domain events</td>
+<td>Telling other services that something happened.</td>
+<td>Past-tense facts such as <code>OrderPlaced</code>; owners don’t know who listens.</td>
+</tr>
+<tr>
+<td>API gateway</td>
+<td>Clients calling many services directly.</td>
+<td>One entry point for routing, authentication, rate limiting and aggregation.</td>
+</tr>
+<tr>
+<td>Backend for Frontend (BFF)</td>
+<td>Web and mobile clients needing different APIs.</td>
+<td>A gateway per client type, owned by that client’s team.</td>
+</tr>
+<tr>
+<td>Service discovery</td>
+<td>Finding instances whose addresses change.</td>
+<td>Client-side (the client queries a registry such as Eureka) or server-side (a load balancer or Kubernetes Service does it).</td>
+</tr>
+<tr>
+<td>Service mesh</td>
+<td>Retries, mTLS and telemetry in every service.</td>
+<td>Sidecar or node proxies (Istio, Linkerd) handle networking outside the app code.</td>
+</tr>
+<tr>
+<td>Sidecar</td>
+<td>Adding cross-cutting capabilities without changing the app.</td>
+<td>A helper container in the same Pod, such as a proxy or log shipper.</td>
+</tr>
+<tr>
+<td>Consumer-driven contracts</td>
+<td>Breaking API changes discovered too late.</td>
+<td>Consumers publish expectations; providers verify them in CI (Pact).</td>
+</tr>
+</tbody></table>
+<h2 id="Resilience"><a href="#Resilience" class="headerlink" title="Resilience"></a>Resilience</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Timeout</td>
+<td>Waiting forever on a slow dependency.</td>
+<td>Set one on every remote call, shorter than the caller’s own timeout.</td>
+</tr>
+<tr>
+<td>Retry with backoff and jitter</td>
+<td>Transient failures.</td>
+<td>Retry only idempotent operations; limit attempts to avoid retry storms.</td>
+</tr>
+<tr>
+<td>Circuit breaker</td>
+<td>Repeated calls to a failing service exhausting resources.</td>
+<td>Closed → open after failures → half-open to test recovery. Resilience4j, Polly.</td>
+</tr>
+<tr>
+<td>Bulkhead</td>
+<td>One slow dependency consuming every thread or connection.</td>
+<td>Separate pools per dependency.</td>
+</tr>
+<tr>
+<td>Rate limiter</td>
+<td>Callers overwhelming a service.</td>
+<td>Limit at the gateway and in the service; return 429.</td>
+</tr>
+<tr>
+<td>Fallback</td>
+<td>Failures surfacing directly to users.</td>
+<td>Cached data, default values or reduced features.</td>
+</tr>
+<tr>
+<td>Dead-letter queue</td>
+<td>Poison messages blocking a consumer.</td>
+<td>Move repeatedly failing messages aside for inspection.</td>
+</tr>
+<tr>
+<td>Health check API</td>
+<td>Routing traffic to broken instances.</td>
+<td>Liveness and readiness endpoints for the orchestrator and load balancer.</td>
+</tr>
+</tbody></table>
+<h2 id="Deployment"><a href="#Deployment" class="headerlink" title="Deployment"></a>Deployment</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Service per container</td>
+<td>Packaging services consistently.</td>
+<td>One image per service; orchestrated by Kubernetes. See the <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes cheat sheet</a>.</td>
+</tr>
+<tr>
+<td>Serverless deployment</td>
+<td>Running event-driven services without servers.</td>
+<td>Lambda, Azure Functions, Cloud Run; mind cold starts and limits.</td>
+</tr>
+<tr>
+<td>Rolling deployment</td>
+<td>Updating without downtime.</td>
+<td>Replace instances gradually; both versions run together for a while.</td>
+</tr>
+<tr>
+<td>Blue-green deployment</td>
+<td>Instant switch and rollback.</td>
+<td>Two full environments; switch traffic at the load balancer. Costs double capacity briefly.</td>
+</tr>
+<tr>
+<td>Canary release</td>
+<td>Limiting the blast radius of a bad release.</td>
+<td>Send a small share of traffic to the new version and watch metrics.</td>
+</tr>
+<tr>
+<td>Feature flags</td>
+<td>Separating deployment from release.</td>
+<td>Turn features on per user or percentage; clean up old flags.</td>
+</tr>
+<tr>
+<td>Externalized configuration</td>
+<td>Different settings per environment without rebuilding.</td>
+<td>Environment variables, ConfigMaps, a config server; secrets in a secrets manager.</td>
+</tr>
+<tr>
+<td>Database migrations</td>
+<td>Schema changes during rolling deploys.</td>
+<td>Expand and contract: add new columns first, switch code, remove old columns later.</td>
+</tr>
+</tbody></table>
+<h2 id="Observability"><a href="#Observability" class="headerlink" title="Observability"></a>Observability</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Log aggregation</td>
+<td>Logs scattered across instances.</td>
+<td>Ship structured logs to one place. See <a href="/handbook/best-practices/logging-best-practices/">Logging Best Practices</a>.</td>
+</tr>
+<tr>
+<td>Correlation ID</td>
+<td>Following one request across services in logs.</td>
+<td>Generate at the edge, propagate in headers, log everywhere.</td>
+</tr>
+<tr>
+<td>Distributed tracing</td>
+<td>Finding which service made a request slow.</td>
+<td>OpenTelemetry traces with spans per hop.</td>
+</tr>
+<tr>
+<td>Application metrics</td>
+<td>Knowing whether services are healthy.</td>
+<td>RED metrics per service; SLOs with error budgets.</td>
+</tr>
+<tr>
+<td>Audit logging</td>
+<td>Recording who did what for compliance.</td>
+<td>Separate from debugging logs; tamper-evident storage.</td>
+</tr>
+</tbody></table>
+<h2 id="Security"><a href="#Security" class="headerlink" title="Security"></a>Security</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Problem it solves</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Access token at the gateway</td>
+<td>Authenticating once at the edge.</td>
+<td>The gateway validates the user token and forwards identity, often as a JWT.</td>
+</tr>
+<tr>
+<td>Token propagation or exchange</td>
+<td>Downstream services need the caller’s identity.</td>
+<td>Pass the token on, or exchange it for a narrower one (OAuth token exchange).</td>
+</tr>
+<tr>
+<td>Service-to-service authentication</td>
+<td>Trusting calls inside the network.</td>
+<td>mTLS through a service mesh, or client-credentials tokens.</td>
+</tr>
+<tr>
+<td>Per-service authorization</td>
+<td>The gateway can’t know every business rule.</td>
+<td>Each service checks permissions on its own data.</td>
+</tr>
+</tbody></table>
+<p>See the <a href="/handbook/cheat-sheets/security/">Security cheat sheet</a> for OAuth flows and token validation.</p>
+<h2 id="Testing"><a href="#Testing" class="headerlink" title="Testing"></a>Testing</h2><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What it covers</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unit tests</td>
+<td>One class or function.</td>
+<td>Fast, many of them.</td>
+</tr>
+<tr>
+<td>Component tests</td>
+<td>One service with its dependencies stubbed.</td>
+<td>Testcontainers for real databases and brokers.</td>
+</tr>
+<tr>
+<td>Contract tests</td>
+<td>The API agreement between consumer and provider.</td>
+<td>Replaces many slow end-to-end tests.</td>
+</tr>
+<tr>
+<td>Integration tests</td>
+<td>A service with real infrastructure.</td>
+<td></td>
+</tr>
+<tr>
+<td>End-to-end tests</td>
+<td>Several services together.</td>
+<td>Slow and brittle; keep a few for critical journeys.</td>
+</tr>
+</tbody></table>
+<h2 id="Anti-Patterns"><a href="#Anti-Patterns" class="headerlink" title="Anti-Patterns"></a>Anti-Patterns</h2><table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>What goes wrong</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Distributed monolith</td>
+<td>Services must be deployed together because they’re tightly coupled.</td>
+</tr>
+<tr>
+<td>Shared database</td>
+<td>Schema changes ripple across teams.</td>
+</tr>
+<tr>
+<td>Chatty services</td>
+<td>Many fine-grained synchronous calls per request add latency and failure points.</td>
+</tr>
+<tr>
+<td>Nano-services</td>
+<td>Services too small to justify their operational cost.</td>
+</tr>
+<tr>
+<td>Synchronous call chains</td>
+<td>A → B → C → D: availability multiplies down and latency adds up.</td>
+</tr>
+<tr>
+<td>Dual writes</td>
+<td>Writing to the database and a broker separately; one can fail.</td>
+</tr>
+<tr>
+<td>No ownership</td>
+<td>Services without a clear owning team decay.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Patterns"><a href="#Commonly-Confused-Patterns" class="headerlink" title="Commonly Confused Patterns"></a>Commonly Confused Patterns</h2><table>
+<thead>
+<tr>
+<th>Patterns</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Choreography &#x2F; orchestration</td>
+<td>Services react to each other’s events; a central orchestrator directs each step.</td>
+</tr>
+<tr>
+<td>Saga &#x2F; two-phase commit</td>
+<td>Local transactions with compensation, eventually consistent; atomic commit with locks across participants.</td>
+</tr>
+<tr>
+<td>Event &#x2F; command</td>
+<td>A fact that happened, for anyone; a request for one recipient to do something.</td>
+</tr>
+<tr>
+<td>Event sourcing &#x2F; CQRS</td>
+<td>Store state as events; separate read and write models. They’re often combined but independent.</td>
+</tr>
+<tr>
+<td>Outbox &#x2F; CDC</td>
+<td>The application writes events to a table; a tool reads the database log. Often combined: CDC relays the outbox.</td>
+</tr>
+<tr>
+<td>API gateway &#x2F; service mesh</td>
+<td>North-south traffic from clients; east-west traffic between services.</td>
+</tr>
+<tr>
+<td>API gateway &#x2F; BFF</td>
+<td>One shared entry point; one entry point per client type.</td>
+</tr>
+<tr>
+<td>Client-side &#x2F; server-side discovery</td>
+<td>The client picks an instance from a registry; a load balancer picks it.</td>
+</tr>
+<tr>
+<td>Circuit breaker &#x2F; retry</td>
+<td>Stops calling a failing service; tries the call again. Use them together carefully.</td>
+</tr>
+<tr>
+<td>Blue-green &#x2F; canary</td>
+<td>Switch all traffic at once; shift a small share first.</td>
+</tr>
+<tr>
+<td>Rolling &#x2F; blue-green</td>
+<td>Gradually replace instances; switch between two complete environments.</td>
+</tr>
+<tr>
+<td>Orchestration (Kubernetes) &#x2F; orchestration (saga)</td>
+<td>Scheduling containers; coordinating a business transaction.</td>
+</tr>
+<tr>
+<td>Microservices &#x2F; SOA</td>
+<td>Small, independently deployable services with their own data; larger services often integrated through an enterprise service bus.</td>
+</tr>
+</tbody></table>
+<p><a href="/handbook/best-practices/microservices-design-principles/">Microservices Design Principles</a> turns these patterns into design rules.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Decomposition"><span class="toc-text">Decomposition</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Data-Management"><span class="toc-text">Data Management</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Communication"><span class="toc-text">Communication</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Resilience"><span class="toc-text">Resilience</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deployment"><span class="toc-text">Deployment</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Observability"><span class="toc-text">Observability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Security"><span class="toc-text">Security</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Testing"><span class="toc-text">Testing</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Anti-Patterns"><span class="toc-text">Anti-Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Patterns"><span class="toc-text">Commonly Confused Patterns</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

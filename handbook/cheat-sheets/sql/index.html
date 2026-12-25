@@ -5,15 +5,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SQL | Andrewsy&#39;s Space</title>
-  <meta name="description" content="Join tables, group results, handle NULL and rank rows with window functions.">
+  <meta name="description" content="Review SQL&#39;s statement types, query execution order, joins, aggregation, subqueries, window functions and NULL rules, with the pairs that are easy to confuse.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="SQL">
 <meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/sql/index.html">
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
-<meta property="og:description" content="Join tables, group results, handle NULL and rank rows with window functions.">
+<meta property="og:description" content="Review SQL&#39;s statement types, query execution order, joins, aggregation, subqueries, window functions and NULL rules, with the pairs that are easy to confuse.">
 <meta property="og:locale" content="en_US">
-<meta property="article:published_time" content="2026-12-24T16:24:52.075Z">
-<meta property="article:modified_time" content="2025-01-01T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
   <link rel="icon" href="/fish.svg">
@@ -68,82 +68,514 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
     <h1>SQL</h1>
     
-    <div class="meta">Data &amp; Text &middot; Updated Jan 1, 2025</div>
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
     
     <div class="prose cheat-sheets">
-      <p>Cy hasn’t placed an order yet. Should the sales report show zero purchases or leave Cy out altogether? Let’s keep all three customers and see why <code>COUNT(*)</code> gives us the wrong answer here.</p>
+      <p>Why can’t you use a column alias in <code>WHERE</code>? Why does <code>COUNT(*)</code> give a different answer from <code>COUNT(id)</code>? This sheet covers the SQL language itself: each clause in one line, with a short example and the pairs that are easy to mix up. Examples use PostgreSQL syntax; most work unchanged in MySQL 8 and SQL Server.</p>
 
       
       
-      <h2 id="Try-a-query-without-creating-tables"><a href="#Try-a-query-without-creating-tables" class="headerlink" title="Try a query without creating tables"></a>Try a query without creating tables</h2><p>Run this in PostgreSQL. The two <code>VALUES</code> lists act as small tables for this statement only.</p>
-<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">WITH</span> customers(id, name) <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">VALUES</span> (<span class="number">1</span>, <span class="string">&#x27;Ada&#x27;</span>), (<span class="number">2</span>, <span class="string">&#x27;Ben&#x27;</span>), (<span class="number">3</span>, <span class="string">&#x27;Cy&#x27;</span>)</span><br><span class="line">), orders(id, customer_id, amount) <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">VALUES</span> (<span class="number">10</span>, <span class="number">1</span>, <span class="number">20</span>), (<span class="number">11</span>, <span class="number">1</span>, <span class="number">30</span>), (<span class="number">12</span>, <span class="number">2</span>, <span class="number">15</span>)</span><br><span class="line">)</span><br><span class="line"><span class="keyword">SELECT</span> c.name, <span class="built_in">COUNT</span>(o.id) <span class="keyword">AS</span> purchases,</span><br><span class="line">       <span class="built_in">COALESCE</span>(<span class="built_in">SUM</span>(o.amount), <span class="number">0</span>) <span class="keyword">AS</span> total</span><br><span class="line"><span class="keyword">FROM</span> customers c</span><br><span class="line"><span class="keyword">LEFT</span> <span class="keyword">JOIN</span> orders o <span class="keyword">ON</span> o.customer_id <span class="operator">=</span> c.id</span><br><span class="line"><span class="keyword">GROUP</span> <span class="keyword">BY</span> c.id, c.name</span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> total <span class="keyword">DESC</span>, c.id;</span><br></pre></td></tr></table></figure>
-
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Relation (table)</td>
+<td>A set of rows with the same columns.</td>
+<td>Rows have no guaranteed order; only <code>ORDER BY</code> sorts results.</td>
+</tr>
+<tr>
+<td>Primary key</td>
+<td>Column(s) that uniquely identify a row.</td>
+<td>Unique and not null. Usually backed by an index.</td>
+</tr>
+<tr>
+<td>Foreign key</td>
+<td>Column(s) referencing a primary or unique key in another table.</td>
+<td>Enforces referential integrity. <code>ON DELETE CASCADE</code> deletes child rows too.</td>
+</tr>
+<tr>
+<td>Constraint</td>
+<td>Rule enforced by the database: <code>NOT NULL</code>, <code>UNIQUE</code>, <code>CHECK</code>, <code>PRIMARY KEY</code>, <code>FOREIGN KEY</code>.</td>
+<td>Rules in the schema can’t be bypassed by an application bug.</td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>A missing or unknown value.</td>
+<td><code>NULL = NULL</code> is unknown, not true. Use <code>IS NULL</code> and <code>IS DISTINCT FROM</code>.</td>
+</tr>
+<tr>
+<td>Three-valued logic</td>
+<td>Conditions evaluate to true, false or unknown.</td>
+<td><code>WHERE</code> keeps only true rows, so comparisons with NULL silently drop rows.</td>
+</tr>
+<tr>
+<td>View</td>
+<td>A saved query that behaves like a table.</td>
+<td>Materialized views store the result and need refreshing.</td>
+</tr>
+<tr>
+<td>Index</td>
+<td>A data structure that speeds up lookups at the cost of slower writes.</td>
+<td>B-tree indexes serve equality and range lookups. A composite index on <code>(a, b)</code> helps queries on <code>a</code> or on <code>a</code> and <code>b</code>, not on <code>b</code> alone.</td>
+</tr>
+<tr>
+<td>Transaction</td>
+<td>A group of statements that succeed or fail together.</td>
+<td>See <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> and <a href="/handbook/concepts/isolation-levels/">isolation levels</a>.</td>
+</tr>
+<tr>
+<td>Normalization</td>
+<td>Organizing tables to remove redundancy: 1NF, 2NF, 3NF.</td>
+<td>Denormalize deliberately for read performance.</td>
+</tr>
+</tbody></table>
+<h2 id="Statement-Types"><a href="#Statement-Types" class="headerlink" title="Statement Types"></a>Statement Types</h2><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Statements</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>DDL (Data Definition)</td>
+<td><code>CREATE</code>, <code>ALTER</code>, <code>DROP</code>, <code>TRUNCATE</code></td>
+<td>Define and change schema objects.</td>
+</tr>
+<tr>
+<td>DML (Data Manipulation)</td>
+<td><code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>MERGE</code></td>
+<td>Read and change data.</td>
+</tr>
+<tr>
+<td>DCL (Data Control)</td>
+<td><code>GRANT</code>, <code>REVOKE</code></td>
+<td>Manage permissions.</td>
+</tr>
+<tr>
+<td>TCL (Transaction Control)</td>
+<td><code>BEGIN</code>, <code>COMMIT</code>, <code>ROLLBACK</code>, <code>SAVEPOINT</code></td>
+<td>Group statements into transactions.</td>
+</tr>
+</tbody></table>
+<h2 id="Logical-Query-Order"><a href="#Logical-Query-Order" class="headerlink" title="Logical Query Order"></a>Logical Query Order</h2><p>You write <code>SELECT</code> first, but the database evaluates the clauses in this logical order:</p>
 <table>
 <thead>
 <tr>
-<th>name</th>
-<th align="right">purchases</th>
-<th align="right">total</th>
+<th>Step</th>
+<th>Clause</th>
+<th>What happens</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Ada</td>
-<td align="right">2</td>
-<td align="right">50</td>
+<td>1</td>
+<td><code>FROM</code> and <code>JOIN</code></td>
+<td>Build the combined set of rows.</td>
 </tr>
 <tr>
-<td>Ben</td>
-<td align="right">1</td>
-<td align="right">15</td>
+<td>2</td>
+<td><code>WHERE</code></td>
+<td>Filter individual rows.</td>
 </tr>
 <tr>
-<td>Cy</td>
-<td align="right">0</td>
-<td align="right">0</td>
+<td>3</td>
+<td><code>GROUP BY</code></td>
+<td>Group the remaining rows.</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>HAVING</code></td>
+<td>Filter groups.</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>SELECT</code></td>
+<td>Compute expressions, aliases and window functions.</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>DISTINCT</code></td>
+<td>Remove duplicate result rows.</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>ORDER BY</code></td>
+<td>Sort; aliases from <code>SELECT</code> are available here.</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>LIMIT</code> &#x2F; <code>OFFSET</code></td>
+<td>Return a slice of the result.</td>
 </tr>
 </tbody></table>
-<p>Try replacing <code>COUNT(o.id)</code> with <code>COUNT(*)</code>. Cy now has one purchase! The <code>LEFT JOIN</code> keeps a row for Cy, but the order ID is <code>NULL</code>. <code>COUNT(*)</code> counts that row and <code>COUNT(o.id)</code> skips it.</p>
-<p>To count only orders above 20, add <code>AND o.amount &gt; 20</code> to <code>ON</code>. Ben and Cy should both show zero. Put the same condition in <code>WHERE</code> and only Ada remains.</p>
-<h2 id="Choose-the-clause"><a href="#Choose-the-clause" class="headerlink" title="Choose the clause"></a>Choose the clause</h2><table>
+<p>That’s why <code>WHERE</code> can’t see a <code>SELECT</code> alias or an aggregate, while <code>ORDER BY</code> can. The optimizer may physically run things in another order, but the result must match this logical order.</p>
+<h2 id="Joins"><a href="#Joins" class="headerlink" title="Joins"></a>Joins</h2><table>
 <thead>
 <tr>
-<th>Goal</th>
-<th>Fragment</th>
+<th>Join</th>
+<th>Returns</th>
+<th>Example</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Match only rows present on both sides</td>
-<td><code>INNER JOIN orders o ON o.customer_id = c.id</code></td>
+<td><code>INNER JOIN</code></td>
+<td>Only rows with a match on both sides.</td>
+<td><code>FROM orders o JOIN customers c ON c.id = o.customer_id</code></td>
 </tr>
 <tr>
-<td>Filter before grouping</td>
-<td><code>WHERE amount &gt;= 20</code></td>
+<td><code>LEFT JOIN</code></td>
+<td>All left rows; NULLs where the right side has no match.</td>
+<td>Customers including those with no orders.</td>
 </tr>
 <tr>
-<td>Find missing values</td>
-<td><code>WHERE amount IS NULL</code></td>
+<td><code>RIGHT JOIN</code></td>
+<td>All right rows; usually rewritten as a <code>LEFT JOIN</code>.</td>
+<td></td>
 </tr>
 <tr>
-<td>Filter groups</td>
-<td><code>HAVING SUM(amount) &gt; 25</code></td>
+<td><code>FULL OUTER JOIN</code></td>
+<td>All rows from both sides.</td>
+<td>Reconciling two lists. MySQL doesn’t support it directly.</td>
 </tr>
 <tr>
-<td>Get a stable top ten</td>
-<td><code>ORDER BY amount DESC, id LIMIT 10</code></td>
+<td><code>CROSS JOIN</code></td>
+<td>Every combination of rows.</td>
+<td>Generating a calendar for every store.</td>
 </tr>
 <tr>
-<td>Remove duplicate customer IDs</td>
-<td><code>SELECT DISTINCT customer_id FROM orders</code></td>
+<td>Self join</td>
+<td>A table joined to itself.</td>
+<td>Employees and their managers.</td>
+</tr>
+<tr>
+<td>Semi join</td>
+<td>Left rows that have a match, without duplicating them.</td>
+<td><code>WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)</code></td>
+</tr>
+<tr>
+<td>Anti join</td>
+<td>Left rows without a match.</td>
+<td><code>WHERE NOT EXISTS (...)</code>, or <code>LEFT JOIN ... WHERE o.id IS NULL</code></td>
 </tr>
 </tbody></table>
-<h2 id="Keep-the-largest-order-per-customer"><a href="#Keep-the-largest-order-per-customer" class="headerlink" title="Keep the largest order per customer"></a>Keep the largest order per customer</h2><figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">WITH</span> orders(id, customer_id, amount) <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">VALUES</span> (<span class="number">10</span>, <span class="number">1</span>, <span class="number">20</span>), (<span class="number">11</span>, <span class="number">1</span>, <span class="number">30</span>), (<span class="number">12</span>, <span class="number">2</span>, <span class="number">15</span>)</span><br><span class="line">), ranked <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">SELECT</span> <span class="operator">*</span>, <span class="built_in">ROW_NUMBER</span>() <span class="keyword">OVER</span> (</span><br><span class="line">    <span class="keyword">PARTITION</span> <span class="keyword">BY</span> customer_id <span class="keyword">ORDER</span> <span class="keyword">BY</span> amount <span class="keyword">DESC</span>, id</span><br><span class="line">  ) <span class="keyword">AS</span> position</span><br><span class="line">  <span class="keyword">FROM</span> orders</span><br><span class="line">)</span><br><span class="line"><span class="keyword">SELECT</span> <span class="operator">*</span> <span class="keyword">FROM</span> ranked <span class="keyword">WHERE</span> position <span class="operator">=</span> <span class="number">1</span> <span class="keyword">ORDER</span> <span class="keyword">BY</span> customer_id;</span><br></pre></td></tr></table></figure>
+<p>With a <code>LEFT JOIN</code>, a condition on the right table in <code>ON</code> keeps unmatched left rows; the same condition in <code>WHERE</code> removes them and turns it into an inner join.</p>
+<h2 id="Aggregation"><a href="#Aggregation" class="headerlink" title="Aggregation"></a>Aggregation</h2><table>
+<thead>
+<tr>
+<th>Function or clause</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>COUNT(*)</code></td>
+<td>Counts rows.</td>
+<td>Counts rows even if every column is NULL.</td>
+</tr>
+<tr>
+<td><code>COUNT(col)</code></td>
+<td>Counts non-NULL values.</td>
+<td>After a <code>LEFT JOIN</code>, use <code>COUNT(o.id)</code> to count real matches.</td>
+</tr>
+<tr>
+<td><code>COUNT(DISTINCT col)</code></td>
+<td>Counts unique non-NULL values.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>SUM</code>, <code>AVG</code>, <code>MIN</code>, <code>MAX</code></td>
+<td>Aggregate values.</td>
+<td>Ignore NULLs. <code>SUM</code> of no rows is NULL; wrap it in <code>COALESCE(..., 0)</code>.</td>
+</tr>
+<tr>
+<td><code>GROUP BY</code></td>
+<td>One result row per group.</td>
+<td>Every selected column must be grouped or aggregated.</td>
+</tr>
+<tr>
+<td><code>HAVING</code></td>
+<td>Filters groups after aggregation.</td>
+<td><code>HAVING SUM(amount) &gt; 100</code></td>
+</tr>
+<tr>
+<td><code>FILTER</code> &#x2F; <code>CASE</code></td>
+<td>Conditional aggregation.</td>
+<td><code>COUNT(*) FILTER (WHERE status = &#39;paid&#39;)</code> or <code>SUM(CASE WHEN ... THEN 1 ELSE 0 END)</code></td>
+</tr>
+<tr>
+<td><code>ROLLUP</code>, <code>CUBE</code>, <code>GROUPING SETS</code></td>
+<td>Subtotals and grand totals in one query.</td>
+<td></td>
+</tr>
+</tbody></table>
+<h2 id="Subqueries-and-CTEs"><a href="#Subqueries-and-CTEs" class="headerlink" title="Subqueries and CTEs"></a>Subqueries and CTEs</h2><table>
+<thead>
+<tr>
+<th>Form</th>
+<th>What it is</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Scalar subquery</td>
+<td>Returns one value.</td>
+<td><code>SELECT name, (SELECT MAX(amount) FROM orders) AS top FROM customers</code></td>
+</tr>
+<tr>
+<td><code>IN</code> subquery</td>
+<td>Compares with a list.</td>
+<td><code>WHERE id IN (SELECT customer_id FROM orders)</code></td>
+</tr>
+<tr>
+<td>Correlated subquery</td>
+<td>References the outer row; conceptually runs once per row.</td>
+<td><code>WHERE amount &gt; (SELECT AVG(amount) FROM orders o2 WHERE o2.customer_id = o.customer_id)</code></td>
+</tr>
+<tr>
+<td>Derived table</td>
+<td>A subquery in <code>FROM</code>.</td>
+<td><code>FROM (SELECT ...) AS t</code></td>
+</tr>
+<tr>
+<td>CTE</td>
+<td>A named subquery with <code>WITH</code>.</td>
+<td>Improves readability; can be referenced several times.</td>
+</tr>
+<tr>
+<td>Recursive CTE</td>
+<td>A CTE that references itself.</td>
+<td>Org charts, category trees and bills of materials.</td>
+</tr>
+</tbody></table>
+<p><code>NOT IN</code> with a subquery that returns any NULL yields no rows. Prefer <code>NOT EXISTS</code>.</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">WITH</span> <span class="keyword">RECURSIVE</span> reports <span class="keyword">AS</span> (</span><br><span class="line">  <span class="keyword">SELECT</span> id, name, manager_id, <span class="number">1</span> <span class="keyword">AS</span> depth <span class="keyword">FROM</span> employees <span class="keyword">WHERE</span> id <span class="operator">=</span> <span class="number">1</span></span><br><span class="line">  <span class="keyword">UNION</span> <span class="keyword">ALL</span></span><br><span class="line">  <span class="keyword">SELECT</span> e.id, e.name, e.manager_id, r.depth <span class="operator">+</span> <span class="number">1</span></span><br><span class="line">  <span class="keyword">FROM</span> employees e <span class="keyword">JOIN</span> reports r <span class="keyword">ON</span> e.manager_id <span class="operator">=</span> r.id</span><br><span class="line">)</span><br><span class="line"><span class="keyword">SELECT</span> <span class="operator">*</span> <span class="keyword">FROM</span> reports;</span><br></pre></td></tr></table></figure>
 
-<p>You’ll get orders 11 and 12. If Ada places another order for 30, the smaller ID wins the tie. To show both orders, use <code>RANK()</code> and order the window by amount alone.</p>
-<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/sql-select.html">PostgreSQL SELECT reference</a></p>
+<h2 id="Window-Functions"><a href="#Window-Functions" class="headerlink" title="Window Functions"></a>Window Functions</h2><p>A window function computes a value across related rows while keeping every row, unlike <code>GROUP BY</code>, which collapses them.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>What it returns</th>
+<th>Example use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ROW_NUMBER()</code></td>
+<td>1, 2, 3, … with no ties.</td>
+<td>Latest order per customer.</td>
+</tr>
+<tr>
+<td><code>RANK()</code></td>
+<td>Ties share a rank, then the next rank is skipped: 1, 1, 3.</td>
+<td>Competition rankings.</td>
+</tr>
+<tr>
+<td><code>DENSE_RANK()</code></td>
+<td>Ties share a rank with no gaps: 1, 1, 2.</td>
+<td>Top-N distinct salaries.</td>
+</tr>
+<tr>
+<td><code>NTILE(n)</code></td>
+<td>Bucket number from 1 to n.</td>
+<td>Quartiles.</td>
+</tr>
+<tr>
+<td><code>LAG()</code> &#x2F; <code>LEAD()</code></td>
+<td>Value from the previous or next row.</td>
+<td>Month-over-month change.</td>
+</tr>
+<tr>
+<td><code>FIRST_VALUE()</code> &#x2F; <code>LAST_VALUE()</code></td>
+<td>First or last value in the frame.</td>
+<td><code>LAST_VALUE</code> needs a frame ending at <code>UNBOUNDED FOLLOWING</code>.</td>
+</tr>
+<tr>
+<td><code>SUM() OVER (...)</code></td>
+<td>Running or partitioned totals.</td>
+<td>Running balance.</td>
+</tr>
+</tbody></table>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> customer_id, id, amount,</span><br><span class="line">       <span class="built_in">ROW_NUMBER</span>() <span class="keyword">OVER</span> (<span class="keyword">PARTITION</span> <span class="keyword">BY</span> customer_id <span class="keyword">ORDER</span> <span class="keyword">BY</span> amount <span class="keyword">DESC</span>, id) <span class="keyword">AS</span> rn,</span><br><span class="line">       <span class="built_in">SUM</span>(amount)  <span class="keyword">OVER</span> (<span class="keyword">PARTITION</span> <span class="keyword">BY</span> customer_id <span class="keyword">ORDER</span> <span class="keyword">BY</span> id</span><br><span class="line">                          <span class="keyword">ROWS</span> <span class="keyword">BETWEEN</span> UNBOUNDED PRECEDING <span class="keyword">AND</span> <span class="keyword">CURRENT</span> <span class="type">ROW</span>) <span class="keyword">AS</span> running_total</span><br><span class="line"><span class="keyword">FROM</span> orders;</span><br></pre></td></tr></table></figure>
+
+<p><code>PARTITION BY</code> splits rows into groups, <code>ORDER BY</code> orders them inside each group, and the frame (<code>ROWS</code> or <code>RANGE</code>) picks which rows feed the calculation. Window functions can’t be used in <code>WHERE</code>; filter on them in an outer query or CTE.</p>
+<h2 id="Set-Operations-and-Changing-Data"><a href="#Set-Operations-and-Changing-Data" class="headerlink" title="Set Operations and Changing Data"></a>Set Operations and Changing Data</h2><table>
+<thead>
+<tr>
+<th>Statement</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>UNION</code></td>
+<td>Combines results and removes duplicates.</td>
+<td>Sorts or hashes to deduplicate, so it’s slower.</td>
+</tr>
+<tr>
+<td><code>UNION ALL</code></td>
+<td>Combines results and keeps duplicates.</td>
+<td>Use it when duplicates are impossible or wanted.</td>
+</tr>
+<tr>
+<td><code>INTERSECT</code> &#x2F; <code>EXCEPT</code></td>
+<td>Rows in both results; rows in the first but not the second.</td>
+<td>Oracle calls <code>EXCEPT</code> <code>MINUS</code>.</td>
+</tr>
+<tr>
+<td><code>INSERT ... SELECT</code></td>
+<td>Inserts the rows a query returns.</td>
+<td></td>
+</tr>
+<tr>
+<td>Upsert</td>
+<td>Insert or update on conflict.</td>
+<td>PostgreSQL: <code>ON CONFLICT (id) DO UPDATE</code>; MySQL: <code>ON DUPLICATE KEY UPDATE</code>; standard: <code>MERGE</code>.</td>
+</tr>
+<tr>
+<td><code>UPDATE ... FROM</code> &#x2F; <code>DELETE ... USING</code></td>
+<td>Change rows based on a join.</td>
+<td>Syntax differs between databases.</td>
+</tr>
+<tr>
+<td><code>RETURNING</code></td>
+<td>Returns the changed rows.</td>
+<td>PostgreSQL; SQL Server uses <code>OUTPUT</code>.</td>
+</tr>
+</tbody></table>
+<h2 id="Useful-Functions"><a href="#Useful-Functions" class="headerlink" title="Useful Functions"></a>Useful Functions</h2><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Function</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Replace NULL</td>
+<td><code>COALESCE(a, b, 0)</code></td>
+</tr>
+<tr>
+<td>NULL when values match</td>
+<td><code>NULLIF(divisor, 0)</code>, which avoids division by zero</td>
+</tr>
+<tr>
+<td>Conditional value</td>
+<td><code>CASE WHEN amount &gt; 100 THEN &#39;large&#39; ELSE &#39;small&#39; END</code></td>
+</tr>
+<tr>
+<td>Convert types</td>
+<td><code>CAST(price AS numeric(10,2))</code></td>
+</tr>
+<tr>
+<td>Pattern match</td>
+<td><code>LIKE &#39;abc%&#39;</code>, <code>ILIKE</code> (PostgreSQL, case-insensitive)</td>
+</tr>
+<tr>
+<td>Dates</td>
+<td><code>CURRENT_DATE</code>, <code>DATE_TRUNC(&#39;month&#39;, created_at)</code>, <code>created_at + INTERVAL &#39;7 days&#39;</code></td>
+</tr>
+<tr>
+<td>Strings</td>
+<td><code>CONCAT</code>, <code>LOWER</code>, <code>TRIM</code>, <code>SUBSTRING</code>, <code>STRING_AGG(name, &#39;, &#39;)</code></td>
+</tr>
+</tbody></table>
+<h2 id="Query-Performance-Basics"><a href="#Query-Performance-Basics" class="headerlink" title="Query Performance Basics"></a>Query Performance Basics</h2><table>
+<thead>
+<tr>
+<th>Practice</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read the plan with <code>EXPLAIN ANALYZE</code></td>
+<td>Shows scans, joins, estimated versus actual rows, and time.</td>
+</tr>
+<tr>
+<td>Avoid functions on indexed columns in <code>WHERE</code></td>
+<td><code>WHERE DATE(created_at) = ...</code> can’t use a plain index; use a range instead.</td>
+</tr>
+<tr>
+<td>Select only the columns you need</td>
+<td>Less I&#x2F;O, and index-only scans become possible.</td>
+</tr>
+<tr>
+<td>Paginate with keysets</td>
+<td><code>WHERE id &gt; :last ORDER BY id LIMIT 20</code> stays fast; large <code>OFFSET</code> values scan every skipped row.</td>
+</tr>
+<tr>
+<td>Avoid N+1 queries</td>
+<td>Fetch related rows with one join or <code>IN</code> list instead of one query per row.</td>
+</tr>
+<tr>
+<td>Use parameters</td>
+<td>Prevents SQL injection and lets the database reuse plans.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>WHERE</code> &#x2F; <code>HAVING</code></td>
+<td>Filters rows before grouping; filters groups after aggregation.</td>
+</tr>
+<tr>
+<td><code>COUNT(*)</code> &#x2F; <code>COUNT(col)</code></td>
+<td>Counts rows; counts non-NULL values.</td>
+</tr>
+<tr>
+<td><code>UNION</code> &#x2F; <code>UNION ALL</code></td>
+<td>Removes duplicates; keeps them and is faster.</td>
+</tr>
+<tr>
+<td><code>IN</code> &#x2F; <code>EXISTS</code></td>
+<td>Compares with a list of values; checks whether a matching row exists and handles NULLs safely in <code>NOT EXISTS</code>.</td>
+</tr>
+<tr>
+<td><code>DELETE</code> &#x2F; <code>TRUNCATE</code> &#x2F; <code>DROP</code></td>
+<td>Removes chosen rows and can be filtered; removes all rows quickly; removes the table itself.</td>
+</tr>
+<tr>
+<td><code>ROW_NUMBER</code> &#x2F; <code>RANK</code> &#x2F; <code>DENSE_RANK</code></td>
+<td>No ties; ties with gaps; ties without gaps.</td>
+</tr>
+<tr>
+<td><code>GROUP BY</code> &#x2F; window function</td>
+<td>Collapses rows into groups; keeps every row and adds a computed column.</td>
+</tr>
+<tr>
+<td><code>ON</code> &#x2F; <code>WHERE</code> in a <code>LEFT JOIN</code></td>
+<td>Condition applied while matching, keeping unmatched left rows; filter after the join, removing them.</td>
+</tr>
+<tr>
+<td>Subquery &#x2F; CTE</td>
+<td>Inline; named and reusable within the statement, and can be recursive.</td>
+</tr>
+<tr>
+<td>View &#x2F; materialized view</td>
+<td>Runs the query each time; stores the result until refreshed.</td>
+</tr>
+<tr>
+<td>Primary key &#x2F; unique key</td>
+<td>One per table and not null; many per table, and nulls are usually allowed.</td>
+</tr>
+<tr>
+<td><code>CHAR</code> &#x2F; <code>VARCHAR</code></td>
+<td>Fixed length, padded; variable length.</td>
+</tr>
+</tbody></table>
+<p>The <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/sql-select.html">PostgreSQL SELECT reference</a> documents every clause in detail.</p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Try-a-query-without-creating-tables"><span class="toc-text">Try a query without creating tables</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Choose-the-clause"><span class="toc-text">Choose the clause</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Keep-the-largest-order-per-customer"><span class="toc-text">Keep the largest order per customer</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Statement-Types"><span class="toc-text">Statement Types</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Logical-Query-Order"><span class="toc-text">Logical Query Order</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Joins"><span class="toc-text">Joins</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Aggregation"><span class="toc-text">Aggregation</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Subqueries-and-CTEs"><span class="toc-text">Subqueries and CTEs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Window-Functions"><span class="toc-text">Window Functions</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Set-Operations-and-Changing-Data"><span class="toc-text">Set Operations and Changing Data</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Useful-Functions"><span class="toc-text">Useful Functions</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Query-Performance-Basics"><span class="toc-text">Query Performance Basics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

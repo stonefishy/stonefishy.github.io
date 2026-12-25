@@ -1,0 +1,686 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI and LLMs | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review how large language models work, prompting, RAG, fine-tuning, agents and MCP, evaluation, serving and AI security, with the pairs that are easy to confuse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AI and LLMs">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/ai-llm/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review how large language models work, prompting, RAG, fine-tuning, agents and MCP, evaluation, serving and AI security, with the pairs that are easy to confuse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.129Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>AI and LLMs</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>Why does the same prompt give different answers? When should you reach for RAG instead of fine-tuning? This sheet explains the concepts behind building with large language models, one line each, with links to deeper Handbook entries. It avoids specific model rankings, which change monthly; see the <a href="/ai-leaderboard/">AI Model Leaderboard</a> for current numbers.</p>
+
+      
+      
+      <h2 id="Machine-Learning-Basics"><a href="#Machine-Learning-Basics" class="headerlink" title="Machine Learning Basics"></a>Machine Learning Basics</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Supervised learning</td>
+<td>Learning from labelled examples.</td>
+<td>Classification and regression.</td>
+</tr>
+<tr>
+<td>Unsupervised learning</td>
+<td>Finding structure in unlabelled data.</td>
+<td>Clustering, dimensionality reduction.</td>
+</tr>
+<tr>
+<td>Reinforcement learning</td>
+<td>Learning by trial, error and reward.</td>
+<td>Used to align LLMs with preferences and to train reasoning.</td>
+</tr>
+<tr>
+<td>Training vs inference</td>
+<td>Adjusting model weights; using a trained model to predict.</td>
+<td>Training is expensive and rare; inference happens on every request.</td>
+</tr>
+<tr>
+<td>Overfitting</td>
+<td>The model memorizes training data and fails on new data.</td>
+<td>Detect with a held-out validation set.</td>
+</tr>
+<tr>
+<td>Precision &#x2F; recall</td>
+<td>Share of predicted positives that are right; share of real positives found.</td>
+<td>F1 is their harmonic mean. Trade one against the other with the threshold.</td>
+</tr>
+<tr>
+<td>Neural network</td>
+<td>Layers of weighted connections learned with gradient descent and backpropagation.</td>
+<td>Deep learning means many layers.</td>
+</tr>
+</tbody></table>
+<h2 id="How-LLMs-Work"><a href="#How-LLMs-Work" class="headerlink" title="How LLMs Work"></a>How LLMs Work</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Large language model (LLM)</td>
+<td>A neural network trained to predict the next token on vast amounts of text.</td>
+<td>Generates text one token at a time.</td>
+</tr>
+<tr>
+<td>Transformer</td>
+<td>The architecture behind modern LLMs, built on self-attention.</td>
+<td>Processes all tokens in parallel during training.</td>
+</tr>
+<tr>
+<td>Self-attention</td>
+<td>Each token weighs how relevant every other token is.</td>
+<td>Lets the model use context; cost grows with sequence length.</td>
+</tr>
+<tr>
+<td>Token</td>
+<td>A chunk of text the model reads and writes, often part of a word.</td>
+<td>Pricing and limits are counted in tokens; roughly 0.75 English words per token.</td>
+</tr>
+<tr>
+<td>Tokenizer</td>
+<td>Splits text into token IDs.</td>
+<td>Different models use different tokenizers.</td>
+</tr>
+<tr>
+<td>Context window</td>
+<td>Maximum tokens of input plus output in one request.</td>
+<td>Long contexts cost more and models may miss details in the middle.</td>
+</tr>
+<tr>
+<td>Parameters (weights)</td>
+<td>The learned numbers in the network.</td>
+<td>More parameters usually means more capability and higher serving cost.</td>
+</tr>
+<tr>
+<td>Pretraining</td>
+<td>Next-token prediction on huge text and code corpora.</td>
+<td>Gives broad knowledge with a cutoff date.</td>
+</tr>
+<tr>
+<td>Instruction tuning</td>
+<td>Fine-tuning on instruction-response pairs.</td>
+<td>Turns a text predictor into an assistant.</td>
+</tr>
+<tr>
+<td>RLHF &#x2F; DPO</td>
+<td>Aligning outputs with human preferences.</td>
+<td>Reward model plus reinforcement learning, or direct preference optimization.</td>
+</tr>
+<tr>
+<td>Reasoning models</td>
+<td>Models trained to produce intermediate reasoning before answering.</td>
+<td>Better at maths, code and planning; slower and more tokens.</td>
+</tr>
+<tr>
+<td>Multimodal models</td>
+<td>Accept or produce images, audio or video as well as text.</td>
+<td></td>
+</tr>
+<tr>
+<td>Mixture of experts (MoE)</td>
+<td>Only some expert sub-networks run for each token.</td>
+<td>Large total parameters with lower compute per token.</td>
+</tr>
+<tr>
+<td>Open-weight vs closed models</td>
+<td>Weights you can download and host; models available only through an API.</td>
+<td>Trade control and data residency against convenience and frontier capability.</td>
+</tr>
+</tbody></table>
+<h2 id="Generation-Settings"><a href="#Generation-Settings" class="headerlink" title="Generation Settings"></a>Generation Settings</h2><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Temperature</td>
+<td>Scales randomness when sampling the next token.</td>
+<td>Low for factual or structured tasks; higher for creative writing.</td>
+</tr>
+<tr>
+<td>Top-p (nucleus sampling)</td>
+<td>Samples only from tokens covering probability mass p.</td>
+<td>Usually tune temperature or top-p, not both.</td>
+</tr>
+<tr>
+<td>Max tokens</td>
+<td>Caps output length.</td>
+<td>Output tokens usually cost more than input tokens.</td>
+</tr>
+<tr>
+<td>Stop sequences</td>
+<td>Strings that end generation.</td>
+<td></td>
+</tr>
+<tr>
+<td>Seed</td>
+<td>Requests repeatable sampling where supported.</td>
+<td>Even at temperature 0, outputs aren’t guaranteed identical.</td>
+</tr>
+<tr>
+<td>Structured output</td>
+<td>Constrains output to a JSON schema.</td>
+<td>More reliable than asking for JSON in the prompt.</td>
+</tr>
+<tr>
+<td>Streaming</td>
+<td>Returns tokens as they’re generated.</td>
+<td>Better perceived latency; measure time to first token.</td>
+</tr>
+</tbody></table>
+<h2 id="Prompting"><a href="#Prompting" class="headerlink" title="Prompting"></a>Prompting</h2><table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>System prompt</td>
+<td>Instructions that frame the whole conversation.</td>
+<td>Role, rules, tone and output format.</td>
+</tr>
+<tr>
+<td>Zero-shot</td>
+<td>Just the instruction.</td>
+<td>Enough for many tasks with capable models.</td>
+</tr>
+<tr>
+<td>Few-shot</td>
+<td>Include worked examples.</td>
+<td>Shows format and edge cases; examples can bias outputs.</td>
+</tr>
+<tr>
+<td>Chain of thought</td>
+<td>Ask the model to reason step by step.</td>
+<td>Helps non-reasoning models; reasoning models do it internally.</td>
+</tr>
+<tr>
+<td>Prompt chaining</td>
+<td>Split a task into several model calls.</td>
+<td>Easier to test and debug each step.</td>
+</tr>
+<tr>
+<td>Delimiters and structure</td>
+<td>Separate instructions from data with tags or headings.</td>
+<td>Reduces confusion and some injection risk.</td>
+</tr>
+<tr>
+<td>Prompt caching</td>
+<td>Reuse a long, unchanged prompt prefix.</td>
+<td>Put static content first to lower cost and latency.</td>
+</tr>
+</tbody></table>
+<p>See <a href="/handbook/best-practices/prompt-engineering-patterns/">Prompt Engineering Patterns</a>.</p>
+<h2 id="Retrieval-Augmented-Generation-RAG"><a href="#Retrieval-Augmented-Generation-RAG" class="headerlink" title="Retrieval-Augmented Generation (RAG)"></a>Retrieval-Augmented Generation (RAG)</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RAG</td>
+<td>Retrieve relevant documents and put them in the prompt.</td>
+<td>Grounds answers in your data and allows citations. See <a href="/handbook/glossary/rag/">RAG</a>.</td>
+</tr>
+<tr>
+<td>Embedding</td>
+<td>A vector that captures meaning; similar texts have nearby vectors.</td>
+<td>Produced by an embedding model; store with the source text.</td>
+</tr>
+<tr>
+<td>Chunking</td>
+<td>Splitting documents into pieces before embedding.</td>
+<td>By headings or semantic units with some overlap; chunk size drives quality.</td>
+</tr>
+<tr>
+<td>Vector database</td>
+<td>Stores embeddings for approximate nearest-neighbour search.</td>
+<td>HNSW and IVF indexes. See <a href="/handbook/concepts/vector-database/">Vector Database</a>.</td>
+</tr>
+<tr>
+<td>Similarity metric</td>
+<td>Cosine similarity, dot product or Euclidean distance.</td>
+<td>Use the metric the embedding model was trained for.</td>
+</tr>
+<tr>
+<td>Hybrid search</td>
+<td>Combines keyword (BM25) and vector search.</td>
+<td>Catches exact terms such as product codes that vectors miss.</td>
+</tr>
+<tr>
+<td>Reranking</td>
+<td>A cross-encoder rescores the top results.</td>
+<td>Improves precision before filling the context.</td>
+</tr>
+<tr>
+<td>Query rewriting</td>
+<td>Rephrases or expands the user question before retrieval.</td>
+<td>Helps vague or conversational questions.</td>
+</tr>
+<tr>
+<td>Metadata filtering</td>
+<td>Restricts search by tenant, date or permissions.</td>
+<td>Essential for access control in multi-tenant RAG.</td>
+</tr>
+<tr>
+<td>GraphRAG</td>
+<td>Retrieval over a knowledge graph of entities and relations.</td>
+<td>Helps questions that span many documents.</td>
+</tr>
+</tbody></table>
+<h2 id="Adapting-Models"><a href="#Adapting-Models" class="headerlink" title="Adapting Models"></a>Adapting Models</h2><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>What it is</th>
+<th>When to use it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Prompting</td>
+<td>Instructions and examples only.</td>
+<td>Always start here.</td>
+</tr>
+<tr>
+<td>RAG</td>
+<td>Supplies fresh or private knowledge at query time.</td>
+<td>Knowledge that changes or must be cited.</td>
+</tr>
+<tr>
+<td>Fine-tuning</td>
+<td>Further training on your examples.</td>
+<td>Consistent style, format or a narrow task; not for adding fast-changing facts.</td>
+</tr>
+<tr>
+<td>LoRA &#x2F; QLoRA</td>
+<td>Trains small adapter matrices instead of all weights; QLoRA on a quantized base.</td>
+<td>Cheap fine-tuning on modest GPUs.</td>
+</tr>
+<tr>
+<td>Distillation</td>
+<td>Trains a small model to imitate a larger one.</td>
+<td>Lower cost and latency for a specific task.</td>
+</tr>
+</tbody></table>
+<p>See <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG vs Fine-Tuning</a>.</p>
+<h2 id="Agents-and-Tools"><a href="#Agents-and-Tools" class="headerlink" title="Agents and Tools"></a>Agents and Tools</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tool (function) calling</td>
+<td>The model returns a structured request to call a function you defined.</td>
+<td>Your code runs the tool and sends the result back.</td>
+</tr>
+<tr>
+<td>AI agent</td>
+<td>An LLM in a loop that plans, calls tools, observes results and decides what to do next.</td>
+<td>Flexible, but harder to predict and test.</td>
+</tr>
+<tr>
+<td>Workflow</td>
+<td>LLM calls arranged in a fixed, code-defined sequence.</td>
+<td>Predictable; prefer it when the steps are known. See <a href="/handbook/comparisons/ai-agent-vs-ai-workflow/">AI Agent vs AI Workflow</a>.</td>
+</tr>
+<tr>
+<td>ReAct</td>
+<td>Alternates reasoning steps with tool actions.</td>
+<td>A common agent loop.</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Short-term conversation state and long-term stored facts.</td>
+<td>Summarize or retrieve; don’t send everything every time.</td>
+</tr>
+<tr>
+<td>Multi-agent systems</td>
+<td>Several specialized agents coordinated by an orchestrator.</td>
+<td>Useful for parallel or very different subtasks; adds cost and failure modes.</td>
+</tr>
+<tr>
+<td>Agent harness</td>
+<td>The runtime around the model: tools, context, permissions and loop control.</td>
+<td>See <a href="/handbook/concepts/agent-harness/">Agent Harness</a>.</td>
+</tr>
+<tr>
+<td>Model Context Protocol (MCP)</td>
+<td>Open protocol for connecting AI applications to tools, resources and prompts through servers.</td>
+<td>Write a tool integration once and use it from many clients. See <a href="/handbook/concepts/mcp-architecture/">MCP Architecture</a>.</td>
+</tr>
+<tr>
+<td>Agent-to-agent protocols</td>
+<td>Standards such as A2A for agents to discover and call other agents.</td>
+<td>Complement MCP, which connects agents to tools.</td>
+</tr>
+<tr>
+<td>Skills</td>
+<td>Packaged instructions and resources an agent loads when relevant.</td>
+<td>See <a href="/handbook/comparisons/skills-vs-mcp-vs-tools/">Skills vs MCP vs Tools</a>.</td>
+</tr>
+<tr>
+<td>Human in the loop</td>
+<td>A person approves risky actions.</td>
+<td>Required for irreversible operations such as payments or deletion.</td>
+</tr>
+</tbody></table>
+<h2 id="Evaluation"><a href="#Evaluation" class="headerlink" title="Evaluation"></a>Evaluation</h2><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it measures</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Golden dataset</td>
+<td>Expected outputs for representative inputs.</td>
+<td>Run it on every prompt or model change, like regression tests.</td>
+</tr>
+<tr>
+<td>Exact and programmatic checks</td>
+<td>JSON validity, required fields, unit tests on generated code.</td>
+<td>Cheap and reliable; use wherever possible.</td>
+</tr>
+<tr>
+<td>LLM-as-judge</td>
+<td>A model grades outputs against a rubric.</td>
+<td>Scales well; calibrate it against human ratings.</td>
+</tr>
+<tr>
+<td>Human evaluation</td>
+<td>People rate quality.</td>
+<td>The reference, but slow and expensive.</td>
+</tr>
+<tr>
+<td>RAG metrics</td>
+<td>Retrieval precision and recall; answer faithfulness and relevance.</td>
+<td>Evaluate retrieval and generation separately.</td>
+</tr>
+<tr>
+<td>Online metrics</td>
+<td>Thumbs up or down, task completion, escalation rate.</td>
+<td>Catch problems offline tests miss.</td>
+</tr>
+<tr>
+<td>Public benchmarks</td>
+<td>Standardized tasks for comparing models.</td>
+<td>Signal only; test on your own data before choosing.</td>
+</tr>
+</tbody></table>
+<h2 id="Serving-Cost-and-Performance"><a href="#Serving-Cost-and-Performance" class="headerlink" title="Serving, Cost and Performance"></a>Serving, Cost and Performance</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Time to first token (TTFT)</td>
+<td>Delay before output starts.</td>
+<td>Driven by prompt length and queueing.</td>
+</tr>
+<tr>
+<td>Tokens per second</td>
+<td>Output generation speed.</td>
+<td>Matters for long answers.</td>
+</tr>
+<tr>
+<td>KV cache</td>
+<td>Stored attention keys and values for tokens already processed.</td>
+<td>Makes generation fast; consumes GPU memory with context length.</td>
+</tr>
+<tr>
+<td>Batching</td>
+<td>Serving many requests together on a GPU.</td>
+<td>Continuous batching raises throughput.</td>
+</tr>
+<tr>
+<td>Quantization</td>
+<td>Storing weights in fewer bits, such as 8-bit or 4-bit.</td>
+<td>Smaller and faster with a small quality cost.</td>
+</tr>
+<tr>
+<td>Model routing</td>
+<td>Sending easy requests to small models and hard ones to large models.</td>
+<td>Large cost savings.</td>
+</tr>
+<tr>
+<td>Semantic caching</td>
+<td>Reusing answers to similar questions.</td>
+<td>Watch for stale or user-specific answers.</td>
+</tr>
+<tr>
+<td>Rate limits</td>
+<td>Provider limits on requests and tokens per minute.</td>
+<td>Retry with backoff; spread load across deployments.</td>
+</tr>
+<tr>
+<td>Serving engines</td>
+<td>Software that hosts models efficiently.</td>
+<td>vLLM, TGI, Ollama for local use.</td>
+</tr>
+</tbody></table>
+<h2 id="Risks-and-Safety"><a href="#Risks-and-Safety" class="headerlink" title="Risks and Safety"></a>Risks and Safety</h2><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>What it is</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hallucination</td>
+<td>Fluent but false output.</td>
+<td>Ground with RAG, require citations, check with tools, allow “I don’t know”.</td>
+</tr>
+<tr>
+<td>Prompt injection</td>
+<td>Untrusted text (web pages, emails, documents) instructs the model.</td>
+<td>Treat model output as untrusted, limit tool permissions, require approval for actions, separate data from instructions.</td>
+</tr>
+<tr>
+<td>Jailbreak</td>
+<td>User tricks the model into bypassing its rules.</td>
+<td>Input and output guardrails, policy models, monitoring.</td>
+</tr>
+<tr>
+<td>Data leakage</td>
+<td>Sensitive data in prompts, logs or training data.</td>
+<td>Redact PII, choose providers with suitable data policies, restrict retrieval by permissions.</td>
+</tr>
+<tr>
+<td>Excessive agency</td>
+<td>An agent has more power than its task needs.</td>
+<td>Least privilege, scoped credentials, sandboxes, audit logs.</td>
+</tr>
+<tr>
+<td>Bias and fairness</td>
+<td>Outputs reflect skewed training data.</td>
+<td>Diverse evaluation sets and human review.</td>
+</tr>
+<tr>
+<td>Model and prompt drift</td>
+<td>Behaviour changes with provider model updates.</td>
+<td>Pin model versions; run evaluations before upgrading.</td>
+</tr>
+</tbody></table>
+<p>The <a target="_blank" rel="noopener" href="https://genai.owasp.org/llm-top-10/">OWASP Top 10 for LLM Applications</a> lists these risks in more detail. See also the <a href="/handbook/cheat-sheets/security/">Security cheat sheet</a>.</p>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AI &#x2F; ML &#x2F; deep learning &#x2F; generative AI</td>
+<td>Broad field; learning from data; many-layer neural networks; models that create new content.</td>
+</tr>
+<tr>
+<td>Training &#x2F; fine-tuning &#x2F; inference</td>
+<td>Building the model; adapting it with more training; using it.</td>
+</tr>
+<tr>
+<td>RAG &#x2F; fine-tuning</td>
+<td>Adds knowledge at query time; changes the model’s behaviour through training.</td>
+</tr>
+<tr>
+<td>Embedding model &#x2F; generative model</td>
+<td>Turns text into vectors; generates text.</td>
+</tr>
+<tr>
+<td>Token &#x2F; word</td>
+<td>Model’s unit of text; a token is often part of a word.</td>
+</tr>
+<tr>
+<td>Context window &#x2F; memory</td>
+<td>What fits in one request; what an application stores and brings back across requests.</td>
+</tr>
+<tr>
+<td>Temperature &#x2F; top-p</td>
+<td>Flattens or sharpens all probabilities; cuts off unlikely tokens.</td>
+</tr>
+<tr>
+<td>Agent &#x2F; workflow</td>
+<td>Model decides the next step; code decides the next step.</td>
+</tr>
+<tr>
+<td>Tool calling &#x2F; MCP</td>
+<td>The model requesting a function call; a protocol for exposing tools to many AI applications.</td>
+</tr>
+<tr>
+<td>MCP &#x2F; A2A</td>
+<td>Agent-to-tool connections; agent-to-agent communication.</td>
+</tr>
+<tr>
+<td>Prompt injection &#x2F; jailbreak</td>
+<td>Instructions hidden in untrusted data; a user deliberately bypassing safeguards.</td>
+</tr>
+<tr>
+<td>Hallucination &#x2F; bias</td>
+<td>Made-up facts; systematic skew in outputs.</td>
+</tr>
+<tr>
+<td>Vector search &#x2F; keyword search</td>
+<td>Matches meaning; matches exact terms.</td>
+</tr>
+<tr>
+<td>Open-weight &#x2F; open-source model</td>
+<td>Weights are downloadable; weights plus training code and data under an open licence.</td>
+</tr>
+<tr>
+<td>LoRA &#x2F; full fine-tuning</td>
+<td>Small adapters on a frozen model; updates every weight.</td>
+</tr>
+</tbody></table>
+<p>For tools and libraries, see <a href="/handbook/resources/ai-tools/">AI Tools</a> and <a href="/handbook/resources/mcp-servers/">MCP Servers</a>.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Machine-Learning-Basics"><span class="toc-text">Machine Learning Basics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-LLMs-Work"><span class="toc-text">How LLMs Work</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Generation-Settings"><span class="toc-text">Generation Settings</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prompting"><span class="toc-text">Prompting</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Retrieval-Augmented-Generation-RAG"><span class="toc-text">Retrieval-Augmented Generation (RAG)</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Adapting-Models"><span class="toc-text">Adapting Models</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Agents-and-Tools"><span class="toc-text">Agents and Tools</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Evaluation"><span class="toc-text">Evaluation</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Serving-Cost-and-Performance"><span class="toc-text">Serving, Cost and Performance</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Risks-and-Safety"><span class="toc-text">Risks and Safety</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

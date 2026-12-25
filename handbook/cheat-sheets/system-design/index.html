@@ -1,0 +1,743 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System Design | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review the building blocks of system design, from requirements and estimation to load balancing, caching, data, messaging and reliability, with the trade-offs that are easy to confuse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="System Design">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/system-design/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review the building blocks of system design, from requirements and estimation to load balancing, caching, data, messaging and reliability, with the trade-offs that are easy to confuse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>System Design</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>How do you go from “design a URL shortener” to a defensible architecture in 45 minutes? This sheet collects the building blocks, the numbers worth remembering and the trade-offs that come up in design discussions. Each row is one line so you can review it quickly; follow the links for depth.</p>
+
+      
+      
+      <h2 id="A-Design-Process"><a href="#A-Design-Process" class="headerlink" title="A Design Process"></a>A Design Process</h2><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What to do</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Clarify requirements</td>
+<td>Ask about users, core features and what is out of scope.</td>
+<td>Three to five functional requirements.</td>
+</tr>
+<tr>
+<td>2. Non-functional requirements</td>
+<td>Agree on scale, latency, availability, consistency and durability.</td>
+<td>Targets such as “p99 under 200 ms, 99.9% availability”.</td>
+</tr>
+<tr>
+<td>3. Estimate</td>
+<td>Rough requests per second, storage and bandwidth.</td>
+<td>Numbers that justify the design choices.</td>
+</tr>
+<tr>
+<td>4. Define the API and data model</td>
+<td>Main endpoints or events and the core entities.</td>
+<td><code>POST /urls</code>, <code>GET /&#123;code&#125;</code>; a <code>urls</code> table.</td>
+</tr>
+<tr>
+<td>5. High-level design</td>
+<td>Clients, load balancer, services, data stores, cache and queues.</td>
+<td>A box-and-arrow diagram covering every requirement.</td>
+</tr>
+<tr>
+<td>6. Deep dives</td>
+<td>Bottlenecks, scaling the hot path, failure modes.</td>
+<td>Sharding key, cache strategy, retries and idempotency.</td>
+</tr>
+<tr>
+<td>7. Trade-offs</td>
+<td>What you chose, what you gave up and what you’d change at 10x scale.</td>
+<td></td>
+</tr>
+</tbody></table>
+<h2 id="Non-Functional-Requirements"><a href="#Non-Functional-Requirements" class="headerlink" title="Non-Functional Requirements"></a>Non-Functional Requirements</h2><table>
+<thead>
+<tr>
+<th>Quality</th>
+<th>Question to ask</th>
+<th>Typical techniques</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Scalability</td>
+<td>How many users and requests at peak? Read- or write-heavy?</td>
+<td>Stateless services, horizontal scaling, caching, sharding.</td>
+</tr>
+<tr>
+<td>Availability</td>
+<td>How much downtime is acceptable?</td>
+<td>Redundancy, multi-AZ, failover, health checks.</td>
+</tr>
+<tr>
+<td>Latency</td>
+<td>What response time do users need?</td>
+<td>Caches, CDNs, data near users, asynchronous work.</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Must every read see the latest write?</td>
+<td>Strong vs eventual consistency, quorums, read-your-writes.</td>
+</tr>
+<tr>
+<td>Durability</td>
+<td>Can we ever lose data?</td>
+<td>Replication, backups, write-ahead logs.</td>
+</tr>
+<tr>
+<td>Fault tolerance</td>
+<td>What happens when a component fails?</td>
+<td>Timeouts, retries, circuit breakers, bulkheads.</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Who can access what?</td>
+<td>Authentication, authorization, encryption, rate limits.</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>What’s the budget at this scale?</td>
+<td>Right-sizing, tiered storage, autoscaling.</td>
+</tr>
+</tbody></table>
+<h2 id="Numbers-to-Remember"><a href="#Numbers-to-Remember" class="headerlink" title="Numbers to Remember"></a>Numbers to Remember</h2><table>
+<thead>
+<tr>
+<th>Availability</th>
+<th>Downtime per year</th>
+<th>Downtime per month</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>99%</td>
+<td>3.65 days</td>
+<td>7.3 hours</td>
+</tr>
+<tr>
+<td>99.9%</td>
+<td>8.77 hours</td>
+<td>43.8 minutes</td>
+</tr>
+<tr>
+<td>99.99%</td>
+<td>52.6 minutes</td>
+<td>4.4 minutes</td>
+</tr>
+<tr>
+<td>99.999%</td>
+<td>5.26 minutes</td>
+<td>26.3 seconds</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Rough latency (order of magnitude)</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Main memory reference</td>
+<td>100 ns</td>
+</tr>
+<tr>
+<td>SSD random read</td>
+<td>100 µs</td>
+</tr>
+<tr>
+<td>Round trip within a data centre</td>
+<td>0.5 ms</td>
+</tr>
+<tr>
+<td>Disk seek (HDD)</td>
+<td>10 ms</td>
+</tr>
+<tr>
+<td>Round trip between continents</td>
+<td>150 ms</td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Estimation shortcut</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Seconds per day</td>
+<td>About 86,400, so round to 10^5</td>
+</tr>
+<tr>
+<td>1 million requests per day</td>
+<td>About 12 requests per second</td>
+</tr>
+<tr>
+<td>Peak traffic</td>
+<td>Often 2–3x the average</td>
+</tr>
+<tr>
+<td>Storage per year</td>
+<td>Records per day × record size × 365</td>
+</tr>
+</tbody></table>
+<p>Two services each at 99.9% in series give about 99.8%. Redundant copies in parallel raise availability; dependencies in series lower it. See <a href="/handbook/glossary/slo/">SLO</a>.</p>
+<h2 id="Scaling-Building-Blocks"><a href="#Scaling-Building-Blocks" class="headerlink" title="Scaling Building Blocks"></a>Scaling Building Blocks</h2><table>
+<thead>
+<tr>
+<th>Block</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Vertical scaling</td>
+<td>Bigger machines.</td>
+<td>Simple; has a ceiling and a single point of failure.</td>
+</tr>
+<tr>
+<td>Horizontal scaling</td>
+<td>More machines behind a load balancer.</td>
+<td>Needs stateless services; keep sessions in a shared store or token.</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>Spreads requests across healthy servers.</td>
+<td>L4 (TCP&#x2F;UDP) or L7 (HTTP routing, TLS termination).</td>
+</tr>
+<tr>
+<td>Reverse proxy</td>
+<td>Sits in front of servers: TLS, compression, caching, routing.</td>
+<td>Nginx, Envoy, HAProxy.</td>
+</tr>
+<tr>
+<td>API gateway</td>
+<td>Single entry point: authentication, rate limiting, routing, aggregation.</td>
+<td>Watch it doesn’t become a bottleneck or a monolith.</td>
+</tr>
+<tr>
+<td>CDN</td>
+<td>Caches static and cacheable content at edge locations.</td>
+<td>Cuts latency and origin load; use cache headers and versioned file names.</td>
+</tr>
+<tr>
+<td>Cache</td>
+<td>Keeps hot data in memory.</td>
+<td>See the <a href="/handbook/cheat-sheets/redis/">Redis cheat sheet</a> for patterns and failure modes.</td>
+</tr>
+<tr>
+<td>Message queue</td>
+<td>Decouples producers from consumers and absorbs spikes.</td>
+<td>See the <a href="/handbook/cheat-sheets/kafka/">Kafka cheat sheet</a>.</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>Cheap, durable storage for files and blobs.</td>
+<td>Upload directly with pre-signed URLs; serve through a CDN.</td>
+</tr>
+<tr>
+<td>Database replicas</td>
+<td>Copies for reads and failover.</td>
+<td>Replication lag; read your own writes from the primary.</td>
+</tr>
+<tr>
+<td>Sharding</td>
+<td>Splits data across databases by key.</td>
+<td>Choose a key that spreads load; avoid cross-shard queries. See <a href="/handbook/cheat-sheets/databases/">Databases</a>.</td>
+</tr>
+<tr>
+<td>Search index</td>
+<td>Inverted index for text search.</td>
+<td>Elasticsearch or OpenSearch, fed by CDC or events.</td>
+</tr>
+</tbody></table>
+<h2 id="Load-Balancing-Algorithms"><a href="#Load-Balancing-Algorithms" class="headerlink" title="Load Balancing Algorithms"></a>Load Balancing Algorithms</h2><table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>How it picks a server</th>
+<th>Good for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Round robin</td>
+<td>Next server in turn.</td>
+<td>Similar servers and requests.</td>
+</tr>
+<tr>
+<td>Weighted round robin</td>
+<td>More requests to bigger servers.</td>
+<td>Mixed instance sizes, canary releases.</td>
+</tr>
+<tr>
+<td>Least connections</td>
+<td>Server with the fewest active connections.</td>
+<td>Long or uneven requests.</td>
+</tr>
+<tr>
+<td>Least response time</td>
+<td>Fastest healthy server.</td>
+<td>Latency-sensitive services.</td>
+</tr>
+<tr>
+<td>IP hash &#x2F; consistent hashing</td>
+<td>Same client or key to the same server.</td>
+<td>Sticky sessions, cache locality.</td>
+</tr>
+<tr>
+<td>Random with two choices</td>
+<td>Pick two at random, use the less loaded.</td>
+<td>Large fleets; simple and effective.</td>
+</tr>
+</tbody></table>
+<h2 id="Data-and-Consistency"><a href="#Data-and-Consistency" class="headerlink" title="Data and Consistency"></a>Data and Consistency</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CAP theorem</td>
+<td>During a network partition, choose consistency or availability.</td>
+<td>See <a href="/handbook/concepts/cap-theorem/">CAP Theorem</a>.</td>
+</tr>
+<tr>
+<td>PACELC</td>
+<td>If Partitioned, choose A or C; Else choose Latency or Consistency.</td>
+<td>Explains trade-offs even when the network is healthy.</td>
+</tr>
+<tr>
+<td>Strong consistency</td>
+<td>Every read sees the latest committed write.</td>
+<td>Simpler to reason about; costs latency and availability.</td>
+</tr>
+<tr>
+<td>Eventual consistency</td>
+<td>Replicas converge if writes stop.</td>
+<td>Higher availability; clients may see stale data.</td>
+</tr>
+<tr>
+<td>Read-your-writes</td>
+<td>A user always sees their own updates.</td>
+<td>Route that user’s reads to the primary for a short time.</td>
+</tr>
+<tr>
+<td>Quorum</td>
+<td>With N replicas, write to W and read from R.</td>
+<td><code>W + R &gt; N</code> guarantees overlap with the latest write.</td>
+</tr>
+<tr>
+<td>Consistent hashing</td>
+<td>Keys and nodes on a ring; virtual nodes balance load.</td>
+<td>Adding a node moves about 1&#x2F;N of the keys.</td>
+</tr>
+<tr>
+<td>Unique ID generation</td>
+<td>Database sequences, UUIDs, or Snowflake-style IDs (timestamp + machine + sequence).</td>
+<td>Snowflake IDs are sortable and need no coordination.</td>
+</tr>
+<tr>
+<td>Distributed transactions</td>
+<td>Two-phase commit, or sagas with compensating actions.</td>
+<td>Prefer sagas across services. See <a href="/handbook/cheat-sheets/microservice-patterns/">Microservice Patterns</a>.</td>
+</tr>
+<tr>
+<td>SQL vs NoSQL</td>
+<td>Relations and transactions, or flexible schemas and horizontal scale.</td>
+<td>Choose by access patterns and consistency needs, not fashion.</td>
+</tr>
+</tbody></table>
+<h2 id="Communication"><a href="#Communication" class="headerlink" title="Communication"></a>Communication</h2><table>
+<thead>
+<tr>
+<th>Style</th>
+<th>How it works</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>REST over HTTP</td>
+<td>Resource-oriented request and response.</td>
+<td>Public APIs and CRUD.</td>
+</tr>
+<tr>
+<td>gRPC</td>
+<td>Binary Protobuf over HTTP&#x2F;2 with generated clients.</td>
+<td>Low-latency service-to-service calls and streaming.</td>
+</tr>
+<tr>
+<td>GraphQL</td>
+<td>Clients ask for exactly the fields they need.</td>
+<td>Varied front-end data needs.</td>
+</tr>
+<tr>
+<td>WebSocket</td>
+<td>Full-duplex connection kept open.</td>
+<td>Chat, live collaboration and games.</td>
+</tr>
+<tr>
+<td>Server-Sent Events</td>
+<td>Server pushes events over HTTP.</td>
+<td>One-way live updates, such as notifications or LLM tokens.</td>
+</tr>
+<tr>
+<td>Long polling</td>
+<td>Client waits on a request until data arrives.</td>
+<td>Fallback when WebSockets aren’t possible.</td>
+</tr>
+<tr>
+<td>Webhook</td>
+<td>The server calls your URL when something happens.</td>
+<td>Integrations between systems. Verify signatures.</td>
+</tr>
+<tr>
+<td>Message queue &#x2F; pub-sub</td>
+<td>Asynchronous messages through a broker.</td>
+<td>Decoupling, buffering and fan-out.</td>
+</tr>
+</tbody></table>
+<p>See <a href="/handbook/comparisons/rest-vs-graphql-vs-grpc/">REST vs GraphQL vs gRPC</a> and <a href="/handbook/best-practices/rest-api-design-guidelines/">REST API Design Guidelines</a>.</p>
+<h2 id="Reliability-Patterns"><a href="#Reliability-Patterns" class="headerlink" title="Reliability Patterns"></a>Reliability Patterns</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Timeout</td>
+<td>Stops waiting after a deadline.</td>
+<td>Every remote call needs one; propagate deadlines downstream.</td>
+</tr>
+<tr>
+<td>Retry with exponential backoff and jitter</td>
+<td>Retries transient failures with growing, randomized delays.</td>
+<td>Only retry idempotent operations; cap attempts.</td>
+</tr>
+<tr>
+<td>Idempotency key</td>
+<td>Client sends a unique key so repeated requests have one effect.</td>
+<td>Essential for payments and order creation.</td>
+</tr>
+<tr>
+<td>Circuit breaker</td>
+<td>Stops calling a failing dependency for a while.</td>
+<td>Fail fast instead of piling up threads.</td>
+</tr>
+<tr>
+<td>Bulkhead</td>
+<td>Isolates resources per dependency or tenant.</td>
+<td>One slow dependency can’t exhaust every thread.</td>
+</tr>
+<tr>
+<td>Rate limiting</td>
+<td>Caps requests per client.</td>
+<td>Token bucket, leaky bucket, fixed or sliding window. Return HTTP 429.</td>
+</tr>
+<tr>
+<td>Load shedding</td>
+<td>Rejects low-priority work under overload.</td>
+<td>Protects the core path.</td>
+</tr>
+<tr>
+<td>Graceful degradation</td>
+<td>Serves a reduced experience when parts fail.</td>
+<td>Show cached recommendations instead of an error.</td>
+</tr>
+<tr>
+<td>Health checks</td>
+<td>Liveness and readiness endpoints.</td>
+<td>Load balancers and orchestrators route around failures.</td>
+</tr>
+<tr>
+<td>Redundancy and failover</td>
+<td>Multiple instances, AZs or regions.</td>
+<td>Active-passive or active-active. See <a href="/handbook/glossary/rpo/">RPO</a> and <a href="/handbook/glossary/rto/">RTO</a>.</td>
+</tr>
+</tbody></table>
+<h2 id="Rate-Limiting-Algorithms"><a href="#Rate-Limiting-Algorithms" class="headerlink" title="Rate Limiting Algorithms"></a>Rate Limiting Algorithms</h2><table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>How it works</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Token bucket</td>
+<td>Tokens refill at a fixed rate; each request takes one.</td>
+<td>Allows bursts up to the bucket size. The most common choice.</td>
+</tr>
+<tr>
+<td>Leaky bucket</td>
+<td>Requests queue and leave at a fixed rate.</td>
+<td>Smooth output; adds latency.</td>
+</tr>
+<tr>
+<td>Fixed window</td>
+<td>Count per time window.</td>
+<td>Simple; allows double bursts at window edges.</td>
+</tr>
+<tr>
+<td>Sliding window log</td>
+<td>Store each request timestamp.</td>
+<td>Accurate; uses more memory.</td>
+</tr>
+<tr>
+<td>Sliding window counter</td>
+<td>Weighted mix of current and previous windows.</td>
+<td>Good accuracy at low cost.</td>
+</tr>
+</tbody></table>
+<h2 id="Observability"><a href="#Observability" class="headerlink" title="Observability"></a>Observability</h2><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>What it tells you</th>
+<th>Tools</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Metrics</td>
+<td>Aggregated numbers over time: rate, errors, duration (RED) or utilization, saturation, errors (USE).</td>
+<td>Prometheus, CloudWatch.</td>
+</tr>
+<tr>
+<td>Logs</td>
+<td>Discrete events with context.</td>
+<td>Structured JSON with request IDs. See <a href="/handbook/best-practices/logging-best-practices/">Logging Best Practices</a>.</td>
+</tr>
+<tr>
+<td>Traces</td>
+<td>One request’s path across services.</td>
+<td>OpenTelemetry, Jaeger, X-Ray.</td>
+</tr>
+<tr>
+<td>SLI &#x2F; SLO &#x2F; SLA</td>
+<td>What you measure; your target; your contractual promise.</td>
+<td>Alert on error-budget burn, not on every spike.</td>
+</tr>
+</tbody></table>
+<h2 id="Classic-Problems"><a href="#Classic-Problems" class="headerlink" title="Classic Problems"></a>Classic Problems</h2><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Key ideas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>URL shortener</td>
+<td>Base62 IDs from a counter or hash, read-heavy cache, 301 vs 302 redirects, analytics through a queue.</td>
+</tr>
+<tr>
+<td>Rate limiter</td>
+<td>Token bucket in Redis with Lua for atomicity, per-user and per-IP keys.</td>
+</tr>
+<tr>
+<td>News feed</td>
+<td>Fan-out on write for normal users, fan-out on read for celebrities, feed cache per user.</td>
+</tr>
+<tr>
+<td>Chat</td>
+<td>WebSockets, connection gateway, per-conversation message ordering, offline delivery, read receipts.</td>
+</tr>
+<tr>
+<td>Notification system</td>
+<td>Queue per channel (push, SMS, email), retries, deduplication, user preferences.</td>
+</tr>
+<tr>
+<td>Search autocomplete</td>
+<td>Trie or prefix index, top-k per prefix, precomputed and cached.</td>
+</tr>
+<tr>
+<td>File storage (Dropbox)</td>
+<td>Chunking, deduplication by hash, metadata database, sync with change notifications.</td>
+</tr>
+<tr>
+<td>Video streaming</td>
+<td>Transcode to several bitrates, adaptive streaming (HLS or DASH), CDN delivery.</td>
+</tr>
+<tr>
+<td>Ride hailing</td>
+<td>Geospatial index (geohash or quadtree), frequent location updates, matching service.</td>
+</tr>
+<tr>
+<td>Payment system</td>
+<td>Idempotency keys, double-entry ledger, reconciliation, exactly-once processing.</td>
+</tr>
+<tr>
+<td>Distributed cache</td>
+<td>Consistent hashing, replication, eviction policy, hot keys.</td>
+</tr>
+<tr>
+<td>Web crawler</td>
+<td>URL frontier with politeness per host, deduplication, robots.txt, distributed workers.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Scalability &#x2F; performance</td>
+<td>Handles more load by adding resources; fast for a single request.</td>
+</tr>
+<tr>
+<td>Latency &#x2F; throughput</td>
+<td>Time per request; requests per unit of time.</td>
+</tr>
+<tr>
+<td>Availability &#x2F; durability</td>
+<td>The system answers; the data survives.</td>
+</tr>
+<tr>
+<td>Vertical &#x2F; horizontal scaling</td>
+<td>Bigger machine; more machines.</td>
+</tr>
+<tr>
+<td>L4 &#x2F; L7 load balancer</td>
+<td>Routes by IP and port; routes by HTTP content such as path or header.</td>
+</tr>
+<tr>
+<td>Reverse proxy &#x2F; API gateway &#x2F; load balancer</td>
+<td>Fronts servers generically; adds API concerns such as auth and quotas; distributes traffic.</td>
+</tr>
+<tr>
+<td>Forward proxy &#x2F; reverse proxy</td>
+<td>Acts for clients going out; acts for servers coming in.</td>
+</tr>
+<tr>
+<td>Cache &#x2F; CDN</td>
+<td>In-memory store near the application; edge cache near users.</td>
+</tr>
+<tr>
+<td>Queue &#x2F; pub-sub</td>
+<td>Each message to one consumer; each message to every subscriber.</td>
+</tr>
+<tr>
+<td>Strong &#x2F; eventual consistency</td>
+<td>Always the latest write; latest write eventually.</td>
+</tr>
+<tr>
+<td>Push &#x2F; pull model</td>
+<td>Server sends data as it happens; client asks when it wants it.</td>
+</tr>
+<tr>
+<td>Fan-out on write &#x2F; on read</td>
+<td>Precompute feeds when posting; build them when reading.</td>
+</tr>
+<tr>
+<td>Stateless &#x2F; stateful service</td>
+<td>Any instance can serve any request; requests depend on data held by one instance.</td>
+</tr>
+<tr>
+<td>SLA &#x2F; SLO &#x2F; SLI</td>
+<td>Contract; target; measurement.</td>
+</tr>
+<tr>
+<td>Monolith &#x2F; microservices</td>
+<td>One deployable unit; many independently deployable services. See <a href="/handbook/comparisons/monolith-vs-microservices/">Monolith vs Microservices</a>.</td>
+</tr>
+</tbody></table>
+<p>For books and courses, see <a href="/handbook/resources/system-design-resources/">System Design Resources</a>.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Design-Process"><span class="toc-text">A Design Process</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Non-Functional-Requirements"><span class="toc-text">Non-Functional Requirements</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Numbers-to-Remember"><span class="toc-text">Numbers to Remember</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-Building-Blocks"><span class="toc-text">Scaling Building Blocks</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Load-Balancing-Algorithms"><span class="toc-text">Load Balancing Algorithms</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Data-and-Consistency"><span class="toc-text">Data and Consistency</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Communication"><span class="toc-text">Communication</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Reliability-Patterns"><span class="toc-text">Reliability Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Rate-Limiting-Algorithms"><span class="toc-text">Rate Limiting Algorithms</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Observability"><span class="toc-text">Observability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Classic-Problems"><span class="toc-text">Classic Problems</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

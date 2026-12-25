@@ -1,0 +1,549 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kafka | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review Kafka topics, partitions, replication, producers, consumer groups, delivery semantics and the surrounding ecosystem, with the settings and commands that go with each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kafka">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/kafka/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review Kafka topics, partitions, replication, producers, consumer groups, delivery semantics and the surrounding ecosystem, with the settings and commands that go with each.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.130Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Kafka</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>Why does adding consumers stop helping once you reach a certain number? How can Kafka promise exactly-once processing when networks drop acknowledgements? This sheet explains each Kafka concept in one line, the settings that control it, and the pairs that are easy to mix up. It reflects Apache Kafka 4.x, where KRaft has replaced ZooKeeper.</p>
+
+      
+      
+      <h2 id="Core-Concepts"><a href="#Core-Concepts" class="headerlink" title="Core Concepts"></a>Core Concepts</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Event (record)</td>
+<td>A key, value, timestamp and optional headers.</td>
+<td>The key decides the partition; the value is opaque bytes.</td>
+</tr>
+<tr>
+<td>Topic</td>
+<td>A named, append-only log of events.</td>
+<td>Consumers read without deleting; many independent consumers can read the same topic.</td>
+</tr>
+<tr>
+<td>Partition</td>
+<td>An ordered, immutable sequence within a topic.</td>
+<td>The unit of parallelism and ordering. Order is guaranteed only within a partition.</td>
+</tr>
+<tr>
+<td>Offset</td>
+<td>The position of a record in a partition.</td>
+<td>Consumers track their own offsets, so they can rewind and replay.</td>
+</tr>
+<tr>
+<td>Segment</td>
+<td>A partition is stored as a series of log files.</td>
+<td>Retention deletes or compacts whole segments.</td>
+</tr>
+<tr>
+<td>Broker</td>
+<td>A Kafka server that stores partitions and serves clients.</td>
+<td>A cluster has several brokers; each partition lives on several of them.</td>
+</tr>
+<tr>
+<td>KRaft controller</td>
+<td>Brokers that manage cluster metadata with the Raft protocol.</td>
+<td>Replaced ZooKeeper; Kafka 4.0 removed ZooKeeper support completely.</td>
+</tr>
+<tr>
+<td>Producer</td>
+<td>A client that writes records.</td>
+<td>Batches and compresses records per partition.</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td>A client that reads records by polling.</td>
+<td>Pull-based, so slow consumers don’t overload the broker.</td>
+</tr>
+<tr>
+<td>Consumer group</td>
+<td>Consumers sharing a <code>group.id</code> that split a topic’s partitions.</td>
+<td>Each partition goes to one consumer in the group. Different groups each receive every record.</td>
+</tr>
+<tr>
+<td>Retention</td>
+<td>How long or how much data a topic keeps.</td>
+<td><code>retention.ms</code> (7 days by default) or <code>retention.bytes</code>. Independent of whether anyone has read it.</td>
+</tr>
+<tr>
+<td>Log compaction</td>
+<td>Keeps at least the latest record for each key.</td>
+<td><code>cleanup.policy=compact</code>. A record with a null value (tombstone) deletes the key. Used for changelogs and state.</td>
+</tr>
+</tbody></table>
+<h2 id="Replication-and-Durability"><a href="#Replication-and-Durability" class="headerlink" title="Replication and Durability"></a>Replication and Durability</h2><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it is</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Replication factor</td>
+<td>Number of copies of each partition.</td>
+<td>3 in production.</td>
+</tr>
+<tr>
+<td>Leader</td>
+<td>The replica that handles writes (and, by default, reads) for a partition.</td>
+<td>Leaders are spread across brokers to share load.</td>
+</tr>
+<tr>
+<td>Follower</td>
+<td>A replica that copies the leader.</td>
+<td>Consumers can fetch from the nearest follower with rack awareness.</td>
+</tr>
+<tr>
+<td>In-sync replicas (ISR)</td>
+<td>Replicas fully caught up with the leader.</td>
+<td>Only ISR members can become leader with no data loss.</td>
+</tr>
+<tr>
+<td><code>min.insync.replicas</code></td>
+<td>Minimum ISR size for an <code>acks=all</code> write to succeed.</td>
+<td>With replication factor 3, set 2: survive one broker loss without losing acknowledged data.</td>
+</tr>
+<tr>
+<td>High watermark</td>
+<td>The highest offset replicated to all ISR members.</td>
+<td>Consumers only see records up to it.</td>
+</tr>
+<tr>
+<td>Unclean leader election</td>
+<td>Letting an out-of-sync replica become leader.</td>
+<td>Disabled by default; enabling it trades data loss for availability.</td>
+</tr>
+<tr>
+<td>Tiered storage</td>
+<td>Moves older segments to object storage such as S3.</td>
+<td>Long retention without large broker disks.</td>
+</tr>
+</tbody></table>
+<h2 id="Producers"><a href="#Producers" class="headerlink" title="Producers"></a>Producers</h2><table>
+<thead>
+<tr>
+<th>Setting or concept</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>acks=0</code></td>
+<td>Don’t wait for any acknowledgement.</td>
+<td>Fastest; records can be lost.</td>
+</tr>
+<tr>
+<td><code>acks=1</code></td>
+<td>Wait for the leader only.</td>
+<td>Lost if the leader fails before followers copy it.</td>
+</tr>
+<tr>
+<td><code>acks=all</code></td>
+<td>Wait for all in-sync replicas.</td>
+<td>The default since Kafka 3.0. Combine with <code>min.insync.replicas=2</code>.</td>
+</tr>
+<tr>
+<td>Idempotent producer</td>
+<td>The broker discards duplicates from producer retries.</td>
+<td>Enabled by default since 3.0. Keeps order with up to 5 in-flight requests.</td>
+</tr>
+<tr>
+<td>Transactions</td>
+<td>Write to several partitions and commit consumer offsets atomically.</td>
+<td>Requires <code>transactional.id</code>. Consumers use <code>isolation.level=read_committed</code>.</td>
+</tr>
+<tr>
+<td>Partitioner</td>
+<td>Chooses the partition.</td>
+<td>Same key, same partition. Without a key, the sticky partitioner fills one batch at a time.</td>
+</tr>
+<tr>
+<td><code>linger.ms</code> and <code>batch.size</code></td>
+<td>Wait a little to fill bigger batches.</td>
+<td>Higher throughput for slightly more latency.</td>
+</tr>
+<tr>
+<td><code>compression.type</code></td>
+<td>Compresses batches: <code>zstd</code>, <code>lz4</code>, <code>snappy</code> or <code>gzip</code>.</td>
+<td>Saves network and disk; compression is per batch.</td>
+</tr>
+<tr>
+<td>Retries and <code>delivery.timeout.ms</code></td>
+<td>Producer retries transient failures until the timeout.</td>
+<td>Without idempotence, retries can duplicate records.</td>
+</tr>
+</tbody></table>
+<h2 id="Consumers-and-Groups"><a href="#Consumers-and-Groups" class="headerlink" title="Consumers and Groups"></a>Consumers and Groups</h2><table>
+<thead>
+<tr>
+<th>Setting or concept</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Partition assignment</td>
+<td>Spreads partitions across the group’s consumers.</td>
+<td>Consumers beyond the partition count sit idle. Plan partitions for peak parallelism.</td>
+</tr>
+<tr>
+<td>Rebalance</td>
+<td>Reassigns partitions when consumers join, leave or fail.</td>
+<td>Kafka 4.0 made the new consumer group protocol (KIP-848) generally available: the broker coordinates incremental rebalances.</td>
+</tr>
+<tr>
+<td>Static membership</td>
+<td>A fixed <code>group.instance.id</code> per consumer.</td>
+<td>A restart within the session timeout doesn’t trigger a rebalance.</td>
+</tr>
+<tr>
+<td>Offset commit</td>
+<td>Stores the group’s position in the <code>__consumer_offsets</code> topic.</td>
+<td>Commit after processing for at-least-once.</td>
+</tr>
+<tr>
+<td><code>enable.auto.commit</code></td>
+<td>Commits offsets periodically in the background.</td>
+<td>Can commit records you haven’t finished processing; commit manually for control.</td>
+</tr>
+<tr>
+<td><code>auto.offset.reset</code></td>
+<td>Where to start with no committed offset: <code>earliest</code> or <code>latest</code>.</td>
+<td><code>latest</code> is the default, so a new group skips existing data.</td>
+</tr>
+<tr>
+<td><code>max.poll.interval.ms</code></td>
+<td>Maximum time between <code>poll()</code> calls.</td>
+<td>Exceed it and the consumer is removed from the group. Process faster or poll fewer records.</td>
+</tr>
+<tr>
+<td>Consumer lag</td>
+<td>Latest offset minus committed offset.</td>
+<td>The key health metric; alert on it.</td>
+</tr>
+<tr>
+<td>Share groups</td>
+<td>Queue-style consumption (KIP-932): records are acknowledged individually and several consumers can share a partition.</td>
+<td>Added in Kafka 4.x; Kafka 4.4 adds dead-letter queues for them. Check your version’s status before relying on them.</td>
+</tr>
+</tbody></table>
+<h2 id="Delivery-Semantics"><a href="#Delivery-Semantics" class="headerlink" title="Delivery Semantics"></a>Delivery Semantics</h2><table>
+<thead>
+<tr>
+<th>Guarantee</th>
+<th>How you get it</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>At most once</td>
+<td>Commit offsets before processing.</td>
+<td>A crash loses records.</td>
+</tr>
+<tr>
+<td>At least once</td>
+<td>Process, then commit offsets.</td>
+<td>A crash redelivers records, so consumers must be idempotent.</td>
+</tr>
+<tr>
+<td>Exactly once (within Kafka)</td>
+<td>Idempotent producer + transactions + <code>read_committed</code>, or Kafka Streams with <code>processing.guarantee=exactly_once_v2</code>.</td>
+<td>Covers Kafka-to-Kafka processing only.</td>
+</tr>
+<tr>
+<td>Effectively once (to external systems)</td>
+<td>At least once plus idempotent writes: upsert by key, or store offsets with the data.</td>
+<td>External side effects such as emails still need deduplication.</td>
+</tr>
+</tbody></table>
+<h2 id="Ecosystem"><a href="#Ecosystem" class="headerlink" title="Ecosystem"></a>Ecosystem</h2><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>What it does</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kafka Connect</td>
+<td>Framework for source and sink connectors.</td>
+<td>Moves data between Kafka and databases, S3 or Elasticsearch without custom code. Supports single message transforms and dead-letter topics.</td>
+</tr>
+<tr>
+<td>Debezium</td>
+<td>CDC source connectors reading database logs.</td>
+<td>Streams row changes into Kafka; often used with the outbox pattern.</td>
+</tr>
+<tr>
+<td>Kafka Streams</td>
+<td>Java library for stream processing inside your application.</td>
+<td>Stateful joins, windows and aggregations backed by changelog topics. No separate cluster.</td>
+</tr>
+<tr>
+<td>Apache Flink</td>
+<td>Distributed stream processing engine.</td>
+<td>Larger stateful pipelines, event time and SQL.</td>
+</tr>
+<tr>
+<td>Schema Registry</td>
+<td>Stores Avro, Protobuf or JSON schemas and checks compatibility.</td>
+<td>Producers and consumers evolve independently with backward or forward compatibility. A Confluent component, not part of Apache Kafka.</td>
+</tr>
+<tr>
+<td>MirrorMaker 2</td>
+<td>Replicates topics between clusters.</td>
+<td>Disaster recovery and cross-region aggregation.</td>
+</tr>
+<tr>
+<td>Managed services</td>
+<td>Amazon MSK, Confluent Cloud, Azure Event Hubs (Kafka API), Google Cloud Managed Service for Apache Kafka.</td>
+<td></td>
+</tr>
+</tbody></table>
+<h2 id="Design-Patterns"><a href="#Design-Patterns" class="headerlink" title="Design Patterns"></a>Design Patterns</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>How it works</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Choosing a key</td>
+<td>Records with the same key go to the same partition.</td>
+<td>Key by the entity whose order matters, such as <code>orderId</code>. A skewed key creates a hot partition.</td>
+</tr>
+<tr>
+<td>Partition count</td>
+<td>Upper bound on consumer parallelism.</td>
+<td>Easy to add, impossible to reduce; adding partitions changes key-to-partition mapping.</td>
+</tr>
+<tr>
+<td>Dead-letter topic</td>
+<td>Send records that repeatedly fail to a separate topic.</td>
+<td>Prevents one bad record blocking a partition.</td>
+</tr>
+<tr>
+<td>Retry topics</td>
+<td>Delayed retry topics before the dead-letter topic.</td>
+<td>Retries without blocking the main topic.</td>
+</tr>
+<tr>
+<td>Transactional outbox</td>
+<td>Write the event to an outbox table in the same database transaction, then publish it with CDC.</td>
+<td>Avoids the dual-write problem between the database and Kafka.</td>
+</tr>
+<tr>
+<td>Event sourcing</td>
+<td>Store state changes as events and rebuild state from them.</td>
+<td>Compacted topics or a dedicated event store.</td>
+</tr>
+<tr>
+<td>Idempotent consumer</td>
+<td>Track processed event IDs or use upserts.</td>
+<td>Makes at-least-once delivery safe.</td>
+</tr>
+</tbody></table>
+<h2 id="Commands"><a href="#Commands" class="headerlink" title="Commands"></a>Commands</h2><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Create a topic</td>
+<td><code>kafka-topics.sh --bootstrap-server localhost:9092 --create --topic orders --partitions 6 --replication-factor 3</code></td>
+</tr>
+<tr>
+<td>Describe a topic</td>
+<td><code>kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders</code></td>
+</tr>
+<tr>
+<td>Change topic config</td>
+<td><code>kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics --entity-name orders --add-config retention.ms=86400000</code></td>
+</tr>
+<tr>
+<td>Produce from the console</td>
+<td><code>kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders --property parse.key=true --property key.separator=:</code></td>
+</tr>
+<tr>
+<td>Consume from the start</td>
+<td><code>kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --from-beginning --property print.key=true</code></td>
+</tr>
+<tr>
+<td>Show group lag</td>
+<td><code>kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing</code></td>
+</tr>
+<tr>
+<td>Reset group offsets</td>
+<td><code>kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group billing --topic orders --reset-offsets --to-earliest --execute</code></td>
+</tr>
+<tr>
+<td>Check the KRaft quorum</td>
+<td><code>kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status</code></td>
+</tr>
+</tbody></table>
+<p>Stop the group’s consumers before resetting offsets; the command fails while the group is active. Use <code>--dry-run</code> first.</p>
+<h2 id="Commonly-Confused-Concepts"><a href="#Commonly-Confused-Concepts" class="headerlink" title="Commonly Confused Concepts"></a>Commonly Confused Concepts</h2><table>
+<thead>
+<tr>
+<th>Concepts</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kafka &#x2F; RabbitMQ</td>
+<td>Durable, replayable log with consumer-tracked offsets; broker that routes messages and removes them once acknowledged. See <a href="/handbook/comparisons/kafka-vs-rabbitmq/">Kafka vs RabbitMQ</a>.</td>
+</tr>
+<tr>
+<td>Topic &#x2F; partition</td>
+<td>Logical stream; physical ordered shard of it.</td>
+</tr>
+<tr>
+<td>Consumer group &#x2F; consumer</td>
+<td>Logical subscriber that receives every record once; one member processing some of its partitions.</td>
+</tr>
+<tr>
+<td>Partition count &#x2F; replication factor</td>
+<td>Parallelism; copies for durability.</td>
+</tr>
+<tr>
+<td>Leader &#x2F; ISR</td>
+<td>The replica handling writes; replicas caught up enough to take over.</td>
+</tr>
+<tr>
+<td><code>acks=all</code> &#x2F; <code>min.insync.replicas</code></td>
+<td>Producer waits for all current ISR; broker refuses the write if the ISR is too small.</td>
+</tr>
+<tr>
+<td>Retention &#x2F; compaction</td>
+<td>Deletes by age or size; keeps the latest value for each key.</td>
+</tr>
+<tr>
+<td>At least once &#x2F; exactly once</td>
+<td>Possible duplicates, handled by idempotent consumers; transactions within Kafka.</td>
+</tr>
+<tr>
+<td>Auto commit &#x2F; manual commit</td>
+<td>Periodic, can commit unprocessed records; explicit after processing.</td>
+</tr>
+<tr>
+<td>Kafka Streams &#x2F; Kafka Connect</td>
+<td>Process and transform data in your app; move data in and out of Kafka with connectors.</td>
+</tr>
+<tr>
+<td>Kafka Streams &#x2F; Flink</td>
+<td>Library embedded in a Java app; separate distributed processing engine.</td>
+</tr>
+<tr>
+<td>ZooKeeper &#x2F; KRaft</td>
+<td>External metadata service, removed in 4.0; built-in Raft metadata quorum.</td>
+</tr>
+<tr>
+<td>Consumer group &#x2F; share group</td>
+<td>Exclusive partition ownership and ordered offsets; queue-style sharing with per-record acknowledgement.</td>
+</tr>
+</tbody></table>
+<p>The <a target="_blank" rel="noopener" href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a> covers every configuration in detail.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Core-Concepts"><span class="toc-text">Core Concepts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Replication-and-Durability"><span class="toc-text">Replication and Durability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Producers"><span class="toc-text">Producers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Consumers-and-Groups"><span class="toc-text">Consumers and Groups</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Delivery-Semantics"><span class="toc-text">Delivery Semantics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Ecosystem"><span class="toc-text">Ecosystem</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Design-Patterns"><span class="toc-text">Design Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commands"><span class="toc-text">Commands</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Concepts"><span class="toc-text">Commonly Confused Concepts</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

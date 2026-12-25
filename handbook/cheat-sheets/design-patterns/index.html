@@ -1,0 +1,491 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design Patterns | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Review SOLID and other design principles, all 23 Gang of Four patterns and common enterprise patterns, with where you meet each one and the pairs that are easy to confuse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design Patterns">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/cheat-sheets/design-patterns/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Review SOLID and other design principles, all 23 Gang of Four patterns and common enterprise patterns, with where you meet each one and the pairs that are easy to confuse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T04:38:46.129Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/cheat-sheets/">Cheat Sheets</a>
+    <h1>Design Patterns</h1>
+    
+    <div class="meta">Programming &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose cheat-sheets">
+      <p>Is that wrapper a Decorator, a Proxy or an Adapter? Which SOLID principle does a 2,000-line service class break? This sheet gives each design principle and pattern in one line, with the intent, a place you’ve probably already seen it, and the pairs that are easy to mix up. Examples refer to Java and Spring, but the ideas apply to any object-oriented language.</p>
+
+      
+      
+      <h2 id="SOLID-Principles"><a href="#SOLID-Principles" class="headerlink" title="SOLID Principles"></a>SOLID Principles</h2><table>
+<thead>
+<tr>
+<th>Principle</th>
+<th>What it says</th>
+<th>Sign you’re breaking it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Single Responsibility (SRP)</td>
+<td>A class should have one reason to change.</td>
+<td>A class that handles HTTP parsing, business rules and SQL.</td>
+</tr>
+<tr>
+<td>Open&#x2F;Closed (OCP)</td>
+<td>Open for extension, closed for modification.</td>
+<td>Adding a payment type means editing a long <code>switch</code>.</td>
+</tr>
+<tr>
+<td>Liskov Substitution (LSP)</td>
+<td>Subtypes must work wherever the base type is expected.</td>
+<td>A subclass throws <code>UnsupportedOperationException</code> for an inherited method.</td>
+</tr>
+<tr>
+<td>Interface Segregation (ISP)</td>
+<td>Clients shouldn’t depend on methods they don’t use.</td>
+<td>One huge interface that every implementer stubs out partly.</td>
+</tr>
+<tr>
+<td>Dependency Inversion (DIP)</td>
+<td>Depend on abstractions; high-level code shouldn’t depend on low-level details.</td>
+<td>A service creates its own <code>new MySqlRepository()</code>. See <a href="/handbook/concepts/dependency-injection/">Dependency Injection</a>.</td>
+</tr>
+</tbody></table>
+<h2 id="Other-Principles"><a href="#Other-Principles" class="headerlink" title="Other Principles"></a>Other Principles</h2><table>
+<thead>
+<tr>
+<th>Principle</th>
+<th>What it says</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>DRY</td>
+<td>Don’t repeat yourself: each piece of knowledge has one authoritative home.</td>
+</tr>
+<tr>
+<td>KISS</td>
+<td>Keep it simple; prefer the plainest design that works.</td>
+</tr>
+<tr>
+<td>YAGNI</td>
+<td>You aren’t gonna need it: don’t build for imagined requirements.</td>
+</tr>
+<tr>
+<td>Composition over inheritance</td>
+<td>Combine small objects instead of building deep class hierarchies.</td>
+</tr>
+<tr>
+<td>Law of Demeter</td>
+<td>Talk only to your immediate collaborators: avoid <code>a.getB().getC().doIt()</code>.</td>
+</tr>
+<tr>
+<td>High cohesion, low coupling</td>
+<td>Related code together; few dependencies between modules.</td>
+</tr>
+<tr>
+<td>Separation of concerns</td>
+<td>Different responsibilities in different modules or layers.</td>
+</tr>
+<tr>
+<td>Program to an interface</td>
+<td>Depend on what something does, not how it’s implemented.</td>
+</tr>
+<tr>
+<td>Tell, don’t ask</td>
+<td>Ask objects to do work instead of pulling their data out and deciding for them.</td>
+</tr>
+</tbody></table>
+<h2 id="Creational-Patterns"><a href="#Creational-Patterns" class="headerlink" title="Creational Patterns"></a>Creational Patterns</h2><p>These control how objects are created.</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Intent</th>
+<th>Where you’ve seen it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Singleton</td>
+<td>Exactly one instance with a global access point.</td>
+<td>Spring beans are singleton-scoped by default. Prefer DI over hand-written singletons; in Java an <code>enum</code> singleton is the safest form.</td>
+</tr>
+<tr>
+<td>Factory Method</td>
+<td>A method that subclasses override to decide which class to create.</td>
+<td><code>Collection.iterator()</code>, <code>Calendar.getInstance()</code>.</td>
+</tr>
+<tr>
+<td>Abstract Factory</td>
+<td>Creates families of related objects without naming their classes.</td>
+<td>UI toolkits with Windows and macOS widget families; <code>DocumentBuilderFactory</code>.</td>
+</tr>
+<tr>
+<td>Builder</td>
+<td>Constructs a complex object step by step.</td>
+<td><code>StringBuilder</code>, Lombok <code>@Builder</code>, <code>HttpRequest.newBuilder()</code>.</td>
+</tr>
+<tr>
+<td>Prototype</td>
+<td>Creates objects by copying an existing instance.</td>
+<td><code>clone()</code>, copying a configured template object.</td>
+</tr>
+</tbody></table>
+<h2 id="Structural-Patterns"><a href="#Structural-Patterns" class="headerlink" title="Structural Patterns"></a>Structural Patterns</h2><p>These compose classes and objects into larger structures.</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Intent</th>
+<th>Where you’ve seen it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Adapter</td>
+<td>Converts one interface into another that clients expect.</td>
+<td><code>Arrays.asList()</code>, <code>InputStreamReader</code> (bytes to characters), wrappers around third-party SDKs.</td>
+</tr>
+<tr>
+<td>Bridge</td>
+<td>Separates an abstraction from its implementation so both can vary.</td>
+<td>JDBC: the <code>DriverManager</code> API with vendor drivers; logging facades such as SLF4J.</td>
+</tr>
+<tr>
+<td>Composite</td>
+<td>Treats individual objects and groups of objects the same way.</td>
+<td>File system trees, UI component trees, nested menu items.</td>
+</tr>
+<tr>
+<td>Decorator</td>
+<td>Adds behaviour by wrapping an object with the same interface.</td>
+<td><code>BufferedInputStream(new FileInputStream(...))</code>, <code>Collections.unmodifiableList()</code>.</td>
+</tr>
+<tr>
+<td>Facade</td>
+<td>A simple interface over a complex subsystem.</td>
+<td>A <code>CheckoutService</code> hiding inventory, payment and shipping calls; SLF4J.</td>
+</tr>
+<tr>
+<td>Flyweight</td>
+<td>Shares common state among many small objects.</td>
+<td><code>Integer.valueOf()</code> cache, string interning, glyphs in a text editor.</td>
+</tr>
+<tr>
+<td>Proxy</td>
+<td>A stand-in that controls access to another object.</td>
+<td>Spring AOP for <code>@Transactional</code>, Hibernate lazy loading, remote stubs.</td>
+</tr>
+</tbody></table>
+<h2 id="Behavioural-Patterns"><a href="#Behavioural-Patterns" class="headerlink" title="Behavioural Patterns"></a>Behavioural Patterns</h2><p>These define how objects communicate and share responsibility.</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Intent</th>
+<th>Where you’ve seen it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Chain of Responsibility</td>
+<td>Passes a request along handlers until one handles it.</td>
+<td>Servlet filters, Spring Security filter chain, middleware.</td>
+</tr>
+<tr>
+<td>Command</td>
+<td>Wraps a request as an object.</td>
+<td><code>Runnable</code> tasks in an executor, undo and redo, job queues.</td>
+</tr>
+<tr>
+<td>Interpreter</td>
+<td>Evaluates sentences of a small language.</td>
+<td>Regex engines, SpEL, rule engines.</td>
+</tr>
+<tr>
+<td>Iterator</td>
+<td>Traverses a collection without exposing its structure.</td>
+<td><code>Iterator</code>, <code>for-each</code>, streams.</td>
+</tr>
+<tr>
+<td>Mediator</td>
+<td>Centralizes communication between objects.</td>
+<td>A chat room object, MediatR-style request dispatchers, an air-traffic controller.</td>
+</tr>
+<tr>
+<td>Memento</td>
+<td>Captures and restores an object’s state without exposing it.</td>
+<td>Undo history, editor snapshots.</td>
+</tr>
+<tr>
+<td>Observer</td>
+<td>Notifies dependants when state changes.</td>
+<td>Event listeners, Spring <code>ApplicationEvent</code>, reactive streams.</td>
+</tr>
+<tr>
+<td>State</td>
+<td>Changes behaviour when internal state changes, with one class per state.</td>
+<td>Order lifecycle (<code>Pending</code>, <code>Paid</code>, <code>Shipped</code>), TCP connection states.</td>
+</tr>
+<tr>
+<td>Strategy</td>
+<td>Swaps interchangeable algorithms behind an interface.</td>
+<td><code>Comparator</code>, payment or pricing strategies selected at runtime.</td>
+</tr>
+<tr>
+<td>Template Method</td>
+<td>Defines an algorithm’s skeleton; subclasses fill in steps.</td>
+<td><code>AbstractList</code>, Spring <code>JdbcTemplate</code> callbacks, test lifecycle hooks.</td>
+</tr>
+<tr>
+<td>Visitor</td>
+<td>Adds operations to an object structure without changing its classes.</td>
+<td>Compiler AST passes, <code>FileVisitor</code> in <code>java.nio.file</code>.</td>
+</tr>
+</tbody></table>
+<h2 id="Enterprise-and-Architectural-Patterns"><a href="#Enterprise-and-Architectural-Patterns" class="headerlink" title="Enterprise and Architectural Patterns"></a>Enterprise and Architectural Patterns</h2><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Intent</th>
+<th>Where you’ve seen it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Dependency Injection</td>
+<td>Objects receive their dependencies instead of creating them.</td>
+<td>Spring, Guice. Constructor injection makes dependencies explicit.</td>
+</tr>
+<tr>
+<td>Repository</td>
+<td>A collection-like interface over persistence.</td>
+<td>Spring Data <code>JpaRepository</code>. A DDD building block; see <a href="/handbook/concepts/domain-driven-design/">Domain-Driven Design</a>.</td>
+</tr>
+<tr>
+<td>Unit of Work</td>
+<td>Tracks changes and commits them together.</td>
+<td>JPA persistence context, EF Core <code>DbContext</code>.</td>
+</tr>
+<tr>
+<td>Data Transfer Object (DTO)</td>
+<td>A simple object for moving data across boundaries.</td>
+<td>API request and response classes, Java records.</td>
+</tr>
+<tr>
+<td>MVC</td>
+<td>Separates model, view and controller.</td>
+<td>Spring MVC, Rails.</td>
+</tr>
+<tr>
+<td>Layered architecture</td>
+<td>Presentation, business and data layers with one-way dependencies.</td>
+<td>Classic controller, service, repository structure.</td>
+</tr>
+<tr>
+<td>Hexagonal (ports and adapters)</td>
+<td>Core domain logic with adapters for databases, APIs and UIs.</td>
+<td>Testable core independent of frameworks; similar to Clean and Onion architecture.</td>
+</tr>
+<tr>
+<td>Specification</td>
+<td>Encapsulates a business rule that can be combined with others.</td>
+<td>Spring Data JPA <code>Specification</code>.</td>
+</tr>
+<tr>
+<td>Null Object</td>
+<td>A do-nothing implementation instead of <code>null</code>.</td>
+<td><code>Collections.emptyList()</code>, a no-op logger.</td>
+</tr>
+<tr>
+<td>Event sourcing and CQRS</td>
+<td>Store events; separate reads from writes.</td>
+<td>See <a href="/handbook/concepts/cqrs/">CQRS</a> and <a href="/handbook/cheat-sheets/microservice-patterns/">Microservice Patterns</a>.</td>
+</tr>
+</tbody></table>
+<h2 id="Anti-Patterns"><a href="#Anti-Patterns" class="headerlink" title="Anti-Patterns"></a>Anti-Patterns</h2><table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>What goes wrong</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>God object</td>
+<td>One class knows and does too much.</td>
+</tr>
+<tr>
+<td>Anaemic domain model</td>
+<td>Entities are only getters and setters; all logic sits in services.</td>
+</tr>
+<tr>
+<td>Spaghetti code</td>
+<td>Tangled control flow with no clear structure.</td>
+</tr>
+<tr>
+<td>Golden hammer</td>
+<td>Using one familiar tool or pattern for every problem.</td>
+</tr>
+<tr>
+<td>Premature optimization</td>
+<td>Complicating code for speed before measuring.</td>
+</tr>
+<tr>
+<td>Service locator overuse</td>
+<td>Hidden dependencies fetched from a global registry.</td>
+</tr>
+<tr>
+<td>Pattern overuse</td>
+<td>Factories, strategies and interfaces with only one implementation and no expected change.</td>
+</tr>
+</tbody></table>
+<h2 id="Commonly-Confused-Patterns"><a href="#Commonly-Confused-Patterns" class="headerlink" title="Commonly Confused Patterns"></a>Commonly Confused Patterns</h2><table>
+<thead>
+<tr>
+<th>Patterns</th>
+<th>Key difference</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Factory Method &#x2F; Abstract Factory</td>
+<td>One method creating one product, chosen by subclass; an object creating a family of related products.</td>
+</tr>
+<tr>
+<td>Factory &#x2F; Builder</td>
+<td>Picks which object to create in one call; assembles one complex object step by step.</td>
+</tr>
+<tr>
+<td>Adapter &#x2F; Facade</td>
+<td>Makes one interface fit another; simplifies a whole subsystem.</td>
+</tr>
+<tr>
+<td>Adapter &#x2F; Decorator &#x2F; Proxy</td>
+<td>Changes the interface; keeps the interface and adds behaviour; keeps the interface and controls access.</td>
+</tr>
+<tr>
+<td>Decorator &#x2F; Composite</td>
+<td>Wraps one object to add behaviour; groups many objects into a tree.</td>
+</tr>
+<tr>
+<td>Bridge &#x2F; Adapter</td>
+<td>Designed up front so abstraction and implementation vary independently; added later to make existing classes work together.</td>
+</tr>
+<tr>
+<td>Strategy &#x2F; State</td>
+<td>Client chooses the algorithm; the object switches its own behaviour as its state changes.</td>
+</tr>
+<tr>
+<td>Strategy &#x2F; Template Method</td>
+<td>Composition: swap a whole algorithm object; inheritance: override steps of a fixed algorithm.</td>
+</tr>
+<tr>
+<td>Command &#x2F; Strategy</td>
+<td>Wraps a request to queue, log or undo; wraps how something is computed.</td>
+</tr>
+<tr>
+<td>Observer &#x2F; pub-sub</td>
+<td>Subjects know their observers directly; publishers and subscribers are decoupled by a broker or channel.</td>
+</tr>
+<tr>
+<td>Mediator &#x2F; Observer</td>
+<td>Central object coordinates peers; subjects broadcast changes to listeners.</td>
+</tr>
+<tr>
+<td>Chain of Responsibility &#x2F; Decorator</td>
+<td>Any handler may stop the chain; every decorator usually runs and delegates.</td>
+</tr>
+<tr>
+<td>Singleton &#x2F; static class</td>
+<td>An instance that can implement interfaces and be injected or mocked; a holder of static members with no instance.</td>
+</tr>
+<tr>
+<td>Repository &#x2F; DAO</td>
+<td>Domain-centric collection of aggregates; table-centric data access operations.</td>
+</tr>
+<tr>
+<td>DI &#x2F; service locator</td>
+<td>Dependencies are pushed in and visible; dependencies are pulled from a registry and hidden.</td>
+</tr>
+</tbody></table>
+<p><a target="_blank" rel="noopener" href="https://refactoring.guru/design-patterns">Refactoring.Guru</a> illustrates each pattern with diagrams and code in several languages.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#SOLID-Principles"><span class="toc-text">SOLID Principles</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Other-Principles"><span class="toc-text">Other Principles</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Creational-Patterns"><span class="toc-text">Creational Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Structural-Patterns"><span class="toc-text">Structural Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Behavioural-Patterns"><span class="toc-text">Behavioural Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Enterprise-and-Architectural-Patterns"><span class="toc-text">Enterprise and Architectural Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Anti-Patterns"><span class="toc-text">Anti-Patterns</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Commonly-Confused-Patterns"><span class="toc-text">Commonly Confused Patterns</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>
