@@ -3,7 +3,7 @@ title: Data Lakehouse
 layout: sheet
 area: Data
 technologies: [Big Data, Apache Iceberg, Parquet, Python]
-updated: 2026-12-23
+updated: 2026-12-25
 diagram: lakehouse
 diagramAlt: Spark, Trino and DuckDB read the same table through a catalog and a table format that sit on top of Parquet files in object storage.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what a data lakehouse is, how an open table format adds snaps
 A bike-share company keeps every trip as Parquet files in object storage. The data science team reads them with Spark, and the finance team wants the same numbers in SQL. Then someone asks you to remove a test ride from yesterday's data. Which files do you rewrite, and what happens to a query that's reading them at that moment?
 
 A data lakehouse is the usual answer to this kind of question. In this entry we'll look at what it is, which layer does the real work, and when it's worth adopting.
+
+## Key Points
+
+- A lakehouse keeps tables as open files, usually Parquet, in object storage and adds warehouse features through an open table format: Apache Iceberg, Delta Lake or Apache Hudi.
+- The catalog pointer and the table metadata decide what the table contains; the files alone don't, so every engine must go through the catalog.
+- A commit writes new files and atomically swaps the pointer, which gives consistent reads, time travel and schema evolution without rewriting old files.
+- Use it when several engines or teams share the same data, or when you need row-level deletes and reproducible snapshots; skip it for small data and low-latency transactional work.
+- Plan the upkeep: compaction, snapshot expiry, one catalog per table and checking feature support in each engine.
 
 ## What Is a Data Lakehouse?
 
@@ -160,8 +168,8 @@ Here are the pitfalls to check:
 
 ## Summary
 
-A data lakehouse keeps data as open files in object storage and lets a table format such as Iceberg add snapshots, schema changes and row-level changes on top. The catalog pointer and the metadata decide what the table contains; the files alone don't.
-
 Start by putting one shared dataset into an Iceberg table and querying it from two engines. If you need background on the format itself, read [Apache Iceberg](/2020/05/23/what-is-apache-iceberg/).
+
+**Related:** [ACID vs BASE](/handbook/concepts/acid-vs-base/) · [MVCC](/handbook/concepts/mvcc/) · [Sharding and Partitioning](/handbook/concepts/sharding-and-partitioning/) · [Databases](/handbook/cheat-sheets/databases/) · [AWS Services](/handbook/cheat-sheets/aws-services/) · [Cloud Cost Optimization](/handbook/best-practices/cloud-cost-optimization/)
 
 [Apache Iceberg table specification](https://iceberg.apache.org/spec/)

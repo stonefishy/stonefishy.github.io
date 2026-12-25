@@ -3,7 +3,7 @@ title: ACID vs BASE
 layout: sheet
 area: Databases
 technologies: [Databases, SQL, Distributed Systems]
-updated: 2026-02-19
+updated: 2026-12-25
 diagram: acid
 diagramAlt: A transfer commits both the debit and credit or rolls back both operations.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what the ACID and BASE guarantees promise, and how a bank tra
 Suppose you transfer $20 from your checking account to a savings account in a banking app. As soon as you get the confirmation, you'd expect to see $20 less in one account and $20 more in the other.
 
 Now open the monthly transfer report. If it takes a few seconds for the transfer to show up there, would you be as concerned? Probably not. Those two reactions map to two sets of guarantees, ACID and BASE. Let's see what each one promises and how one application can use both.
+
+## Key Points
+
+- ACID makes a transaction all-or-nothing, keeps constraints true, isolates it from concurrent work and makes it survive crashes.
+- BASE trades that immediacy for availability: copies may be stale for a while and converge over time.
+- Use ACID when several rows must change together, a constraint must always hold, or a user acts on the result right away.
+- Use BASE-style read models for derived data such as reports, search indexes and dashboards, and show when they were last refreshed.
+- Most applications use both: write the change and its event in one ACID commit (an outbox), and let idempotent consumers update the views.
 
 ## What Are ACID and BASE?
 
@@ -165,8 +173,8 @@ The same split shows up in [CQRS](/handbook/concepts/cqrs/), where the command s
 
 ## Summary
 
-ACID guarantees that a transaction is all-or-nothing, respects constraints, is isolated from concurrent work and survives crashes. BASE trades that immediacy for availability and lets copies converge over time.
+Keep the money movement in one ACID transaction, write the event in the same commit, and let derived views like the report catch up idempotently. Then show the report's last refresh time and check the ledger, not the report, before approving a withdrawal.
 
-Most real applications use both. Keep the money movement in one ACID transaction, write the event in the same commit, and let derived views like the report catch up idempotently. Then show the report's last refresh time and check the ledger, not the report, before approving a withdrawal.
+**Related:** [Database Isolation Levels](/handbook/concepts/isolation-levels/) · [CAP Theorem](/handbook/concepts/cap-theorem/) · [Consistency Models](/handbook/concepts/consistency-models/) · [Distributed Transactions](/handbook/concepts/distributed-transactions/) · [Databases](/handbook/cheat-sheets/databases/) · [Event-Driven Design](/handbook/best-practices/event-driven-design/)
 
 [PostgreSQL transactions](https://www.postgresql.org/docs/current/tutorial-transactions.html) · [BASE: An Acid Alternative](https://doi.org/10.1145/1394127.1394128)

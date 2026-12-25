@@ -3,7 +3,7 @@ title: Vector Database
 layout: sheet
 area: AI
 technologies: [AI, Embeddings, PostgreSQL]
-updated: 2026-10-28
+updated: 2026-12-25
 diagram: vector
 diagramAlt: The query direction is closer to one document vector than another under cosine similarity.
 diagramSection: How It Works
@@ -14,6 +14,13 @@ If you search your help center for "recover my account," which article would you
 
 A vector database is built for this kind of search. In this entry we'll look at what it stores, how it finds related articles, and when you actually need one.
 
+## Key Points
+
+- A vector database stores embeddings with IDs and metadata and returns the k vectors closest to a query vector.
+- Index and query with the same embedding model; re-embed everything when you change it.
+- Exact search is fine for small collections. ANN indexes such as HNSW trade a little recall for speed, so measure recall@k before switching.
+- Apply locale and permission filters inside the query, not after the results leave the database.
+- Use it for search by meaning; exact IDs, error codes and SKUs belong in ordinary indexes or a hybrid search.
 ## What Is a Vector Database?
 
 A vector database stores *embeddings*, lists of numbers that represent the meaning of a piece of text, an image or other data, and finds the stored vectors closest to a query vector. Each vector is saved with an ID and metadata, such as the article title, locale or product area, so you can filter results and look up the original content.
@@ -123,15 +130,17 @@ Here are the pitfalls to check:
 
 - **Mixed models.** Re-embed everything when you change the embedding model, and don't mix vectors from two models in one index.
 - **Approximate recall.** Before switching to an ANN index, run the same queries both ways. If the approximate search finds eight of the ten IDs returned by the exact search, recall@10 for that query is `0.8`.
-- **Filters and permissions.** Apply locale and access filters in the query, not after you've sent results to a user or a model. With ANN indexes, a strict filter can also return fewer than k rows.
+- **Filters and permissions.** Apply locale and access filters in the query, not after you've sent results to a user or a model. With ANN indexes, a strict filter can also return fewer than k rows. pgvector's iterative index scans address this; [pgvector 1.0](https://github.com/pgvector/pgvector#filtering) enables them by default for HNSW, and older versions need `SET hnsw.iterative_scan = strict_order`.
 - **Chunking.** Long articles are usually split into passages before embedding. Chunks that are too large blur the meaning; chunks that are too small lose context.
 
 If you're building a [RAG chatbot](/2025/01/23/rag-chatbot-base-on-azure-openai/), print the passages returned for a test query before sending them to the model. Did the password reset instructions even make it into the results? That's the first thing to check when the chatbot answers the wrong question.
 
 ## Summary
 
-A vector database stores embeddings with metadata and returns the nearest ones to a query vector. The quality of the results depends mostly on the embedding model and on using it consistently; the index mainly decides speed and recall.
+The quality of the results depends mostly on the embedding model and on using it consistently; the index mainly decides speed and recall.
 
 Start with exact search or pgvector on the database you already run. Move to an ANN index or a dedicated product when your measurements show you need it.
+
+**Related:** [Embeddings](/handbook/concepts/embeddings/) · [RAG vs Fine-Tuning](/handbook/concepts/rag-vs-fine-tuning/) · [Database Indexes](/handbook/concepts/database-indexes/) · [MySQL vs PostgreSQL](/handbook/comparisons/mysql-vs-postgresql/) · [AI and LLMs](/handbook/cheat-sheets/ai-llm/) · [Database Design Principles](/handbook/best-practices/database-design-principles/)
 
 [pgvector: Distance operators and indexing](https://github.com/pgvector/pgvector)

@@ -3,7 +3,7 @@ title: Database Isolation Levels
 layout: sheet
 area: Databases
 technologies: [SQL, PostgreSQL, Databases]
-updated: 2026-05-03
+updated: 2026-12-25
 diagram: isolation
 diagramAlt: Transaction A sees 10 and then 12 because B commits between two Read Committed queries.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what each SQL isolation level allows, how PostgreSQL snapshot
 You run a `SELECT` statement and get `10`. A few seconds later, you run exactly the same statement and get `12`. Someone else probably updated the row.
 
 But what if you ran both queries inside the same transaction and haven't called `COMMIT` yet? Whether that can happen depends on the transaction's isolation level. Let's look at what the levels are, how PostgreSQL implements them, and try them out on a library's reading-room booking system.
+
+## Key Points
+
+- An isolation level decides how much of concurrent transactions' work your transaction can see.
+- In PostgreSQL, Read Committed takes a snapshot per statement, Repeatable Read one per transaction, and Serializable adds dependency tracking.
+- Read Committed suits typical CRUD; use Repeatable Read for multi-query reports that must add up.
+- For check-then-act rules across rows, use Serializable with a retry of the whole transaction on `40001`, or lock the rows with `SELECT ... FOR UPDATE`.
+- The same level names behave differently in MySQL, SQL Server and Oracle, so check your database's documentation.
 
 ## What Is an Isolation Level?
 
@@ -140,8 +148,8 @@ If you'd rather stay on Read Committed, lock the rows the rule depends on. `SELE
 
 ## Summary
 
-An isolation level decides how much a transaction sees of concurrent work. In PostgreSQL, Read Committed takes a snapshot per statement, Repeatable Read keeps one per transaction, and Serializable adds dependency tracking so check-then-act logic stays correct.
-
 Start with the default, move a multi-query report to Repeatable Read, and use Serializable with a full-transaction retry (or row locks) wherever a rule spans more than one row, like keeping someone at the help desk.
+
+**Related:** [MVCC](/handbook/concepts/mvcc/) · [ACID vs BASE](/handbook/concepts/acid-vs-base/) · [Database Indexes](/handbook/concepts/database-indexes/) · [MySQL vs PostgreSQL](/handbook/comparisons/mysql-vs-postgresql/) · [Databases](/handbook/cheat-sheets/databases/) · [Database Design Principles](/handbook/best-practices/database-design-principles/)
 
 [PostgreSQL transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html) · [PostgreSQL explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html)

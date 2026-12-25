@@ -3,7 +3,7 @@ title: Dependency Injection
 layout: sheet
 area: Programming
 technologies: [Java, Spring, Testing]
-updated: 2026-01-24
+updated: 2026-12-25
 diagram: di
 diagramAlt: ReminderService depends on a MessageSender interface. A test supplies a recording sender and production supplies an SMTP sender.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what dependency injection is, how constructor injection and a
 Let's say you're working on a clinic's reminder service. Every morning it emails patients who have an appointment tomorrow. You'd like a unit test that checks one thing: only tomorrow's patients get a reminder.
 
 So why does the test need an SMTP server, and why does it pass on Monday and fail on Friday? Both problems have the same cause, and dependency injection is the usual fix. Let's take a look at what it is and how it works in plain Java and in Spring.
+
+## Key Points
+
+- Dependency injection moves the choice of *which* implementation a class uses out of the class and into a composition root.
+- Prefer constructor injection: it makes dependencies visible and lets tests pass in fakes without a framework.
+- Inject anything that talks to the outside world or varies by environment, including clocks and random number generators.
+- A framework like Spring is optional; it automates wiring you could write by hand in `main`.
+- Avoid field injection, service locators and interfaces for plain values; a long constructor signals a class that does too much.
 
 ## What Is Dependency Injection?
 
@@ -166,8 +174,8 @@ Watch out for these pitfalls:
 
 ## Summary
 
-Dependency injection moves the decision about *which* implementation to use out of the class and into a composition root. Constructor injection makes those dependencies visible, and a framework like Spring is optional: it automates the wiring you could write by hand in `main`.
-
 Next time a unit test needs a network connection or depends on today's date, look for a `new` or a `now()` inside the class and turn it into a constructor parameter.
+
+**Related:** [Domain-Driven Design](/handbook/concepts/domain-driven-design/) · [Java Memory Model](/handbook/concepts/java-memory-model/) · [Design Patterns](/handbook/cheat-sheets/design-patterns/) · [Testing Strategy](/handbook/best-practices/testing-strategy/) · [Code Review Checklist](/handbook/best-practices/code-review-checklist/)
 
 [Spring Framework: Dependency injection](https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html)

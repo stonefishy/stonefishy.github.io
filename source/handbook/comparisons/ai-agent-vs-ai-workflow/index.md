@@ -3,7 +3,7 @@ title: AI Agent vs AI Workflow
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, Testing]
-updated: 2026-08-27
+updated: 2026-12-25
 choices: ['AI Agent', 'AI Workflow']
 criteria: ['Evidence paths vary', 'Known decision rules']
 diagramSection: Which One Should You Choose?
@@ -20,7 +20,7 @@ An AI workflow is a system where **your code defines the path** and the LLM perf
 
 ## What Is an AI Agent?
 
-An AI agent is a system where **the model directs its own process**: it receives a goal, a set of tools and some limits, then decides which tool to call next based on what it has observed so far. It keeps looping, calling a tool, reading the result and choosing again, until it reaches an answer or hits a stop rule. Tool use alone doesn't make something an agent; a workflow can call tools too. The difference is who chooses the next action. [AI Agent vs AI Workflow](/handbook/concepts/ai-agent-vs-workflow/) in the Concepts section explains that distinction in depth.
+An AI agent is a system where **the model directs its own process**: it receives a goal, a set of tools and some limits, then runs a loop. The model **decides** on an action, the harness **acts** by calling the tool, the model **observes** the result, and it **repeats** until it reaches an answer or hits a stop rule such as a step or cost limit. Tool use alone doesn't make something an agent; a workflow can call tools too. Anthropic calls both *agentic systems*: the difference is where control lives, in your code or in the model. The same tools, for example from an [MCP](/handbook/concepts/mcp-architecture/) server, work in either design; an agent just needs more guardrails around them: an allowed tool list, read-only permissions by default, a step budget and an escalation path to a person.
 
 ## Key Differences
 
@@ -79,6 +79,6 @@ You may be wondering whether the agent's explanation can be trusted. Only as far
 
 Choose an **AI workflow** when the decision rules are known and the steps are the same for most items, as with extracting receipt fields and applying the expense policy. Choose an **AI agent** when the evidence path varies from case to case and a person would otherwise spend time following links, as with explaining unusual claims.
 
-In practice, combine them: let the workflow handle every claim and route only the exceptions to the agent. Before switching it on, run both on last quarter's claims that you didn't use while writing the prompts, with the same model and permissions. Compare reviewer time, cost per claim and unsupported statements. Keep **Approve** and **Reject** with people in both paths. For a longer walkthrough of combining the two, see [AI Agent vs. AI Workflow: What to Build and When](/2026/02/11/ai-agent-vs-ai-workflow/).
+In practice, combine them: let the workflow handle every claim and route only the exceptions to the agent. Before switching it on, run both on last quarter's claims that you didn't use while writing the prompts, with the same model and permissions. Compare reviewer time, cost per claim and unsupported statements. If the agent rarely changes the outcome, keep the workflow. If it keeps following the same path, such as always checking the itinerary for date findings, promote that step into the workflow and save the agent for what's left. Keep **Approve** and **Reject** with people in both paths. For a longer walkthrough of combining the two, see [AI Agent vs. AI Workflow: What to Build and When](/2026/02/11/ai-agent-vs-ai-workflow/).
 
 [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents) · [OpenAI evaluation best practices](https://platform.openai.com/docs/guides/evaluation-best-practices)

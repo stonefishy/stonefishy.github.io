@@ -3,7 +3,7 @@ title: MCP Architecture
 layout: sheet
 area: AI
 technologies: [AI, MCP, AI Agents]
-updated: 2026-10-20
+updated: 2026-12-25
 diagram: mcp
 diagramAlt: One host manages separate MCP clients for a documentation server and an issue server.
 diagramSection: How It Works
@@ -14,6 +14,13 @@ If you use GitHub Copilot in VS Code, you may already have the GitHub MCP server
 
 You ask Copilot whether the endpoint mentioned in an issue is still supported. How does it know which tools exist? And does the new documentation server get access to your GitHub token? Both answers come from the way the Model Context Protocol (MCP) is put together.
 
+## Key Points
+
+- A host creates one client per server, and each connection is separate, so one server never sees another server's credentials or messages.
+- Messages are JSON-RPC 2.0 over stdio for local servers or Streamable HTTP for remote ones; the older HTTP+SSE transport is deprecated.
+- Servers offer tools (chosen by the model), resources (chosen by the application) and prompts (chosen by the user).
+- Since the 2026-07-28 revision, every request carries its protocol version in `_meta`; `server/discover` replaces the old `initialize` handshake.
+- Use MCP when several hosts or teams share an integration; for one function inside your own app, a plain tool is simpler.
 ## What Is MCP Architecture?
 
 MCP is an open protocol, introduced by Anthropic in November 2024, that standardizes how AI applications connect to external tools and data. Its architecture is a client-server design with three participants:
@@ -37,7 +44,7 @@ In the diagram above, the host contains two clients, each connected to its own s
 MCP has two layers:
 
 - **The data layer** uses [JSON-RPC 2.0](https://www.jsonrpc.org/specification) messages. It defines discovery, the server primitives and the client features.
-- **The transport layer** carries those messages. *stdio* runs a local server as a child process and exchanges newline-delimited JSON over standard input and output. *Streamable HTTP* talks to a remote server over HTTP and supports standard authentication such as OAuth.
+- **The transport layer** carries those messages. *stdio* runs a local server as a child process and exchanges newline-delimited JSON over standard input and output. *Streamable HTTP* talks to a remote server over HTTP and supports standard authentication based on OAuth 2.1. The older HTTP+SSE transport has been deprecated since 2025-03-26; new servers should use Streamable HTTP ([changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog)).
 
 Servers offer three primitives:
 
@@ -47,7 +54,7 @@ Servers offer three primitives:
 | Resources | The application | An API specification read by URI |
 | Prompts | The user | A reusable "review this API change" template |
 
-Servers can also ask the user for input through the client, which is called *elicitation*.
+Servers can also ask the user for input through the client, which is called *elicitation*. In the 2026-07-28 revision, the server doesn't send its own request for this; it returns an `input_required` result, and the client retries the original request with the answers ([multi round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr)).
 
 Here's how a documentation lookup flows:
 
@@ -101,11 +108,11 @@ function handle({ method, params = {} }) {
   }
   if (method === "server/discover") {
     return { result: { resultType: "complete", supportedVersions: [VERSION],
-      capabilities: { tools: {} },
+      capabilities: { tools: {} }, ttlMs: 60000, cacheScope: "public",
       _meta: { "io.modelcontextprotocol/serverInfo": { name: "docs", version: "0.1.0" } } } };
   }
   if (method === "tools/list") {
-    return { result: { resultType: "complete", tools: [searchDocs] } };
+    return { result: { resultType: "complete", tools: [searchDocs], ttlMs: 60000, cacheScope: "public" } };
   }
   if (method === "tools/call" && params.name === "search_docs") {
     const query = String(params.arguments?.query ?? "").toLowerCase();
@@ -179,8 +186,10 @@ Watch out for these pitfalls:
 
 ## Summary
 
-An MCP host creates one client per server, and each client talks JSON-RPC to its server over stdio or Streamable HTTP. Servers advertise tools, resources and prompts; the host decides what the model can call and what it gets to see.
+MCP standardizes how servers advertise what they can do, but the host stays in control: it decides what the model can call and what it gets to see.
 
-To see a real server in action, try [Playwright MCP for browser testing](/2025/09/30/automating-testing-with-playwright-mcp-ai-browser-control/), or read the longer [introduction to MCP](/2025/04/21/understanding-the-model-context-protocol-mcp/). The same tools can be used in either a [workflow or an agent](/handbook/concepts/ai-agent-vs-workflow/).
+To see a real server in action, try [Playwright MCP for browser testing](/2025/09/30/automating-testing-with-playwright-mcp-ai-browser-control/), or read the longer [introduction to MCP](/2025/04/21/understanding-the-model-context-protocol-mcp/). The same tools can be used in either a [workflow or an agent](/handbook/comparisons/ai-agent-vs-ai-workflow/).
+
+**Related:** [Agent Harness](/handbook/concepts/agent-harness/) · [Skills vs MCP vs Tools](/handbook/comparisons/skills-vs-mcp-vs-tools/) · [Prompt Injection](/handbook/concepts/prompt-injection/) · [Context Engineering](/handbook/concepts/context-engineering/) · [AI and LLMs](/handbook/cheat-sheets/ai-llm/) · [API Security and Secure Coding](/handbook/best-practices/api-security/)
 
 [MCP architecture](https://modelcontextprotocol.io/docs/learn/architecture) · [MCP specification](https://modelcontextprotocol.io/specification/latest)

@@ -3,7 +3,7 @@ title: TCP Three-Way Handshake
 layout: sheet
 area: Networking
 technologies: [TCP, Networking]
-updated: 2025-11-09
+updated: 2026-12-25
 diagram: tcp
 diagramAlt: Client sends SYN, server replies with SYN and ACK, and client acknowledges the server's SYN.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn how SYN, SYN-ACK and ACK open a TCP connection, how sequence 
 When your browser opens a new TCP connection to a web server, your computer sends a `SYN` and the server replies with a `SYN, ACK`. At that point we've already sent a message and received a response. Why do we still need a third message?
 
 That question gets to the heart of how TCP sets up a connection. Let's see what the three-way handshake is, follow the sequence numbers through a web request, and then watch the handshake finish before the server application has done anything at all.
+
+## Key Points
+
+- TCP opens a connection with three segments: `SYN`, `SYN, ACK` and `ACK`.
+- Three messages are needed to confirm both initial sequence numbers and to reject old duplicate connection attempts.
+- A `SYN` consumes one sequence number, so each acknowledgment is the other side's ISN plus one.
+- The operating system completes the handshake before the application calls `accept()`; an `ACK` means the peer's stack got the bytes, not that the application processed them.
+- For troubleshooting: a timeout means the `SYN` got no answer, a refusal means it got a `RST`, and every new connection costs a round trip before any data.
 
 ## What Is the TCP Three-Way Handshake?
 
@@ -111,14 +119,14 @@ You don't configure the handshake, but knowing it helps whenever a connection mi
 Watch out for these pitfalls:
 
 - **Opening a new connection per request.** Each one pays the handshake round trip. Use HTTP keep-alive and connection pools.
-- **Confusing TCP and TLS.** For HTTPS over TCP, the TLS handshake runs after the TCP handshake and adds at least one more round trip.
+- **Confusing TCP and TLS.** For HTTPS over TCP, the TLS handshake runs after the TCP handshake and adds more round trips: one for a full TLS 1.3 handshake ([RFC 8446](https://www.rfc-editor.org/rfc/rfc8446.html#section-2)) and two for a full TLS 1.2 handshake ([RFC 5246](https://www.rfc-editor.org/rfc/rfc5246.html#section-7.3)).
 - **Looking for this handshake in HTTP/3.** HTTP/3 runs over QUIC on UDP, which combines transport and TLS setup. You won't find `SYN` packets for those connections.
 - **Ignoring SYN floods.** An attacker can send many `SYN`s without completing the handshake to fill the server's queue. Operating systems mitigate this with SYN cookies, and load balancers often absorb it before it reaches you.
 
 ## Summary
 
-The three-way handshake exchanges and confirms both initial sequence numbers, rejects stale connection attempts, and leaves both sides ready to send data. The OS handles it entirely, before your server code calls `accept()`.
-
 Next time a client reports a timeout, check whether the `SYN` got any answer at all. If it got a `RST`, look for the missing listener instead of the firewall.
+
+**Related:** [TLS Handshake](/handbook/concepts/tls-handshake/) · [DNS Resolution](/handbook/concepts/dns-resolution/) · [Networking](/handbook/cheat-sheets/networking/) · [REST vs GraphQL vs gRPC](/handbook/comparisons/rest-vs-graphql-vs-grpc/) · [Resilience Patterns in Practice](/handbook/best-practices/resilience/)
 
 [RFC 9293: Establishing a connection](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.5)

@@ -3,7 +3,7 @@ title: RAG vs Fine-Tuning
 layout: sheet
 area: AI
 technologies: [AI, RAG, Embeddings]
-updated: 2026-12-11
+updated: 2026-12-25
 diagram: rag
 diagramAlt: Asked whether 8 vacation days can be carried over, the model answers no from Policy v3, which allows 5, and yes from Policy v4, which allows 10.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what retrieval-augmented generation and fine-tuning each chan
 Let's say your company has an internal HR assistant. In January, the leave policy changed: employees can now carry over 10 unused vacation days instead of 5. HR updated the policy page, but when you ask the assistant how many days you can carry over, it still says 5.
 
 Do we need to train the model again every time a policy changes? Usually not. To see why, we need to separate two techniques that are often mentioned together: retrieval-augmented generation (RAG) and fine-tuning.
+
+## Key Points
+
+- RAG changes what the model reads for each request; fine-tuning changes the model's weights and its default behavior.
+- Current, private or frequently changing facts, such as policies, belong in retrieval, where you update them by re-indexing and can cite the source.
+- Fine-tune for consistent format, style, classification or narrow repeated tasks, and only when prompting still gets them wrong.
+- When an answer is outdated, print the retrieved passages first; stale indexes and superseded versions are the usual cause.
+- The two combine well: a tuned model for the answer format, fed with retrieved passages.
 
 ## What Are RAG and Fine-Tuning?
 
@@ -125,10 +133,12 @@ Watch out for these pitfalls:
 
 ## Summary
 
-RAG changes what the model reads for each request; fine-tuning changes how it behaves by default. For an HR assistant, policies belong in retrieval, and fine-tuning is an optional step for format or classification.
+For an HR assistant, policies belong in retrieval, and fine-tuning is an optional step for format or classification.
 
 When the assistant gives an outdated answer, print the retrieved passages first. If the old policy is in the prompt, fix the index before you think about training.
 
 For a full retrieval pipeline, see [A RAG chatbot with Azure OpenAI](/2025/01/23/rag-chatbot-base-on-azure-openai/) and the short [RAG glossary entry](/handbook/glossary/rag/).
+
+**Related:** [Vector Database](/handbook/concepts/vector-database/) · [Embeddings](/handbook/concepts/embeddings/) · [Context Engineering](/handbook/concepts/context-engineering/) · [Prompt Injection](/handbook/concepts/prompt-injection/) · [AI and LLMs](/handbook/cheat-sheets/ai-llm/) · [AI-Assisted Development Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/)
 
 [OpenAI: Model optimization](https://platform.openai.com/docs/guides/model-optimization) · [OpenAI: Supervised fine-tuning](https://platform.openai.com/docs/guides/supervised-fine-tuning)

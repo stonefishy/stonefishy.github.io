@@ -3,7 +3,7 @@ title: Java Memory Model
 layout: sheet
 area: Programming
 technologies: [Java, Concurrency]
-updated: 2026-05-24
+updated: 2026-12-25
 diagram: jmm
 diagramAlt: A write to value precedes a volatile write to ready. A reader that observes ready can see the earlier value.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what the Java Memory Model guarantees, how happens-before mak
 Let's say your server reloads its configuration when someone edits a file. A background thread reads the new limits, changes `maxConnections` from 100 to 250 and sets a `reloaded` flag. Request threads check the flag and pick up the new limit.
 
 Will a request thread see 250, or could it still read 100 after it has seen the flag? The answer doesn't depend on your CPU or on luck. It's defined by the Java Memory Model, and that's what we'll look at here.
+
+## Key Points
+
+- The Java Memory Model (JMM) defines which writes a thread is allowed to see; visibility comes from happens-before edges, not from timing.
+- A `volatile` write followed by a read that sees it is the simplest edge, and it also publishes the plain writes made before it.
+- Use a `volatile` flag for one-way signals and a `volatile` reference to an immutable snapshot for related values.
+- `volatile` doesn't make read-modify-write steps atomic; use atomics, locks or `java.util.concurrent` classes.
+- Passing tests prove little about races, and the same rules apply to virtual threads.
 
 ## What Is the Java Memory Model?
 
@@ -136,8 +144,8 @@ A few pitfalls to keep in mind:
 
 ## Summary
 
-The Java Memory Model defines which writes a thread is allowed to see. Visibility comes from happens-before edges, not from timing. A `volatile` write followed by a read that sees it is the simplest edge, and it also publishes the plain writes made before it.
-
 Next time a request thread acts on a flag, trace the chain back to the write you care about. If you can't draw it, use a `volatile` snapshot or a `java.util.concurrent` class.
+
+**Related:** [JVM Garbage Collection](/handbook/concepts/jvm-garbage-collection/) · [Event Loop](/handbook/concepts/event-loop/) · [Dependency Injection](/handbook/concepts/dependency-injection/) · [Design Patterns](/handbook/cheat-sheets/design-patterns/) · [Code Review Checklist](/handbook/best-practices/code-review-checklist/)
 
 [JLS: Happens-before order](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5) · [JSR-133 FAQ](https://www.cs.umd.edu/~pugh/java/memoryModel/jsr-133-faq.html)

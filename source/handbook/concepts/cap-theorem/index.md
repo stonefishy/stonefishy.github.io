@@ -3,7 +3,7 @@ title: CAP Theorem
 layout: sheet
 area: Distributed Systems
 technologies: [Distributed Systems, Databases]
-updated: 2026-06-26
+updated: 2026-12-25
 diagram: cap
 diagramAlt: After the last item sells in one region, a disconnected replica still shows one item.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what consistency, availability and partition tolerance mean i
 You've probably seen a booking site display **Only 1 ticket left**. You select the ticket, click **Book now**, and the next page tells you it's sold out.
 
 There are several ways this can happen. One of them is a trade-off every replicated system has to make, and it has a name: the CAP theorem. Let's see what it says, why it matters for a concert ticketing service running in two regions, and how to decide what each replica does when the regions can't talk to each other.
+
+## Key Points
+
+- During a network partition, a replicated system must choose between returning the latest data (consistency) and always returning a response (availability).
+- Partitions aren't optional, so the real choice is CP or AP, and it's made per operation, not per database.
+- Ask what a stale answer costs: browsing can show a timestamped, slightly stale value; a booking or payment should refuse rather than double-sell.
+- AP needs a strategy to merge divergent copies; CP needs timeouts and clear errors.
+- CAP isn't a performance model: it says nothing about how often partitions happen or how long data stays stale.
 
 ## What Is the CAP Theorem?
 
@@ -139,8 +147,8 @@ A few pitfalls to watch for:
 
 ## Summary
 
-The CAP theorem says that during a network partition, a replicated system must choose between returning the latest data and always returning a response. Partitions aren't optional, so the useful question is which operations can tolerate stale answers and which must refuse.
-
 Next time a design review labels a system "AP", pick one request, cut the network in your head, and ask what Sydney should return. For our tickets, browsing shows a timestamped count and booking waits for London.
+
+**Related:** [Consistency Models](/handbook/concepts/consistency-models/) · [Consensus and Raft](/handbook/concepts/consensus-and-raft/) · [ACID vs BASE](/handbook/concepts/acid-vs-base/) · [System Design](/handbook/cheat-sheets/system-design/) · [Databases](/handbook/cheat-sheets/databases/) · [Resilience Patterns in Practice](/handbook/best-practices/resilience/)
 
 [Gilbert and Lynch: Brewer's conjecture](https://doi.org/10.1145/564585.564601) · [Brewer: CAP twelve years later](https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/)

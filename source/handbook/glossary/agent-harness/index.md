@@ -3,7 +3,7 @@ title: Agent Harness
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, Agent Harness]
-updated: 2026-12-21
+updated: 2026-12-25
 description: The software around a language model that runs the agent loop, tools, permissions and session state.
 ---
 
@@ -20,6 +20,6 @@ You ask a coding agent to raise an upload timeout from 5 to 30 seconds. The mode
 ## Related
 
 - [Agent Harness](/handbook/concepts/agent-harness/), the full explanation with a runnable Python harness
-- [AI Agent vs AI Workflow](/handbook/concepts/ai-agent-vs-workflow/)
+- [AI Agent vs AI Workflow](/handbook/comparisons/ai-agent-vs-ai-workflow/)
 - [MCP](/handbook/glossary/mcp/)
 - [Skills vs MCP vs Tools](/handbook/comparisons/skills-vs-mcp-vs-tools/)

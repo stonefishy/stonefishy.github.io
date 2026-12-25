@@ -3,7 +3,7 @@ title: JWT Explained
 layout: sheet
 area: Identity
 technologies: [JWT, OAuth 2.0, OIDC]
-updated: 2026-02-20
+updated: 2026-12-25
 diagram: jwt
 diagramAlt: A compact signed JWT contains a header, a payload and a signature. Its contents are readable.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what a JSON Web Token contains, why anyone can read a signed 
 Have you noticed the two dots in a signed JSON Web Token (JWT)? If you split the string at those dots and Base64URL-decode the middle part, you can usually read the JSON without providing a key.
 
 So, if anyone who has the token can read it, what does the signature do? Let's see what a JWT is, how its three parts fit together, and what an API gateway has to check before it lets a request through to a billing service.
+
+## Key Points
+
+- A JWT is a signed, readable set of claims: the signature proves who issued it and that nobody changed it, but it doesn't hide the contents.
+- Verify the signature with server-configured algorithms, then check the issuer, audience and expiry; never just decode.
+- The service behind the gateway still decides what the caller may do.
+- JWTs suit short-lived tokens verified by several services; for instant revocation, use server-side sessions or token introspection.
+- Keep secrets and unnecessary personal data out of the payload, and real tokens out of logs and online decoders.
 
 ## What Is a JWT?
 
@@ -160,8 +168,8 @@ Watch out for these pitfalls, many of which are covered in [JWT Best Current Pra
 
 ## Summary
 
-A JWT is a signed, readable set of claims. The signature proves who issued it and that nobody changed it, but it doesn't hide the contents. A gateway verifies the signature, issuer, audience and expiry; the service behind it still decides what the caller may do.
-
 Next time you paste a token into a decoder to debug a `401`, check `aud` and `exp` first. And if it's a production token, decode it locally with the `decode` helper from our example instead.
+
+**Related:** [OAuth 2.0 vs OpenID Connect](/handbook/concepts/oauth2-vs-oidc/) · [Zero Trust](/handbook/concepts/zero-trust/) · [TLS Handshake](/handbook/concepts/tls-handshake/) · [Security](/handbook/cheat-sheets/security/) · [API Security and Secure Coding](/handbook/best-practices/api-security/)
 
 [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) · [JWT Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)

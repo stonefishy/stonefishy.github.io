@@ -3,7 +3,7 @@ title: OAuth 2.0 vs OpenID Connect
 layout: sheet
 area: Identity
 technologies: [OAuth 2.0, OIDC, JWT]
-updated: 2026-12-06
+updated: 2026-12-25
 diagram: oidc
 diagramAlt: The client uses the ID token for sign-in and presents the access token to the intended API.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn how OAuth 2.0 grants access to an API, how OpenID Connect add
 Let's say you've added **Sign in with Google** to your web application. Now you'd like to display the user's upcoming meetings on the home page as well.
 
 If you request access to Google Calendar along with the `openid` scope, you'll notice two tokens in the token response: `id_token` and `access_token`. We already know who signed in. So why do we need another token to retrieve the meetings? Let's see what OAuth 2.0 and OpenID Connect each do, and follow both tokens through a calendar app.
+
+## Key Points
+
+- OAuth 2.0 gives an application an access token to call an API on a user's behalf; it's about access, not identity.
+- OpenID Connect adds an ID token so the application knows who signed in.
+- One authorization code flow with PKCE can return both: keep the ID token in your app and send the access token to the API.
+- Identify users by the validated `iss` and `sub`, not by email, and use `state`, `nonce` and PKCE.
+- Machine-to-machine calls with no user need only OAuth 2.0, through the client credentials grant.
 
 ## What Are OAuth 2.0 and OpenID Connect?
 
@@ -114,8 +122,8 @@ If you'd like to host the sign-in service for your own web and mobile apps, here
 
 ## Summary
 
-OAuth 2.0 gives an application an access token to call an API on a user's behalf. OpenID Connect adds an ID token so the application knows who signed in. One authorization code flow with PKCE can return both.
+Next time the calendar comes back empty after a successful sign-in, check the granted scopes before you check the tokens.
 
-Keep the ID token in your app and send the access token to the API. Next time the calendar comes back empty after a successful sign-in, check the granted scopes before you check the tokens.
+**Related:** [JWT Explained](/handbook/concepts/jwt/) · [Zero Trust](/handbook/concepts/zero-trust/) · [MCP Architecture](/handbook/concepts/mcp-architecture/) · [Security](/handbook/cheat-sheets/security/) · [API Security and Secure Coding](/handbook/best-practices/api-security/)
 
 [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html) · [OAuth 2.0](https://www.rfc-editor.org/rfc/rfc6749)

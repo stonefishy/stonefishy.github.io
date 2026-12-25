@@ -3,7 +3,7 @@ title: Agent Harness
 layout: sheet
 area: AI
 technologies: [AI, AI Agents, Agent Harness, MCP, Agent Skills]
-updated: 2026-12-22
+updated: 2026-12-25
 diagram: harness
 diagramAlt: The model sits inside the harness. The harness manages context, tools, approvals and session state between the user and the files in the workspace.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what an agent harness is, which parts it is made of, and how 
 You can ask the same model, say a Claude or GPT model, to fix a bug in GitHub Copilot CLI, Claude Code or Codex, and get noticeably different results. One reads the test file first, another asks for permission before every edit, a third remembers yesterday's progress. If the model is the same, where does the difference come from?
 
 It comes from the software around the model, the **agent harness**. Let's take a look at what a harness is, what it's made of, and build a tiny one in Python to see how it works.
+
+## Key Points
+
+- **Agent = Model + Harness.** The model decides what to do next; the harness runs the loop, the tools, permissions, context and session state.
+- The model never runs anything itself. It only asks, and every action on your system goes through the harness.
+- The same model can behave very differently in different harnesses, because the harness decides what the model sees and what it's allowed to do.
+- Use an existing harness and invest in the outer harness: instruction files, MCP servers, skills, and tests the agent can run.
+- Always set a stop condition, require approval for state-changing tools, and verify results with tests instead of trusting the final message.
 
 ## What Is an Agent Harness?
 
@@ -69,7 +77,7 @@ Notice that the model never runs anything itself. It only *asks*. Everything tha
 
 ### Inner and Outer Harness
 
-Birgitta Böckeler from Thoughtworks makes a useful distinction in her article on [harness engineering](https://martinfowler.com/articles/harness-engineering.html). The **inner harness** ships with the tool you use. The **outer harness** is what your team adds on top.
+Birgitta Böckeler from Thoughtworks makes a useful distinction in her article on [harness engineering](https://martinfowler.com/articles/harness-engineering.html). The **inner harness** (she calls it the builder harness) ships with the tool you use. The **outer harness**, or user harness, is what your team adds on top.
 
 {% image /assets/images/handbook/agent-harness-layers.svg, width=640px, alt="The inner harness ships with tools such as Copilot CLI and contains the agent loop, built-in tools, context and permissions. The outer harness added by your team contains instruction files, MCP servers, skills, hooks, and tests and linters." %}
 
@@ -203,7 +211,7 @@ Most of the time, you'll **use an existing harness** rather than build one. Copi
 
 **Build on an SDK** when the agent is part of your own product, for example a support assistant that needs your company's tools, your own approval rules and your own UI. Agent SDKs give you a ready-made loop and context management, so you can focus on tools and policy.
 
-**Write the loop yourself** mainly to learn, or when you need very tight control over every step. In that case, consider whether an [AI workflow](/handbook/concepts/ai-agent-vs-workflow/) with fixed steps would do the job with less risk.
+**Write the loop yourself** mainly to learn, or when you need very tight control over every step. In that case, consider whether an [AI workflow](/handbook/comparisons/ai-agent-vs-ai-workflow/) with fixed steps would do the job with less risk.
 
 A few pitfalls to watch out for:
 
@@ -216,8 +224,8 @@ For long-running work, Anthropic's article on [effective harnesses for long-runn
 
 ## Summary
 
-An agent harness is everything around the model that turns it into an agent: the loop, the tools, context management, permissions, session state and stop conditions. The model decides what to do next; the harness makes it happen safely and keeps track of it.
-
 When an agent gives you a disappointing result, don't only look at the model. Check what the harness let it see, which tools it had and how it verified its work. Usually, the quickest improvement is in the outer harness you control: clearer instructions, a better tool, or a test the agent can run on its own.
+
+**Related:** [MCP Architecture](/handbook/concepts/mcp-architecture/) · [AI Agent vs AI Workflow](/handbook/comparisons/ai-agent-vs-ai-workflow/) · [Context Engineering](/handbook/concepts/context-engineering/) · [Skills vs MCP vs Tools](/handbook/comparisons/skills-vs-mcp-vs-tools/) · [AI and LLMs](/handbook/cheat-sheets/ai-llm/) · [AI-Assisted Development Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/)
 
 [VS Code: Understand agent harnesses](https://code.visualstudio.com/docs/agents/concepts/agent-harnesses) · [Martin Fowler: Harness engineering for coding agent users](https://martinfowler.com/articles/harness-engineering.html) · [Anthropic: Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents)

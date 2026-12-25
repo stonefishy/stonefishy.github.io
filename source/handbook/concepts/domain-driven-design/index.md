@@ -3,7 +3,7 @@ title: Domain-Driven Design
 layout: sheet
 area: Architecture
 technologies: [DDD, System Design, Java]
-updated: 2026-05-11
+updated: 2026-12-25
 diagram: ddd
 diagramAlt: The Catalog and Lending contexts both talk about books, but Catalog models a title with an ISBN, while Lending models a physical copy that is on loan and due back.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what DDD is, its strategic and tactical building blocks, and 
 If you've worked on a large business application, you've probably seen a rule like "a member can't borrow more than three books" implemented in a controller, then again in a batch job, and a third time in a SQL query. Sooner or later, one of the copies gets out of date.
 
 Domain-Driven Design (DDD) is one way to keep rules like this in a single place and to make the code read like the business it supports. Let's take a look at what DDD is, the main building blocks it gives us and how we'd apply them to a small library lending system.
+
+## Key Points
+
+- DDD keeps complex business software understandable by modeling it in the ubiquitous language of the business.
+- Strategic design splits the system into bounded contexts, each with its own model, and maps how they interact.
+- Tactical design gives each context entities, value objects, aggregates, domain events and repositories, so every rule has one owner.
+- Keep aggregates small, around one invariant, and refer to other aggregates by ID.
+- Use DDD for genuinely complex domains or several teams; it's overkill for simple CRUD, and a bounded context doesn't have to be a microservice.
 
 ## What Is Domain-Driven Design?
 
@@ -262,8 +270,8 @@ A few pitfalls to watch out for:
 
 ## Summary
 
-Domain-Driven Design keeps complex business software understandable by modeling it in the language of the business. Strategic design divides the system into bounded contexts and maps how they interact. Tactical design gives each context entities, value objects, aggregates, domain events and repositories, so each rule has one owner.
-
 Start small: pick the core subdomain, agree on its terms with the people who know it and move its rules into an aggregate like `Borrower`. If you'd like to separate how that context handles changes from how it serves reads, [CQRS](/handbook/concepts/cqrs/) is a natural next step.
+
+**Related:** [Event Sourcing](/handbook/concepts/event-sourcing/) · [DDD glossary entry](/handbook/glossary/ddd/) · [Monolith vs Microservices](/handbook/comparisons/monolith-vs-microservices/) · [Microservice Patterns](/handbook/cheat-sheets/microservice-patterns/) · [Microservices Design Principles](/handbook/best-practices/microservices-design-principles/) · [Event-Driven Design](/handbook/best-practices/event-driven-design/)
 
 [Eric Evans: Domain-Driven Design Reference](https://www.domainlanguage.com/ddd/reference/) · [Martin Fowler: Bounded Context](https://martinfowler.com/bliki/BoundedContext.html) · [Microsoft: Domain analysis for microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis)

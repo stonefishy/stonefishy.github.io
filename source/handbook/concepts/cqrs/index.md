@@ -3,7 +3,7 @@ title: CQRS
 layout: sheet
 area: Architecture
 technologies: [CQRS, DDD, System Design]
-updated: 2026-03-18
+updated: 2026-12-25
 diagram: cqrs
 diagramAlt: A command updates the write model, which emits an event that updates the read model used by queries.
 diagramSection: How It Works
@@ -13,6 +13,14 @@ description: Learn what Command Query Responsibility Segregation is, how separat
 Picture a clinic's appointment system. The front desk books, moves and cancels appointments, and every booking has to respect rules: one patient per doctor per slot, no bookings outside opening hours. Meanwhile, hundreds of patients open the portal to see which slots are still free.
 
 Those two jobs pull a single data model in opposite directions. Command Query Responsibility Segregation (CQRS) splits them. Let's see what CQRS is, how the two sides stay in sync, and build a small version of the clinic in Java.
+
+## Key Points
+
+- CQRS separates the write model that accepts commands and enforces rules from one or more read models shaped for queries.
+- Events keep the read models up to date, so reads are eventually consistent with writes.
+- Use it where reads and writes have very different shapes or loads, or where several views come from the same data; keep plain CRUD elsewhere.
+- Enforce rules in the write model, never against the read model, and show users the command's result rather than a fresh read.
+- Make projectors idempotent and keep a way to rebuild read models.
 
 ## What Is CQRS?
 
@@ -175,8 +183,10 @@ Watch out for these pitfalls:
 
 ## Summary
 
-CQRS separates the model that accepts changes from the model that answers questions. Commands go through a write model that enforces the rules; events update one or more read models shaped for queries. You gain focused models and independent scaling, and you pay with eventual consistency and extra moving parts.
+You gain focused models and independent scaling, and you pay with eventual consistency and extra moving parts.
 
 Start with one screen where reads and writes clearly disagree, like the clinic's open-slot list. Keep the booking rules in the write model, project the list from events, and tell the front desk the result of the command rather than what the portal shows.
+
+**Related:** [Event Sourcing](/handbook/concepts/event-sourcing/) · [Domain-Driven Design](/handbook/concepts/domain-driven-design/) · [Idempotency](/handbook/concepts/idempotency/) · [CQRS glossary entry](/handbook/glossary/cqrs/) · [Microservice Patterns](/handbook/cheat-sheets/microservice-patterns/) · [Event-Driven Design](/handbook/best-practices/event-driven-design/)
 
 [Martin Fowler on CQRS](https://martinfowler.com/bliki/CQRS.html) · [Azure CQRS pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs)
