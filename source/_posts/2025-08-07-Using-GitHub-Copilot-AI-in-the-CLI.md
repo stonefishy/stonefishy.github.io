@@ -78,7 +78,7 @@ gh copilot alias --help
 
 The `gh copilot alias` command is used to set the `ghcs` and `ghce` alias in the CLI. As you can see below screenshot, it supports `Bash`, `PowerShell` and `Zsh`.
 
-{% image /assets/images/ai-ml/github-copilot-in-cli-8.png, width="800px", alt="GitHub Copilot AI CLI Alias help %}
+{% image /assets/images/ai-ml/github-copilot-in-cli-8.png, width="800px", alt="GitHub Copilot AI CLI Alias help" %}
 
 Note, The GitHub Copilot AI is not perfect and it can sometimes suggest wrong commands. So, it is always better to check the suggested command and modify it if needed.
 

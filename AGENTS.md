@@ -26,7 +26,7 @@ from the blog's build dependencies.
 
 ## Project and source map
 
-This is a Hexo 6 static technology blog, not a frontend application or API.
+This is a Hexo 8 static technology blog, not a frontend application or API.
 The active theme is the vendored `hexo-theme-bamboo` 3.2.9.
 The public site is <https://stonefishy.github.io>.
 
@@ -58,8 +58,10 @@ be committed.
 
 ## Setup and commands
 
-Run commands from the repository root using Node.js and npm. The current CI
-workflow selects Node.js 18; no Node version is pinned in `package.json`.
+Run commands from the repository root using Node.js and npm. The CI workflow
+uses Node.js 24; `package.json` `engines` lists the supported versions
+(Node.js 22.22.2+, 24.15+, or 26+). Older versions cannot load the ESM-only
+packages pinned by the security `overrides` in `package.json`.
 Do not change runtime or dependency versions unless the task calls for it.
 
 | Command | When to use it |
