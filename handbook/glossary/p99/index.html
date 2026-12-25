@@ -1,0 +1,122 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>p99 | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what p99 latency tells you about the slowest requests and why averages hide them.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="p99">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/glossary/p99/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what p99 latency tells you about the slowest requests and why averages hide them.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.643Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/glossary/">Glossary</a>
+    <h1>p99</h1>
+    <p class="subtitle">99th Percentile Latency</p>
+    <div class="meta">Reliability &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose glossary">
+      <p><strong>99th Percentile Latency (p99)</strong> is the response time that 99% of requests meet or beat; the slowest 1% take longer.</p>
+<p>Latency is rarely spread evenly. Most requests are fast, while a few are very slow because of garbage collection pauses, cache misses, retries or queueing. The mean blends them into a number nobody actually experiences. The median (p50) describes the typical request, and p99 and p99.9 describe the tail.</p>
+<p>The tail matters more than it seems because requests fan out. If one page load calls 100 backends and each has a 1% chance of a slow response, the chance that at least one call is slow is 1 - 0.99^100, about 63%. A slow p99 on a backend becomes a common experience for users.</p>
+<p>Measure percentiles carefully. You can’t average percentiles across instances or time windows; combine the raw histograms first and compute the percentile from the result. Prometheus estimates percentiles from histogram buckets, so the accuracy depends on where the bucket boundaries are, as its histograms guide explains. You also need enough samples: the p99 of 50 requests is essentially the slowest one.</p>
+
+      
+      
+      <h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>A search-autocomplete service handles 1,000 requests in a minute. 980 return in 20 ms and 20 take 1,000 ms.</p>
+<ul>
+<li>Mean: (980 x 20 + 20 x 1,000) &#x2F; 1,000 &#x3D; 39.6 ms</li>
+<li>p50: 20 ms</li>
+<li>p99: 1,000 ms, because the 990th fastest request is one of the slow ones</li>
+</ul>
+<p>The mean suggests everything is fine; the p99 shows that one user in fifty waits a full second for suggestions. In Prometheus you would chart it like this (illustrative metric name):</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</span><br></pre></td></tr></table></figure>
+
+<h2 id="Related"><a href="#Related" class="headerlink" title="Related"></a>Related</h2><ul>
+<li><a href="/handbook/glossary/sli/">SLI</a></li>
+<li><a href="/handbook/glossary/slo/">SLO</a></li>
+<li><a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a></li>
+<li><a target="_blank" rel="noopener" href="https://prometheus.io/docs/practices/histograms/">Prometheus: Histograms and summaries</a></li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Related"><span class="toc-text">Related</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

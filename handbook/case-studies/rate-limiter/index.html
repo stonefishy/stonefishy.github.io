@@ -1,0 +1,342 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Rate Limiter | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Design a distributed rate limiter for a public API, covering where to enforce limits, choosing an algorithm, atomic counters in Redis with Lua, per-key and per-tier rules, 429 responses with Retry-Aft">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a Rate Limiter">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/rate-limiter/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Design a distributed rate limiter for a public API, covering where to enforce limits, choosing an algorithm, atomic counters in Redis with Lua, per-key and per-tier rules, 429 responses with Retry-Aft">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-rate-limiter.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-rate-limiter.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a Rate Limiter</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“We run a public API used by thousands of customers. Design a rate limiter so one customer can’t hurt the others or overload us. Free and paid plans get different limits.” That’s the prompt. The algorithm is the part everyone remembers, but the interesting decisions are elsewhere: where the limiter sits, how many servers share one counter without races, what clients are told when they’re limited, and what happens when the counter store is down.</p>
+<p>We’ll cover requirements and estimates, the rule model and the response contract, the architecture, and deep dives into placement, algorithms, atomic Redis counters and failure handling, ending with multi-region limits.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Enforce tenant limits at the API gateway, operation-specific limits in the service, and treat client-side throttling as a courtesy, not a control.</li>
+<li>Use a token bucket per key for request rates and a window counter for daily quotas; both fit in a few bytes of Redis per key.</li>
+<li>Do the read, compute and write in one Lua script so concurrent gateways can’t race past the limit.</li>
+<li>Return <code>429 Too Many Requests</code> with <code>Retry-After</code>, and describe quotas with the IETF <code>RateLimit</code> and <code>RateLimit-Policy</code> fields, which are still a draft.</li>
+<li>Decide explicitly whether to fail open or closed when Redis is unavailable, and fall back to a local limiter either way.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Limit requests per API key, per authenticated user and per client IP for anonymous traffic.</li>
+<li>Support plans (free, pro, enterprise) with different rates, bursts and daily quotas, plus per-customer overrides.</li>
+<li>Allow different costs per operation: a search might cost 1 unit, a bulk export 50.</li>
+<li>Tell clients when they’re limited, when to retry and how much quota is left.</li>
+<li>Change rules without redeploying the gateway.</li>
+</ul>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Add under 2 ms at p99 to each request.</li>
+<li>Accuracy within a few percent is fine; exact global counting is not required for request-rate limits.</li>
+<li>The limiter must not become a single point of failure for the API.</li>
+<li>Work across several gateway instances and, later, several regions.</li>
+</ul>
+<p><strong>Out of scope:</strong> DDoS protection at the network layer (that belongs to the CDN or cloud edge), billing and usage invoicing, and bot detection.</p>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>These are assumptions to size the counter store, not measurements.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gateway traffic</td>
+<td>200,000 requests&#x2F;s at peak</td>
+<td>200,000 checks&#x2F;s per limit</td>
+</tr>
+<tr>
+<td>Limits per request</td>
+<td>API key rate + per-user or IP rate</td>
+<td>~400,000 Redis script calls&#x2F;s</td>
+</tr>
+<tr>
+<td>Redis shards</td>
+<td>Assume ~100,000 script calls&#x2F;s per shard; benchmark your own</td>
+<td>4 shards minimum, 8 for headroom</td>
+</tr>
+<tr>
+<td>Active keys</td>
+<td>5 million keys × 2 limits × ~100 bytes</td>
+<td>~1 GB of memory</td>
+</tr>
+<tr>
+<td>Added latency</td>
+<td>One same-zone round trip, ~0.5 ms</td>
+<td>Fits the 2 ms budget</td>
+</tr>
+<tr>
+<td>Rule set</td>
+<td>20,000 customers × ~200 bytes</td>
+<td>~4 MB, cached in every gateway</td>
+</tr>
+</tbody></table>
+<p>The counter store is small in memory but busy in operations, so we size it by throughput, not by data.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><p>Rules live in a configuration store and are pushed to gateways:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">plans:</span></span><br><span class="line">  <span class="attr">free:</span></span><br><span class="line">    <span class="bullet">-</span> &#123; <span class="attr">name:</span> <span class="string">burst</span>, <span class="attr">key:</span> <span class="string">api_key</span>, <span class="attr">algorithm:</span> <span class="string">token_bucket</span>, <span class="attr">rate_per_sec:</span> <span class="number">10</span>, <span class="attr">capacity:</span> <span class="number">20</span> &#125;</span><br><span class="line">    <span class="bullet">-</span> &#123; <span class="attr">name:</span> <span class="string">daily</span>, <span class="attr">key:</span> <span class="string">api_key</span>, <span class="attr">algorithm:</span> <span class="string">fixed_window</span>, <span class="attr">limit:</span> <span class="number">10000</span>, <span class="attr">window_sec:</span> <span class="number">86400</span> &#125;</span><br><span class="line">  <span class="attr">pro:</span></span><br><span class="line">    <span class="bullet">-</span> &#123; <span class="attr">name:</span> <span class="string">burst</span>, <span class="attr">key:</span> <span class="string">api_key</span>, <span class="attr">algorithm:</span> <span class="string">token_bucket</span>, <span class="attr">rate_per_sec:</span> <span class="number">100</span>, <span class="attr">capacity:</span> <span class="number">200</span> &#125;</span><br><span class="line"><span class="attr">anonymous:</span></span><br><span class="line">  <span class="bullet">-</span> &#123; <span class="attr">name:</span> <span class="string">per-ip</span>, <span class="attr">key:</span> <span class="string">client_ip</span>, <span class="attr">algorithm:</span> <span class="string">token_bucket</span>, <span class="attr">rate_per_sec:</span> <span class="number">2</span>, <span class="attr">capacity:</span> <span class="number">10</span> &#125;</span><br><span class="line"><span class="attr">operation_costs:</span></span><br><span class="line">  <span class="attr">&quot;POST /v1/exports&quot;:</span> <span class="number">50</span></span><br><span class="line"><span class="attr">overrides:</span></span><br><span class="line">  <span class="attr">cust_8812:</span> &#123; <span class="attr">plan:</span> <span class="string">pro</span>, <span class="attr">burst:</span> &#123; <span class="attr">rate_per_sec:</span> <span class="number">300</span>, <span class="attr">capacity:</span> <span class="number">600</span> &#125; &#125;</span><br></pre></td></tr></table></figure>
+
+<p>When a request is limited, the response looks like this:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">HTTP/1.1</span> <span class="number">429</span> Too Many Requests</span><br><span class="line"><span class="attribute">Retry-After</span><span class="punctuation">: </span>1</span><br><span class="line"><span class="attribute">RateLimit-Policy</span><span class="punctuation">: </span>&quot;burst&quot;;q=20;w=1, &quot;daily&quot;;q=10000;w=86400</span><br><span class="line"><span class="attribute">RateLimit</span><span class="punctuation">: </span>&quot;burst&quot;;a=0;w=1</span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/problem+json</span><br><span class="line"></span><br><span class="line"><span class="language-json"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;https://api.example.com/problems/rate-limited&quot;</span><span class="punctuation">,</span></span></span><br><span class="line"><span class="language-json"> <span class="attr">&quot;title&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Too many requests&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;detail&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Burst limit of 20 requests exceeded.&quot;</span><span class="punctuation">&#125;</span></span></span><br></pre></td></tr></table></figure>
+
+<p>In Redis, each limit is one hash keyed by policy and subject, with a hash tag so related keys land on the same cluster slot:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Fields</th>
+<th>TTL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>rl:&#123;key:ak_93f1&#125;:burst</code></td>
+<td><code>tokens</code>, <code>ts</code> (ms)</td>
+<td>Time to refill a full bucket</td>
+</tr>
+<tr>
+<td><code>rl:&#123;key:ak_93f1&#125;:daily:20261225</code></td>
+<td>counter</td>
+<td>Until the window ends</td>
+</tr>
+<tr>
+<td><code>rl:&#123;ip:203.0.113.7&#125;:per-ip</code></td>
+<td><code>tokens</code>, <code>ts</code></td>
+<td>Time to refill</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-rate-limiter.svg" alt="Rate limiter architecture with clients calling an API gateway that checks Redis counters and cached rules before forwarding to backend services" style="width:720px;"/></div><span class="image-caption">Rate limiter architecture with clients calling an API gateway that checks Redis counters and cached rules before forwarding to backend services</span></div>
+
+<p><strong>Follow an allowed request.</strong> The client calls the API with its key. The gateway authenticates it, resolves the plan from its in-memory rule cache and builds the limit keys. It calls one Lua script per limit (or one script for all limits of the same subject) on the Redis shard that owns the key. The script refills the bucket, subtracts the request’s cost and returns the remaining tokens. If every limit allows it, the gateway forwards the request and adds <code>RateLimit</code> fields to the response.</p>
+<p><strong>Follow a rejected request.</strong> If any limit denies, the gateway stops there and returns <code>429</code> with <code>Retry-After</code>, without touching the backend. Rejections are counted in metrics per customer and policy.</p>
+<p><strong>Follow a rule change.</strong> An operator raises a customer’s limit in the rules service. The new rule set is versioned and pushed to gateways (or polled every few seconds), so no request path ever reads the rules store directly.</p>
+<p>Backend services keep their own limiters for operation-specific protection, such as limiting expensive exports per customer or concurrent calls to a slow dependency.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="Where-to-Enforce"><a href="#Where-to-Enforce" class="headerlink" title="Where to Enforce"></a>Where to Enforce</h3><table>
+<thead>
+<tr>
+<th>Place</th>
+<th>Good for</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client SDK</td>
+<td>Smoothing bursts, honouring <code>Retry-After</code></td>
+<td>Can’t be trusted; attackers don’t use your SDK</td>
+</tr>
+<tr>
+<td>CDN or edge</td>
+<td>Coarse per-IP limits, volumetric abuse</td>
+<td>Doesn’t know plans or operation costs</td>
+</tr>
+<tr>
+<td>API gateway</td>
+<td>Per-key and per-plan limits, one place for every service</td>
+<td>Shared counters needed across instances</td>
+</tr>
+<tr>
+<td>Service</td>
+<td>Per-operation cost, protecting its own database</td>
+<td>Each team re-implements; work already reached the service</td>
+</tr>
+</tbody></table>
+<p>We put tenant limits in the gateway, because that’s where identity is known and the backend hasn’t spent anything yet. Services add a second layer for their own capacity, often a concurrency limit rather than a rate. Load shedding under overload is separate from customer limits: it protects the system even when every customer is within quota.</p>
+<h3 id="Choosing-an-Algorithm"><a href="#Choosing-an-Algorithm" class="headerlink" title="Choosing an Algorithm"></a>Choosing an Algorithm</h3><p>The <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a> entry compares them in detail. For this design:</p>
+<ul>
+<li><strong>Token bucket</strong> for request rates. It allows short bursts up to the capacity while enforcing the average rate, which matches how real clients behave, and stores only two numbers per key.</li>
+<li><strong>Fixed window counter</strong> for daily quotas. Customers understand “10,000 per day, resetting at midnight UTC”, and the edge burst problem doesn’t matter at a day’s scale.</li>
+<li><strong>Sliding window counter</strong> is the alternative when you need per-minute limits without the double burst at window edges.</li>
+</ul>
+<p>Avoid the sliding window log at this scale: storing every timestamp for 5 million keys costs far more memory for little extra accuracy.</p>
+<h3 id="Atomic-Counters-in-Redis"><a href="#Atomic-Counters-in-Redis" class="headerlink" title="Atomic Counters in Redis"></a>Atomic Counters in Redis</h3><p>With 50 gateway instances, a naive “read tokens, compute, write tokens” sequence races: two instances read 1 token, both allow, and the customer gets two requests through. A Lua script fixes this, because Redis runs a script atomically: no other command runs on that shard until the script finishes, as the <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/programmability/eval-intro/">Redis scripting documentation</a> describes.</p>
+<figure class="highlight lua"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">-- KEYS[1] = bucket key; ARGV = capacity, refill per second, cost</span></span><br><span class="line"><span class="keyword">local</span> capacity = <span class="built_in">tonumber</span>(ARGV[<span class="number">1</span>])</span><br><span class="line"><span class="keyword">local</span> rate = <span class="built_in">tonumber</span>(ARGV[<span class="number">2</span>])</span><br><span class="line"><span class="keyword">local</span> cost = <span class="built_in">tonumber</span>(ARGV[<span class="number">3</span>])</span><br><span class="line"><span class="keyword">local</span> t = redis.call(<span class="string">&#x27;TIME&#x27;</span>)</span><br><span class="line"><span class="keyword">local</span> now = <span class="built_in">tonumber</span>(t[<span class="number">1</span>]) * <span class="number">1000</span> + <span class="built_in">math</span>.<span class="built_in">floor</span>(<span class="built_in">tonumber</span>(t[<span class="number">2</span>]) / <span class="number">1000</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">local</span> b = redis.call(<span class="string">&#x27;HMGET&#x27;</span>, KEYS[<span class="number">1</span>], <span class="string">&#x27;tokens&#x27;</span>, <span class="string">&#x27;ts&#x27;</span>)</span><br><span class="line"><span class="keyword">local</span> tokens = <span class="built_in">tonumber</span>(b[<span class="number">1</span>]) <span class="keyword">or</span> capacity</span><br><span class="line"><span class="keyword">local</span> ts = <span class="built_in">tonumber</span>(b[<span class="number">2</span>]) <span class="keyword">or</span> now</span><br><span class="line">tokens = <span class="built_in">math</span>.<span class="built_in">min</span>(capacity, tokens + (now - ts) / <span class="number">1000</span> * rate)</span><br><span class="line"></span><br><span class="line"><span class="keyword">local</span> allowed = <span class="number">0</span></span><br><span class="line"><span class="keyword">if</span> tokens &gt;= cost <span class="keyword">then</span></span><br><span class="line">  tokens = tokens - cost</span><br><span class="line">  allowed = <span class="number">1</span></span><br><span class="line"><span class="keyword">end</span></span><br><span class="line">redis.call(<span class="string">&#x27;HSET&#x27;</span>, KEYS[<span class="number">1</span>], <span class="string">&#x27;tokens&#x27;</span>, tokens, <span class="string">&#x27;ts&#x27;</span>, now)</span><br><span class="line">redis.call(<span class="string">&#x27;PEXPIRE&#x27;</span>, KEYS[<span class="number">1</span>], <span class="built_in">math</span>.<span class="built_in">ceil</span>(capacity / rate * <span class="number">1000</span>))</span><br><span class="line"><span class="comment">-- Return a string: Redis truncates Lua numbers to integers</span></span><br><span class="line"><span class="keyword">return</span> &#123; allowed, <span class="built_in">tostring</span>(tokens) &#125;</span><br></pre></td></tr></table></figure>
+
+<p>A few details make it production-ready:</p>
+<ul>
+<li><strong>Use the Redis clock</strong> (<code>TIME</code>), not each gateway’s, so clock skew between gateways can’t create or destroy tokens. Since Redis 7, scripts are replicated by their effects, so calling <code>TIME</code> inside a script is safe.</li>
+<li><strong>Load once, call by hash</strong> with <code>SCRIPT LOAD</code> and <code>EVALSHA</code> (or Redis Functions) to avoid sending the script every time.</li>
+<li><strong>Keep keys for one call on one slot.</strong> In Redis Cluster, a script’s keys must hash to the same slot; the <code>&#123;key:ak_93f1&#125;</code> hash tag guarantees it.</li>
+<li><strong>Expire idle keys</strong> so memory tracks active clients, not every client ever seen.</li>
+</ul>
+<p><strong>Hot keys.</strong> One large customer at 20,000 requests&#x2F;s puts all its calls on one shard. For such keys, let each gateway lease a batch of tokens (say 100) from Redis and spend them locally, returning to Redis only when the batch runs out. You trade a little accuracy for a hundredfold drop in calls.</p>
+<h3 id="Responses-and-Headers"><a href="#Responses-and-Headers" class="headerlink" title="Responses and Headers"></a>Responses and Headers</h3><p><code>429 Too Many Requests</code> is defined in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585</a>, which allows a <code>Retry-After</code> header saying how long to wait. Send it as delta-seconds, computed from the bucket’s refill time, and add jitter on the client side so limited clients don’t retry in lockstep.</p>
+<p>For quota information, many APIs send non-standard <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code> and <code>X-RateLimit-Reset</code> headers. The IETF HTTPAPI working group is standardizing <code>RateLimit-Policy</code> (the quota <code>q</code> over window <code>w</code>) and <code>RateLimit</code> (available quota <code>a</code> and effective window <code>w</code>). As of December 2026 it’s <a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/">draft-ietf-httpapi-ratelimit-headers-12</a>, a working group draft and not an RFC. The parameter names have changed between versions, so pin the version you implement, document it, and keep <code>Retry-After</code> as the authoritative signal: the draft itself says <code>Retry-After</code> takes precedence when both are present.</p>
+<h3 id="When-Redis-Is-Down"><a href="#When-Redis-Is-Down" class="headerlink" title="When Redis Is Down"></a>When Redis Is Down</h3><p>The limiter must never take the API down with it. Call Redis with a tight timeout (a few milliseconds) behind a <a href="/handbook/concepts/circuit-breaker/">circuit breaker</a>, then choose per policy:</p>
+<ul>
+<li><strong>Fail open</strong> for request-rate limits: allow the request, but switch to a local in-memory token bucket with the limit divided by the number of gateway instances. Customers keep working, and the backend is still roughly protected.</li>
+<li><strong>Fail closed</strong> for limits that guard real money or third parties, such as SMS sends or paid upstream calls, where over-admitting costs more than a short outage.</li>
+</ul>
+<p>Alert on the fallback being active, because during that window limits are approximate.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x</strong> (2 million requests&#x2F;s), add Redis shards; keys spread by hash, so scaling is linear until a single customer dominates, which the token-leasing approach handles. Rule caches don’t grow with traffic.</p>
+<p><strong>Multi-region.</strong> A global counter needs a cross-region round trip per request, which breaks the latency budget. Instead, enforce locally in each region with its own Redis, and split each customer’s limit across regions in proportion to their recent traffic. Daily quotas can be reconciled asynchronously: regions publish usage every few seconds and each region subtracts the others’ consumption. A customer can briefly exceed a global quota by a small margin; agree that this is acceptable.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis shard down</td>
+<td>Limits for its keys unavailable</td>
+<td>Replica failover; local fallback limiter; fail open or closed per policy</td>
+</tr>
+<tr>
+<td>Rules service down</td>
+<td>No rule updates</td>
+<td>Gateways keep the last good version</td>
+</tr>
+<tr>
+<td>Gateway clock or deploy skew</td>
+<td>Inconsistent limits</td>
+<td>Redis <code>TIME</code>; versioned rule sets</td>
+</tr>
+<tr>
+<td>One customer floods</td>
+<td>Hot shard</td>
+<td>Token leasing; per-customer shard placement</td>
+</tr>
+</tbody></table>
+<p><strong>Monitor</strong> limiter latency (p99), Redis errors and timeouts, fallback activation, <code>429</code> rate per customer and policy, and the share of traffic rejected overall. A sudden jump in <code>429</code>s across many customers usually means a bad rule push, not abuse.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Placement</td>
+<td>Gateway, plus service-level limits</td>
+<td>Only in services</td>
+<td>Rejects early, one implementation for tenant limits</td>
+</tr>
+<tr>
+<td>Rate algorithm</td>
+<td>Token bucket</td>
+<td>Sliding window counter</td>
+<td>Allows natural bursts; two fields per key</td>
+</tr>
+<tr>
+<td>Atomicity</td>
+<td>Lua script</td>
+<td><code>MULTI</code>&#x2F;<code>WATCH</code> or locks</td>
+<td>One round trip, no retries under contention</td>
+</tr>
+<tr>
+<td>Redis failure</td>
+<td>Fail open with local fallback</td>
+<td>Fail closed</td>
+<td>Availability for most limits; closed only where cost demands it</td>
+</tr>
+<tr>
+<td>Multi-region</td>
+<td>Local enforcement with split quotas</td>
+<td>Global counter</td>
+<td>Keeps latency low; small overage accepted</td>
+</tr>
+<tr>
+<td>Quota headers</td>
+<td><code>RateLimit</code> draft plus <code>Retry-After</code></td>
+<td><code>X-RateLimit-*</code> only</td>
+<td>Moves toward a standard while <code>Retry-After</code> stays authoritative</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a> · <a href="/handbook/concepts/circuit-breaker/">Circuit Breaker</a> · <a href="/handbook/cheat-sheets/redis/">Redis cheat sheet</a> · <a href="/handbook/best-practices/resilience/">Resilience Best Practices</a> · <a href="/handbook/best-practices/api-security/">API Security Best Practices</a> · <a href="/handbook/best-practices/rest-api-design-guidelines/">REST API Design Guidelines</a> · <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6585">RFC 6585 (429 Too Many Requests)</a> · <a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/">draft-ietf-httpapi-ratelimit-headers</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/programmability/eval-intro/">Redis scripting with Lua</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Where-to-Enforce"><span class="toc-text">Where to Enforce</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Choosing-an-Algorithm"><span class="toc-text">Choosing an Algorithm</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Atomic-Counters-in-Redis"><span class="toc-text">Atomic Counters in Redis</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Responses-and-Headers"><span class="toc-text">Responses and Headers</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#When-Redis-Is-Down"><span class="toc-text">When Redis Is Down</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

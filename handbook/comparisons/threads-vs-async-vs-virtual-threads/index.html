@@ -1,0 +1,225 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Threads vs Async vs Virtual Threads | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare thread-per-request platform threads, async non-blocking code and Java virtual threads on throughput, memory, debugging and blocking libraries, using an insurance quote service.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Threads vs Async vs Virtual Threads">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/threads-vs-async-vs-virtual-threads/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare thread-per-request platform threads, async non-blocking code and Java virtual threads on throughput, memory, debugging and blocking libraries, using an insurance quote service.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Threads vs Async vs Virtual Threads</h1>
+    
+    <div class="meta">Programming &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>An insurance comparison site shows you car insurance prices from three insurers. For every search, our quote service calls three partner APIs, waits roughly 300 ms for each, and returns the cheapest offer. On a busy Monday morning, thousands of searches arrive at once.</p>
+<p>The work is almost all waiting. The question is what your server does while it waits: park an operating system thread, hand the wait to an event loop, or park a cheap JDK-managed thread. Let’s look at each model, compare them, and then write the quote call three ways.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><strong>Platform threads</strong> map one-to-one to OS threads. They’re simple to write and debug, but each one is expensive, so a pool caps how many requests can wait at once.</li>
+<li><strong>Async</strong> code never blocks a thread; callbacks, futures or <code>async</code>&#x2F;<code>await</code> resume the work when I&#x2F;O completes. It scales well but spreads one request across many stack fragments.</li>
+<li><strong>Virtual threads</strong> (Java 21+) keep the blocking style while the JDK parks the thread cheaply during I&#x2F;O. JDK 24 removed most <code>synchronized</code> pinning.</li>
+<li>None of the three makes CPU-bound work faster. They differ in how cheaply they <strong>wait</strong>.</li>
+</ul>
+<h2 id="What-Is-Platform-Threads"><a href="#What-Is-Platform-Threads" class="headerlink" title="What Is Platform Threads?"></a>What Is Platform Threads?</h2><p>A platform thread is a <code>java.lang.Thread</code> backed by an operating system thread. The classic server model is <strong>thread-per-request</strong>: Tomcat or a similar container takes a thread from a pool, runs your handler on it, and returns the thread when the response is written. Blocking calls such as JDBC queries or <code>HttpClient.send</code> simply stop that thread until the answer arrives. Code reads top to bottom, stack traces are complete, and debuggers and profilers understand it. The cost is that each OS thread reserves its own stack and kernel resources, so you can’t have hundreds of thousands of them. The pool size becomes your concurrency limit.</p>
+<h2 id="What-Is-Async"><a href="#What-Is-Async" class="headerlink" title="What Is Async?"></a>What Is Async?</h2><p>Async, or non-blocking, code separates the request from the thread. A small number of threads run an <a href="/handbook/concepts/event-loop/">event loop</a>: they start an I&#x2F;O operation, register what to do when it finishes, and move on to other work. In Java that looks like <code>CompletableFuture</code> chains or reactive libraries such as Project Reactor (used by Spring WebFlux) on Netty. Node.js, Python <code>asyncio</code>, C# and Kotlin coroutines hide the callbacks behind <code>async</code>&#x2F;<code>await</code> or <code>suspend</code>. Async scales to very many concurrent connections and gives you composition tools such as timeouts, retries and backpressure on streams. The price is that every library on the path must be non-blocking, and one blocking call on an event-loop thread stalls everybody sharing it.</p>
+<h2 id="What-Is-Virtual-Threads"><a href="#What-Is-Virtual-Threads" class="headerlink" title="What Is Virtual Threads?"></a>What Is Virtual Threads?</h2><p><a target="_blank" rel="noopener" href="https://openjdk.org/jeps/444">Virtual threads</a> became a final Java feature in JDK 21 through JEP 444. They are <code>Thread</code> objects scheduled by the JDK rather than the OS. The JDK <strong>mounts</strong> a virtual thread on a small pool of carrier platform threads, and when the code blocks on I&#x2F;O, it <strong>unmounts</strong> it so the carrier can run another one. You keep writing blocking, thread-per-request code, but you can create one virtual thread per task, even millions of them.</p>
+<p>The main caveat was <strong>pinning</strong>: in JDK 21, a virtual thread blocking inside <code>synchronized</code> couldn’t unmount and held its carrier. <a target="_blank" rel="noopener" href="https://openjdk.org/jeps/491">JEP 491</a>, delivered in JDK 24, lets virtual threads acquire, hold and release monitors independently of their carriers. Pinning remains when native code (a <code>native</code> method or the Foreign Function &amp; Memory API) calls back into Java code that blocks, and JDK Flight Recorder still reports it as a <code>jdk.VirtualThreadPinned</code> event.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Platform threads</th>
+<th>Async &#x2F; non-blocking</th>
+<th>Virtual threads</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Programming model</td>
+<td>Blocking, sequential code</td>
+<td>Callbacks, future chains, reactive operators or <code>async</code>&#x2F;<code>await</code></td>
+<td>Blocking, sequential code</td>
+</tr>
+<tr>
+<td>Concurrency limit</td>
+<td>Size of the thread pool</td>
+<td>Memory and connection limits, not threads</td>
+<td>Memory and downstream limits, not threads</td>
+</tr>
+<tr>
+<td>Memory per waiting request</td>
+<td>An OS thread and its stack</td>
+<td>A small callback or continuation object</td>
+<td>A small stack stored on the heap that grows as needed</td>
+</tr>
+<tr>
+<td>Debugging and profiling</td>
+<td>Full stack traces, familiar tools</td>
+<td>Stack traces show the event loop, not your request</td>
+<td>Full stack traces; thread dumps can be huge</td>
+</tr>
+<tr>
+<td>Blocking libraries (JDBC, SDKs)</td>
+<td>Work as is</td>
+<td>Must be wrapped in a separate pool or replaced</td>
+<td>Work as is; watch for native-code pinning</td>
+</tr>
+<tr>
+<td>CPU-bound work</td>
+<td>Fine; size the pool to cores</td>
+<td>Must move off the event loop</td>
+<td>No gain; use a bounded platform pool</td>
+</tr>
+<tr>
+<td>Backpressure and streaming</td>
+<td>Manual</td>
+<td>Built in (Reactive Streams, async iterators)</td>
+<td>Manual, for example with a <code>Semaphore</code></td>
+</tr>
+<tr>
+<td>Availability</td>
+<td>Every Java version</td>
+<td>Every version, plus most other languages</td>
+<td>JDK 21+; JDK 24+ for <code>synchronized</code> without pinning</td>
+</tr>
+</tbody></table>
+<p>The memory row is the one that matters for our Monday-morning traffic. A waiting request costs a full OS thread in the first model and a small object in the other two.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>for each search, call three insurer APIs in parallel and return the cheapest quote</strong>, without running out of threads when thousands of searches wait at the same time. The three versions below compile on JDK 21 and share these helpers:</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">record</span> <span class="title class_">Quote</span><span class="params">(String insurer, <span class="type">long</span> premiumCents)</span> &#123;&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">static</span> <span class="keyword">final</span> <span class="type">HttpClient</span> <span class="variable">http</span> <span class="operator">=</span> HttpClient.newHttpClient();</span><br><span class="line"><span class="keyword">static</span> <span class="keyword">final</span> List&lt;String&gt; INSURERS = List.of(<span class="string">&quot;acme&quot;</span>, <span class="string">&quot;harbor&quot;</span>, <span class="string">&quot;summit&quot;</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">static</span> Quote <span class="title function_">fetch</span><span class="params">(String insurer)</span> <span class="keyword">throws</span> Exception &#123;   <span class="comment">// blocking call</span></span><br><span class="line">    <span class="type">String</span> <span class="variable">body</span> <span class="operator">=</span> http.send(requestFor(insurer), BodyHandlers.ofString()).body();</span><br><span class="line">    <span class="keyword">return</span> parse(insurer, body);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="Platform-Threads-A-Bounded-Pool"><a href="#Platform-Threads-A-Bounded-Pool" class="headerlink" title="Platform Threads: A Bounded Pool"></a>Platform Threads: A Bounded Pool</h3><figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">static</span> <span class="keyword">final</span> <span class="type">ExecutorService</span> <span class="variable">pool</span> <span class="operator">=</span> Executors.newFixedThreadPool(<span class="number">200</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">static</span> Quote <span class="title function_">cheapestPlatform</span><span class="params">()</span> <span class="keyword">throws</span> Exception &#123;</span><br><span class="line">    List&lt;Future&lt;Quote&gt;&gt; futures = INSURERS.stream()</span><br><span class="line">        .map(name -&gt; pool.submit(() -&gt; fetch(name)))</span><br><span class="line">        .toList();</span><br><span class="line">    <span class="keyword">return</span> cheapest(futures);   <span class="comment">// waits on each Future, keeps the lowest premium</span></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>It’s easy to read, but 200 threads means at most 200 insurer calls in flight. With three calls per search, about 66 searches can wait at once. Everything else queues, and raising the pool size raises memory use.</p>
+<h3 id="Async-CompletableFuture-Chains"><a href="#Async-CompletableFuture-Chains" class="headerlink" title="Async: CompletableFuture Chains"></a>Async: CompletableFuture Chains</h3><figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">static</span> CompletableFuture&lt;Quote&gt; <span class="title function_">cheapestAsync</span><span class="params">()</span> &#123;</span><br><span class="line">    List&lt;CompletableFuture&lt;Quote&gt;&gt; calls = INSURERS.stream()</span><br><span class="line">        .map(name -&gt; http.sendAsync(requestFor(name), BodyHandlers.ofString())</span><br><span class="line">            .thenApply(resp -&gt; parse(name, resp.body())))</span><br><span class="line">        .toList();</span><br><span class="line">    <span class="keyword">return</span> CompletableFuture.allOf(calls.toArray(CompletableFuture[]::<span class="keyword">new</span>))</span><br><span class="line">        .thenApply(done -&gt; calls.stream()</span><br><span class="line">            .map(CompletableFuture::join)</span><br><span class="line">            .min(Comparator.comparingLong(Quote::premiumCents))</span><br><span class="line">            .orElseThrow());</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>No thread waits for the insurers. The catch is everything around it: if <code>parse</code> later needs a blocking database lookup, you must move it to another executor, and an exception in the chain arrives wrapped in a <code>CompletionException</code> with a stack trace that starts inside the HTTP client.</p>
+<h3 id="Virtual-Threads-One-Thread-per-Call"><a href="#Virtual-Threads-One-Thread-per-Call" class="headerlink" title="Virtual Threads: One Thread per Call"></a>Virtual Threads: One Thread per Call</h3><figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">static</span> Quote <span class="title function_">cheapestVirtual</span><span class="params">()</span> <span class="keyword">throws</span> Exception &#123;</span><br><span class="line">    <span class="keyword">try</span> (<span class="type">ExecutorService</span> <span class="variable">perTask</span> <span class="operator">=</span> Executors.newVirtualThreadPerTaskExecutor()) &#123;</span><br><span class="line">        List&lt;Future&lt;Quote&gt;&gt; futures = INSURERS.stream()</span><br><span class="line">            .map(name -&gt; perTask.submit(() -&gt; fetch(name)))</span><br><span class="line">            .toList();</span><br><span class="line">        <span class="keyword">return</span> cheapest(futures);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>This is the platform version with one line changed. Each blocking <code>send</code> unmounts its virtual thread, so thousands of searches can wait without thousands of OS threads. In Spring Boot 3.2 or later, <code>spring.threads.virtual.enabled=true</code> runs request handling on virtual threads too. Don’t pool virtual threads; if an insurer only accepts 50 concurrent calls, guard <code>fetch</code> with a <code>Semaphore</code> instead.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Few, CPU-heavy requests</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Platform threads
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Streams and backpressure</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Async
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Many blocking I/O calls</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Virtual threads
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>platform threads</strong> when concurrency is modest or the work is CPU-heavy, such as premium calculations, image processing or batch jobs. Size the pool to your cores and keep it simple.</p>
+<p>Choose <strong>async</strong> when you’re already on a reactive stack, stream data with backpressure, or work in a language where <code>async</code>&#x2F;<code>await</code> is the norm, such as Node.js, Python or C#. It also fits a small number of threads holding a very large number of long-lived connections, such as WebSockets.</p>
+<p>Choose <strong>virtual threads</strong> for Java services that spend most of their time waiting on HTTP calls, databases and message brokers, like our quote service. Run JDK 24 or later if your libraries use <code>synchronized</code> around I&#x2F;O, record a JFR session to look for <code>jdk.VirtualThreadPinned</code> events, and remember that the database connection pool, not the thread count, now becomes your limit.</p>
+<p>Whatever you pick, load test the Monday-morning peak and watch latency percentiles, active task counts and connection pool waits.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/event-loop/">Event Loop</a> · <a href="/handbook/concepts/java-memory-model/">Java Memory Model</a> · <a href="/handbook/concepts/jvm-garbage-collection/">JVM Garbage Collection</a> · <a href="/handbook/recipes/connection-pool-exhaustion/">Connection Pool Exhaustion</a> · <a href="/handbook/recipes/high-cpu-usage/">High CPU Usage</a> · <a href="/handbook/best-practices/resilience/">Resilience</a></p>
+<p><a target="_blank" rel="noopener" href="https://openjdk.org/jeps/444">JEP 444: Virtual Threads</a> · <a target="_blank" rel="noopener" href="https://openjdk.org/jeps/491">JEP 491: Synchronize Virtual Threads without Pinning</a> · <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html">CompletableFuture API</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Platform-Threads"><span class="toc-text">What Is Platform Threads?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Async"><span class="toc-text">What Is Async?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Virtual-Threads"><span class="toc-text">What Is Virtual Threads?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Platform-Threads-A-Bounded-Pool"><span class="toc-text">Platform Threads: A Bounded Pool</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Async-CompletableFuture-Chains"><span class="toc-text">Async: CompletableFuture Chains</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Virtual-Threads-One-Thread-per-Call"><span class="toc-text">Virtual Threads: One Thread per Call</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

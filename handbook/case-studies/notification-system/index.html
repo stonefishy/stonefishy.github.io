@@ -1,0 +1,360 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Notification System | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn to design a multi-channel notification system covering user preferences and quiet hours, templating, per-channel queues and provider adapters, retries with idempotency and deduplication, rate li">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a Notification System">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/notification-system/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn to design a multi-channel notification system covering user preferences and quiet hours, templating, per-channel queues and provider adapters, retries with idempotency and deduplication, rate li">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-notification-system.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-notification-system.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a Notification System</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design a service that every team in the company can call to notify users. It must support push, SMS, email and an in-app inbox, respect each user’s preferences, and never send the same message twice.” That’s the prompt. Our running example is a food delivery app: order updates (“your rider is two minutes away”), one-time login codes, weekly promotions and account security alerts.</p>
+<p>We’ll cover requirements, estimates, the API, the architecture and the hard parts: idempotency and deduplication, priority lanes, rate limits and quiet hours, and tracking delivery through provider webhooks.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Accept a notification once, durably, and process everything after that asynchronously. The caller gets a <code>202 Accepted</code>, not a delivery promise.</li>
+<li>Split work into a queue per channel and per priority, so a slow email provider or a promotion blast can’t delay a login code.</li>
+<li>Make every step idempotent: a client-supplied key on the request, a deterministic ID per notification and channel, and a “send once” check before calling a provider.</li>
+<li>Keep preferences, quiet hours and rate limits in one place, evaluated before anything is queued for a channel.</li>
+<li>Treat providers (APNs, FCM, an SMS gateway, an email service) as unreliable adapters with their own retry rules, and record their delivery callbacks as status events.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Internal services send a notification for a user (or a list of users) with a template name, data and a category such as <code>transactional</code>, <code>security</code> or <code>marketing</code>.</li>
+<li>Deliver over push (iOS and Android), SMS, email and an in-app inbox the app reads.</li>
+<li>Users choose channels per category and set quiet hours in their own time zone. Security alerts and login codes ignore quiet hours.</li>
+<li>Render localized templates owned by product teams.</li>
+<li>Expose delivery status per notification and per channel, including provider callbacks.</li>
+</ul>
+<p>Out of scope: building the providers themselves, campaign authoring tools and audience segmentation. Marketing systems call us with a resolved list of users.</p>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Login codes and security alerts leave our system within 1-2 seconds at p99.</li>
+<li>At-least-once processing internally, but at most one delivery per notification per channel as seen by the user, as far as providers allow.</li>
+<li>High availability for intake (99.95%); a single provider outage must only affect its channel.</li>
+<li>Respect provider quotas and per-user frequency caps.</li>
+</ul>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions for the example.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Users</td>
+<td>50 M registered, 10 M daily active</td>
+<td></td>
+</tr>
+<tr>
+<td>Notifications per day</td>
+<td>10 M DAU × 5 transactional + 50 M × 1 marketing per week ÷ 7 ≈ 50 M + 7 M</td>
+<td>≈ 60 M&#x2F;day</td>
+</tr>
+<tr>
+<td>Average intake rate</td>
+<td>60 M ÷ 10^5 s</td>
+<td>≈ 600&#x2F;s</td>
+</tr>
+<tr>
+<td>Peak intake</td>
+<td>Dinner rush plus a promotion blast, 10× average</td>
+<td>≈ 6,000&#x2F;s</td>
+</tr>
+<tr>
+<td>Channel sends</td>
+<td>About 1.5 channels per notification</td>
+<td>≈ 9,000 sends&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Status storage</td>
+<td>60 M × 1.5 sends × 4 status events × 200 B</td>
+<td>≈ 72 GB&#x2F;day, keep 30 days ≈ 2.2 TB</td>
+</tr>
+<tr>
+<td>Inbox storage</td>
+<td>20 M in-app items&#x2F;day × 1 KB, keep 90 days</td>
+<td>≈ 1.8 TB</td>
+</tr>
+</tbody></table>
+<p>The write load is modest per second but bursty, so queues absorb the peaks. Status events are the largest data set, which suggests a write-friendly store with a TTL.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><p>Senders call one endpoint and get an ID back immediately:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line">POST /v1/notifications</span><br><span class="line"><span class="attribute">Idempotency-Key</span><span class="punctuation">: </span>order-81723-rider-nearby</span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/json</span><br><span class="line"></span><br><span class="line">&#123;</span><br><span class="line">  &quot;userId&quot;: &quot;u_5521&quot;,</span><br><span class="line">  &quot;category&quot;: &quot;transactional&quot;,</span><br><span class="line">  &quot;template&quot;: &quot;rider_nearby&quot;,</span><br><span class="line">  &quot;data&quot;: &#123; &quot;minutes&quot;: 2, &quot;orderId&quot;: &quot;81723&quot; &#125;,</span><br><span class="line">  &quot;priority&quot;: &quot;high&quot;,</span><br><span class="line">  &quot;channels&quot;: [&quot;push&quot;, &quot;inapp&quot;],</span><br><span class="line">  &quot;expiresAt&quot;: &quot;2026-12-25T18:40:00Z&quot;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">202 Accepted</span><br><span class="line">&#123; &quot;notificationId&quot;: &quot;ntf_01JG8K...&quot;, &quot;status&quot;: &quot;accepted&quot; &#125;</span><br></pre></td></tr></table></figure>
+
+<p>Providers report back through webhooks, which we normalize into status events:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span> <span class="attr">&quot;notificationId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;ntf_01JG8K...&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;channel&quot;</span><span class="punctuation">:</span> <span class="string">&quot;sms&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;providerMessageId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;SM9f...&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;status&quot;</span><span class="punctuation">:</span> <span class="string">&quot;delivered&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;occurredAt&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-12-25T18:31:04Z&quot;</span> <span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Core data:</p>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Key</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>notifications</code> (PostgreSQL)</td>
+<td><code>id</code>, unique <code>(sender, idempotency_key)</code></td>
+<td>user, category, template, data, priority, expiry</td>
+</tr>
+<tr>
+<td><code>preferences</code> (PostgreSQL, cached in Redis)</td>
+<td><code>user_id</code></td>
+<td>channel opt-ins per category, quiet hours, time zone, locale</td>
+</tr>
+<tr>
+<td><code>devices</code></td>
+<td><code>(user_id, device_token)</code></td>
+<td>platform, app version, last seen, invalid flag</td>
+</tr>
+<tr>
+<td><code>deliveries</code> (partitioned table or wide-column store)</td>
+<td><code>(notification_id, channel)</code></td>
+<td>state, attempts, provider message ID, timestamps</td>
+</tr>
+<tr>
+<td><code>inbox</code></td>
+<td><code>(user_id, created_at)</code></td>
+<td>rendered title and body, read flag</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-notification-system.svg" alt="Notification system architecture where the API stores requests and a dispatcher applies preferences and limits before routing to per-channel priority queues and provider adapters with webhooks updating delivery status" style="width:720px;"/></div><span class="image-caption">Notification system architecture where the API stores requests and a dispatcher applies preferences and limits before routing to per-channel priority queues and provider adapters with webhooks updating delivery status</span></div>
+
+<p><strong>Follow a write.</strong> The order service calls <code>POST /v1/notifications</code>. The API validates the payload, inserts the row with the unique idempotency key and publishes a <code>notification.accepted</code> event to Kafka through a transactional outbox, so the row and the event can’t disagree. It returns <code>202</code>. If the same key arrives again, the insert conflicts and the API returns the original ID.</p>
+<p><strong>Follow the dispatch.</strong> A dispatcher consumes accepted events. It loads preferences and devices from a Redis cache backed by PostgreSQL, drops channels the user disabled, checks frequency caps, applies quiet hours (deferring marketing until the window ends) and writes one <code>deliveries</code> row per channel. It then publishes a job to the channel’s queue for the right priority lane, such as <code>push.high</code> or <code>email.low</code>.</p>
+<p><strong>Follow a send.</strong> A push worker takes the job, renders the localized template, calls APNs or FCM through an adapter and records <code>sent</code> with the provider’s message ID. In-app notifications are written straight to the inbox, and the app fetches them or receives a hint over an existing WebSocket. Later, the SMS or email provider calls our webhook with <code>delivered</code>, <code>bounced</code> or <code>failed</code>, and the status service updates the delivery row.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="Idempotency-and-Deduplication"><a href="#Idempotency-and-Deduplication" class="headerlink" title="Idempotency and Deduplication"></a>Idempotency and Deduplication</h3><p>Duplicates can appear at three points: the sender retries the API call, a worker crashes after calling the provider but before recording success, or two upstream events describe the same thing.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Technique</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Intake</td>
+<td>Unique <code>(sender, idempotency_key)</code>; a retry returns the existing notification.</td>
+</tr>
+<tr>
+<td>Dispatch</td>
+<td>Delivery ID derived from <code>notification_id + channel</code>, inserted with <code>ON CONFLICT DO NOTHING</code>.</td>
+</tr>
+<tr>
+<td>Send</td>
+<td>Before calling a provider, atomically move the delivery from <code>queued</code> to <code>sending</code> (a conditional update). A redelivered job that finds <code>sending</code> or <code>sent</code> stops.</td>
+</tr>
+<tr>
+<td>Content</td>
+<td>A short-lived Redis key on <code>user + template + hash(data)</code> suppresses identical messages within, say, 10 minutes.</td>
+</tr>
+</tbody></table>
+<p>There’s still a gap: if a worker calls the provider and dies before writing <code>sent</code>, a retry may send again. You can narrow it with provider features, such as the APNs <code>apns-collapse-id</code> header that makes a later notification replace an earlier one on the device, but you can’t close it completely over a network. Accept a rare duplicate for push and email; for SMS login codes, a duplicate is harmless as long as both codes are valid. A stale <code>sending</code> row older than a timeout goes back to <code>queued</code> for a retry. See <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a>.</p>
+<h3 id="Priority-Lanes-and-Per-Channel-Queues"><a href="#Priority-Lanes-and-Per-Channel-Queues" class="headerlink" title="Priority Lanes and Per-Channel Queues"></a>Priority Lanes and Per-Channel Queues</h3><p>One shared queue is simple, but a marketing blast of 5 million emails would sit in front of every login code. Options:</p>
+<ul>
+<li><strong>Priority field in one queue:</strong> Kafka doesn’t reorder by priority, so this doesn’t help there; RabbitMQ priority queues do, within limits.</li>
+<li><strong>Separate topics per channel and priority:</strong> <code>push.high</code>, <code>push.low</code>, <code>sms.high</code>, <code>email.low</code>, each with its own consumer group and capacity.</li>
+<li><strong>Weighted fair queuing in workers:</strong> workers read from several lanes with weights.</li>
+</ul>
+<p>We choose separate topics with dedicated consumers for high priority. A provider outage then backs up only that channel’s topics, and high-priority consumers are never starved by low-priority work. Jobs carry <code>expiresAt</code>; a “rider is nearby” push that’s 20 minutes late is dropped rather than sent.</p>
+<h3 id="Rate-Limits-Preferences-and-Quiet-Hours"><a href="#Rate-Limits-Preferences-and-Quiet-Hours" class="headerlink" title="Rate Limits, Preferences and Quiet Hours"></a>Rate Limits, Preferences and Quiet Hours</h3><p>There are two kinds of limits. <strong>Per-user caps</strong> protect users: no more than, for example, three marketing messages a day. <strong>Per-provider limits</strong> protect us from throttling: an SMS account or sender number has a send rate. We keep both as token buckets in Redis (see <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a>). A worker that can’t take a provider token leaves the job in the queue and backs off instead of failing it.</p>
+<p>Quiet hours are evaluated in the user’s time zone at dispatch time. Marketing is deferred to a delay queue (or a scheduled-job table polled by time) until the window ends; order updates still go to the in-app inbox but not to push; security categories bypass the rule. Putting these rules in the dispatcher, not in each sender, keeps them consistent.</p>
+<h3 id="Retries-and-Delivery-Tracking"><a href="#Retries-and-Delivery-Tracking" class="headerlink" title="Retries and Delivery Tracking"></a>Retries and Delivery Tracking</h3><p>Each adapter classifies provider responses:</p>
+<table>
+<thead>
+<tr>
+<th>Response</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Timeout, 5xx, 429</td>
+<td>Retry with exponential backoff and jitter, honouring <code>Retry-After</code>; give up at the expiry time.</td>
+</tr>
+<tr>
+<td>Invalid or unregistered device token</td>
+<td>Mark the token invalid; don’t retry.</td>
+</tr>
+<tr>
+<td>Hard email bounce, SMS to an invalid number</td>
+<td>Mark the address undeliverable and suppress future sends.</td>
+</tr>
+<tr>
+<td>Payload or template error</td>
+<td>Send to a dead-letter topic and alert the owning team.</td>
+</tr>
+</tbody></table>
+<p>“Accepted by the provider” isn’t “delivered”. Apple describes APNs as best effort: it may reorder notifications and, while a device is offline, stores only one notification per app. SMS and email providers report the outcome later through callbacks. The status service verifies webhook signatures, maps provider IDs back to deliveries and only moves statuses forward (<code>delivered</code> never goes back to <code>sent</code>), because callbacks can arrive late or out of order.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x</strong> (60,000 notifications&#x2F;s at peak) the bottlenecks are preference lookups, the deliveries table and provider quotas. Cache preferences with explicit invalidation, partition deliveries by notification ID and expire them after 30 days, add Kafka partitions and workers per channel, and spread SMS across several sender numbers or providers. Provider quotas are a contract question as much as an engineering one.</p>
+<p><strong>Failure modes:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Provider outage</td>
+<td>Circuit breaker per provider; fail over to a second provider for SMS and email; let push lanes back up.</td>
+</tr>
+<tr>
+<td>Redis unavailable</td>
+<td>Read preferences from PostgreSQL with a short timeout; skip frequency caps for security, defer marketing.</td>
+</tr>
+<tr>
+<td>Worker crash mid-send</td>
+<td>Conditional state update plus queue redelivery; rare duplicates accepted.</td>
+</tr>
+<tr>
+<td>Poison message</td>
+<td>Bounded retries, then dead-letter topic.</td>
+</tr>
+<tr>
+<td>Webhook flood after an outage</td>
+<td>Queue webhooks before processing; status updates are idempotent.</td>
+</tr>
+</tbody></table>
+<p><strong>Monitoring:</strong> intake-to-provider latency per priority lane (the main <a href="/handbook/glossary/sli/">SLI</a>), queue lag per topic, provider error and throttle rates, delivery rate from callbacks, invalid-token rate, and duplicates caught by the send-once check. Alert on high-priority lag and on a channel’s delivery rate dropping, not on single failures.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Intake</td>
+<td>Async <code>202</code> with outbox</td>
+<td>Synchronous send</td>
+<td>Senders shouldn’t depend on provider latency or availability.</td>
+</tr>
+<tr>
+<td>Queues</td>
+<td>Topic per channel and priority</td>
+<td>One shared queue</td>
+<td>Isolates slow providers and protects urgent messages.</td>
+</tr>
+<tr>
+<td>Delivery semantics</td>
+<td>At-least-once with send-once checks</td>
+<td>Exactly-once</td>
+<td>Not achievable across an external provider; dedup narrows the gap.</td>
+</tr>
+<tr>
+<td>Preference checks</td>
+<td>Central dispatcher</td>
+<td>Each sender filters</td>
+<td>One consistent place for opt-outs, quiet hours and caps.</td>
+</tr>
+<tr>
+<td>Status store</td>
+<td>Partitioned table with TTL</td>
+<td>Same table as notifications</td>
+<td>Status volume is several times higher and short-lived.</td>
+</tr>
+<tr>
+<td>Broker</td>
+<td>Kafka</td>
+<td>RabbitMQ or a cloud queue</td>
+<td>Replay and high throughput; per-message delay and priority are easier in RabbitMQ. See <a href="/handbook/comparisons/kafka-vs-rabbitmq/">Kafka vs RabbitMQ</a>.</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> · <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a> · <a href="/handbook/best-practices/resilience/">Resilience</a> · <a href="/handbook/recipes/kafka-consumer-lag/">Kafka Consumer Lag</a> · <a href="/handbook/cheat-sheets/system-design/">System Design</a></p>
+<p><a target="_blank" rel="noopener" href="https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns">Apple: Sending notification requests to APNs</a> · <a target="_blank" rel="noopener" href="https://www.twilio.com/docs/messaging/guides/track-outbound-message-status">Twilio: Track outbound message status</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8030">RFC 8030 Generic Event Delivery Using HTTP Push</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Idempotency-and-Deduplication"><span class="toc-text">Idempotency and Deduplication</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Priority-Lanes-and-Per-Channel-Queues"><span class="toc-text">Priority Lanes and Per-Channel Queues</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Rate-Limits-Preferences-and-Quiet-Hours"><span class="toc-text">Rate Limits, Preferences and Quiet Hours</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Retries-and-Delivery-Tracking"><span class="toc-text">Retries and Delivery Tracking</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -13,8 +13,8 @@
 <meta property="og:description" content="Compare MySQL and PostgreSQL on concurrency, data types, constraints and operations, then prevent double-booked meeting rooms in each.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/booking-ranges.svg">
-<meta property="article:published_time" content="2026-12-25T08:39:52.766Z">
-<meta property="article:modified_time" content="2026-04-27T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/booking-ranges.svg">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
-<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
 <body>
   <header class="bar">
     <nav aria-label="Main">
@@ -70,11 +70,17 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
     <h1>MySQL vs PostgreSQL</h1>
     
-    <div class="meta">Databases &middot; Updated Apr 27, 2026</div>
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
     
     <div class="prose comparisons">
       <p>You book a meeting room from 10:00 to 11:00. A colleague books the same room from 10:15 to 10:45. Both of you get a confirmation email.</p>
 <p>Didn’t we add a unique key on <code>(room_id, starts_at)</code>? We did, but 10:00 and 10:15 are different values. MySQL and PostgreSQL can both store the bookings. They differ in how much of this rule the database can enforce for you. Let’s see what each one is, where they differ, and how we’d stop the double booking in both.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Both are mature open-source relational databases with MVCC. The differences that bite are defaults, data types and how many rules the database can enforce.</li>
+<li>InnoDB defaults to Repeatable Read and PostgreSQL to Read Committed, so the same “read, check, then insert” code can behave differently.</li>
+<li>PostgreSQL has range types, exclusion constraints and, since version 18, <code>WITHOUT OVERLAPS</code> keys. In MySQL you usually model such rules as rows and keys.</li>
+<li>Stay on MySQL when your team already runs InnoDB well and the rules fit keys. Pick PostgreSQL when the database should enforce richer rules or you need extensions such as PostGIS.</li>
+</ul>
 <h2 id="What-Is-MySQL"><a href="#What-Is-MySQL" class="headerlink" title="What Is MySQL?"></a>What Is MySQL?</h2><p><a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/">MySQL</a> is an open-source relational database first released by MySQL AB in 1995, acquired by Sun in 2008 and maintained by Oracle since 2010. Its core model is a SQL server with pluggable storage engines. InnoDB, the default engine since MySQL 5.5, provides transactions, row-level locking, multi-version concurrency control (MVCC) and foreign keys. MySQL is known for simple setup, fast primary-key lookups and mature replication. Oracle now ships long-term support releases such as 8.4 alongside shorter-lived Innovation releases.</p>
 <h2 id="What-Is-PostgreSQL"><a href="#What-Is-PostgreSQL" class="headerlink" title="What Is PostgreSQL?"></a>What Is PostgreSQL?</h2><p><a target="_blank" rel="noopener" href="https://www.postgresql.org/about/">PostgreSQL</a> grew out of the POSTGRES project at the University of California, Berkeley, started in 1986. SQL support arrived with Postgres95, and the project took its current name in 1996. It’s developed by a community rather than a single vendor. Its core model is an extensible object-relational database: you can add data types, operators, index methods and extensions. It also uses MVCC, keeping old row versions until <code>VACUUM</code> reclaims them. PostgreSQL 18, released in September 2025, added asynchronous I&#x2F;O and temporal constraints.</p>
 <h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
@@ -172,11 +178,12 @@
 
       <p>Choose <strong>MySQL</strong> when you already run InnoDB with working backups, replication and on-call knowledge, and your rules fit well into keys and rows, like fixed booking blocks. Choose <strong>PostgreSQL</strong> when the database itself should enforce richer rules (overlapping ranges, partial uniqueness, custom types) or when you expect complex reporting queries and extensions such as PostGIS.</p>
 <p>For fixed slots in an existing MySQL application, keep MySQL and use the block table. For arbitrary intervals in a new application, the exclusion constraint is a strong reason to start on PostgreSQL. Either way, run the overlapping bookings from two connections at once, check the calendar query plan and restore a backup before you switch engines.</p>
-<p><a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">InnoDB isolation</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT">PostgreSQL range constraints</a> · <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a></p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/isolation-levels/">Database Isolation Levels</a> · <a href="/handbook/concepts/mvcc/">MVCC</a> · <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> · <a href="/handbook/comparisons/sql-vs-nosql/">SQL vs NoSQL</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a> · <a href="/handbook/cheat-sheets/sql/">SQL Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">InnoDB isolation</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT">PostgreSQL range constraints</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/sql-createtable.html">PostgreSQL CREATE TABLE</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-MySQL"><span class="toc-text">What Is MySQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-PostgreSQL"><span class="toc-text">What Is PostgreSQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#MySQL-Turn-Time-Into-Rows"><span class="toc-text">MySQL: Turn Time Into Rows</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#PostgreSQL-Store-the-Interval"><span class="toc-text">PostgreSQL: Store the Interval</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-MySQL"><span class="toc-text">What Is MySQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-PostgreSQL"><span class="toc-text">What Is PostgreSQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#MySQL-Turn-Time-Into-Rows"><span class="toc-text">MySQL: Turn Time Into Rows</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#PostgreSQL-Store-the-Interval"><span class="toc-text">PostgreSQL: Store the Interval</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

@@ -1,0 +1,163 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Developer Tools and References | Andrewsy&#39;s Space</title>
+  <meta name="description" content="A curated set of everyday debugging tools, authoritative web and security references, quick lookup sites and codebases worth reading, with where to start in each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Developer Tools and References">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/resources/developer-tools-and-references/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="A curated set of everyday debugging tools, authoritative web and security references, quick lookup sites and codebases worth reading, with where to start in each.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.647Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/resources/">Resources</a>
+    <h1>Developer Tools and References</h1>
+    
+    <div class="meta">Tools &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose resources">
+      <p>Most debugging sessions follow the same path: see what the browser requested, repeat the request from a terminal, slice the response, find the code that produced it, and check the rule you think was broken. This entry collects one good tool or reference for each step, plus two resources for learning how real software is built.</p>
+<p>Every item is free, works on Linux, macOS and Windows (or in the browser), and was actively maintained in December 2026. References are written by the standards bodies, browser vendors or security projects that own the topic. I left out full IDEs and paid API platforms, and dropped HTTPie from an earlier version of this list because its CLI repository has had no commits since December 2024.</p>
+
+      
+      
+      <h2 id="Request-and-Response-Debugging"><a href="#Request-and-Response-Debugging" class="headerlink" title="Request and Response Debugging"></a>Request and Response Debugging</h2><h3 id="Browser-Network-Panel"><a href="#Browser-Network-Panel" class="headerlink" title="Browser Network Panel"></a>Browser Network Panel</h3><p>Every browser’s DevTools has a network panel; Firefox’s <a target="_blank" rel="noopener" href="https://source.firefox.dev/docs/devtools-user/network_monitor/">Network Monitor</a> is documented in detail, and Chrome and Edge have an equivalent Network panel.</p>
+<p><strong>Best for:</strong> finding out what the browser actually sent, as opposed to what you think the code sends.</p>
+<p><strong>Why I recommend it:</strong> You can filter requests, inspect headers and timing, and use <strong>Copy as cURL</strong> to turn “it fails in the browser” into a command you can rerun and change.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://source.firefox.dev/docs/devtools-user/network_monitor/request_list/">request list</a> page, section <strong>Copy as cURL</strong>.</p>
+<h3 id="curl"><a href="#curl" class="headerlink" title="curl"></a>curl</h3><p><a target="_blank" rel="noopener" href="https://curl.se/docs/manpage.html">curl</a> transfers data over HTTP and many other protocols from the command line.</p>
+<p><strong>Best for:</strong> reproducing a request exactly, including method, headers and body, in scripts or CI.</p>
+<p><strong>Why I recommend it:</strong> It’s installed almost everywhere, and <code>-D -</code> (print response headers) and <code>-w</code> (print status and timing) answer most “what did the server return?” questions. Remember that curl doesn’t enforce CORS, so a request that works here can still fail in a browser.</p>
+<p><strong>Start with:</strong> the free book <a target="_blank" rel="noopener" href="https://everything.curl.dev/">Everything curl</a>, then the man page entries for <code>-H</code>, <code>-D</code> and <code>-w</code>.</p>
+<h3 id="jq"><a href="#jq" class="headerlink" title="jq"></a>jq</h3><p><a target="_blank" rel="noopener" href="https://jqlang.org/manual/">jq</a> filters and transforms JSON on the command line.</p>
+<p><strong>Best for:</strong> pulling a few fields out of a large API response or log file.</p>
+<p><strong>Why I recommend it:</strong> One expression such as <code>.jobs[] | select(.state == &quot;failed&quot;) | .id</code> replaces scrolling through thousands of lines, and it works well inside CI steps.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://jqlang.org/tutorial/">tutorial</a>, then the manual’s <strong>Basic filters</strong>.</p>
+<h2 id="Code-and-Terminal-Workflow"><a href="#Code-and-Terminal-Workflow" class="headerlink" title="Code and Terminal Workflow"></a>Code and Terminal Workflow</h2><h3 id="ripgrep"><a href="#ripgrep" class="headerlink" title="ripgrep"></a>ripgrep</h3><p><a target="_blank" rel="noopener" href="https://github.com/BurntSushi/ripgrep">ripgrep</a> (<code>rg</code>) is a fast recursive search tool for code and text.</p>
+<p><strong>Best for:</strong> finding every place an endpoint, config key or error message appears in a large repository.</p>
+<p><strong>Why I recommend it:</strong> It respects <code>.gitignore</code> by default, so you search source code rather than <code>node_modules</code> or build output. Use <code>-F</code> for literal strings like <code>/v2/invoices?status=</code> to skip regex escaping.</p>
+<p><strong>Start with:</strong> the README’s quick examples, then <code>rg --help</code> for <code>-t</code> (file type) and <code>--hidden</code>.</p>
+<h3 id="delta"><a href="#delta" class="headerlink" title="delta"></a>delta</h3><p><a target="_blank" rel="noopener" href="https://github.com/dandavison/delta">delta</a> is a syntax-highlighting pager for <code>git diff</code>, <code>git show</code> and similar output.</p>
+<p><strong>Best for:</strong> reviewing changes in the terminal, including side by side.</p>
+<p><strong>Why I recommend it:</strong> Word-level highlighting makes a one-character change in a long line easy to spot, which plain <code>git diff</code> often hides.</p>
+<p><strong>Start with:</strong> <a target="_blank" rel="noopener" href="https://dandavison.github.io/delta/get-started.html">Get started</a>, then <a target="_blank" rel="noopener" href="https://dandavison.github.io/delta/side-by-side-view.html">side-by-side view</a>.</p>
+<h3 id="uv"><a href="#uv" class="headerlink" title="uv"></a>uv</h3><p><a target="_blank" rel="noopener" href="https://docs.astral.sh/uv/">uv</a> is Astral’s fast Python package and project manager.</p>
+<p><strong>Best for:</strong> running helper scripts and managing dependencies without juggling virtual environments by hand.</p>
+<p><strong>Why I recommend it:</strong> <code>uv run</code> executes a single script with its dependencies declared inline and manages the environment for you, which suits the small debugging scripts that otherwise never get one.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://docs.astral.sh/uv/guides/scripts/">Running scripts</a> guide.</p>
+<h2 id="Web-and-HTTP-References"><a href="#Web-and-HTTP-References" class="headerlink" title="Web and HTTP References"></a>Web and HTTP References</h2><h3 id="MDN-Web-Docs"><a href="#MDN-Web-Docs" class="headerlink" title="MDN Web Docs"></a>MDN Web Docs</h3><p><a target="_blank" rel="noopener" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference">MDN Web Docs</a> is Mozilla’s documentation for HTTP, HTML, CSS, JavaScript and Web APIs.</p>
+<p><strong>Best for:</strong> the first stop for almost any web or HTTP question.</p>
+<p><strong>Why I recommend it:</strong> Pages are accurate, readable and link to the relevant specification and browser compatibility data. The guides explain caching and CORS in plain language before you need the spec.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status">status codes</a> and <a target="_blank" rel="noopener" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers">headers</a> references, then the <a target="_blank" rel="noopener" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching">caching</a> and <a target="_blank" rel="noopener" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS">CORS</a> guides.</p>
+<h3 id="Can-I-use"><a href="#Can-I-use" class="headerlink" title="Can I use"></a>Can I use</h3><p><a target="_blank" rel="noopener" href="https://caniuse.com/">Can I use</a> shows support tables for web platform features across browser versions.</p>
+<p><strong>Best for:</strong> deciding whether you can ship a feature or need a fallback.</p>
+<p><strong>Why I recommend it:</strong> One search gives per-version support, known issues and usage share, which is what you need to argue for or against a polyfill.</p>
+<p><strong>Start with:</strong> a feature you’re considering, such as <a target="_blank" rel="noopener" href="https://caniuse.com/avif">AVIF</a>, including the <strong>Known issues</strong> tab.</p>
+<h3 id="RFC-9110-HTTP-Semantics"><a href="#RFC-9110-HTTP-Semantics" class="headerlink" title="RFC 9110: HTTP Semantics"></a>RFC 9110: HTTP Semantics</h3><p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110</a> is the IETF standard for HTTP methods, status codes, headers and conditional requests.</p>
+<p><strong>Best for:</strong> implementers who need the authoritative rule rather than a summary.</p>
+<p><strong>Why I recommend it:</strong> When two sources disagree, this settles it, and its numbered sections are easy to cite in a code review. For browser-only behavior such as CORS, the <a target="_blank" rel="noopener" href="https://fetch.spec.whatwg.org/#http-cors-protocol">Fetch Standard</a> is the equivalent source.</p>
+<p><strong>Start with:</strong> <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5">Section 15.4.5, 304 Not Modified</a>, then the conditional request sections.</p>
+<h3 id="OWASP-Cheat-Sheet-Series"><a href="#OWASP-Cheat-Sheet-Series" class="headerlink" title="OWASP Cheat Sheet Series"></a>OWASP Cheat Sheet Series</h3><p>The <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/">OWASP Cheat Sheet Series</a> is a collection of short security guides on specific development topics.</p>
+<p><strong>Best for:</strong> checking a design or code review against current security guidance.</p>
+<p><strong>Why I recommend it:</strong> Each sheet covers one task with concrete do’s and don’ts. It pairs well with <a href="/handbook/best-practices/api-security/">API Security</a>.</p>
+<p><strong>Start with:</strong> the <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html">REST Security</a> and <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention</a> sheets.</p>
+<h2 id="Quick-Lookups"><a href="#Quick-Lookups" class="headerlink" title="Quick Lookups"></a>Quick Lookups</h2><h3 id="regex101"><a href="#regex101" class="headerlink" title="regex101"></a>regex101</h3><p><a target="_blank" rel="noopener" href="https://regex101.com/">regex101</a> is an online regular expression tester with explanations and a debugger.</p>
+<p><strong>Best for:</strong> building and checking a regex before it goes into code.</p>
+<p><strong>Why I recommend it:</strong> You pick your language’s flavor and it explains each token as you type. Use made-up sample data: saved expressions are stored on the site.</p>
+<p><strong>Start with:</strong> set <strong>Flavor</strong> to your language, then open the explanation panel.</p>
+<h3 id="crontab-guru"><a href="#crontab-guru" class="headerlink" title="crontab.guru"></a>crontab.guru</h3><p><a target="_blank" rel="noopener" href="https://crontab.guru/">crontab.guru</a> translates cron expressions into plain English.</p>
+<p><strong>Best for:</strong> checking a schedule before it goes into a crontab, CI pipeline or scheduler.</p>
+<p><strong>Why I recommend it:</strong> Reading the schedule back catches mistakes such as swapping day-of-month and day-of-week. Some schedulers use a different dialect or time zone, so check yours too.</p>
+<p><strong>Start with:</strong> <a target="_blank" rel="noopener" href="https://crontab.guru/#0_9_*_*_1-5"><code>0 9 * * 1-5</code></a>, which should read as 09:00 Monday through Friday.</p>
+<h2 id="Learning-from-Real-Code"><a href="#Learning-from-Real-Code" class="headerlink" title="Learning from Real Code"></a>Learning from Real Code</h2><h3 id="The-Architecture-of-Open-Source-Applications"><a href="#The-Architecture-of-Open-Source-Applications" class="headerlink" title="The Architecture of Open Source Applications"></a>The Architecture of Open Source Applications</h3><p><a target="_blank" rel="noopener" href="https://aosabook.org/en/">The Architecture of Open Source Applications</a> is a free book series in which project authors explain how their software is structured and why.</p>
+<p><strong>Best for:</strong> understanding design decisions behind tools you use without reading all their code.</p>
+<p><strong>Why I recommend it:</strong> The chapters are written by the people who built the projects, so they explain trade-offs, not just structure. The series also includes <em>500 Lines or Less</em>, small programs written to be read.</p>
+<p><strong>Start with:</strong> the Git or nginx chapter in Volume 2.</p>
+<h3 id="Build-Your-Own-X"><a href="#Build-Your-Own-X" class="headerlink" title="Build Your Own X"></a>Build Your Own X</h3><p><a target="_blank" rel="noopener" href="https://github.com/codecrafters-io/build-your-own-x">Build Your Own X</a> is a curated list of tutorials for re-creating Git, Docker, databases, interpreters and other tools from scratch.</p>
+<p><strong>Best for:</strong> learning by building a small version of a tool before reading the real one.</p>
+<p><strong>Why I recommend it:</strong> A toy version gives you the vocabulary for the real codebase. After writing a basic Git object store, Git’s own layout makes far more sense.</p>
+<p><strong>Start with:</strong> the <strong>Git</strong> section, then the matching AOSA chapter.</p>
+<h2 id="How-to-Choose"><a href="#How-to-Choose" class="headerlink" title="How to Choose"></a>How to Choose</h2><p>Match the tool to the question. “What did the browser request?” is the network panel. “What does the server return for this exact request?” is curl. “Which part of this response matters?” is jq, and “where is this handled?” is ripgrep. When you need the rule behind the behavior, go to MDN first, then RFC 9110 or the Fetch Standard.</p>
+<p>If you install only three things, pick curl, jq and ripgrep. Use OWASP during design and review rather than after an incident, and never paste real logs, tokens or customer data into an online tool. For quick command reminders, see the <a href="/handbook/cheat-sheets/networking/">Networking</a> and <a href="/handbook/cheat-sheets/security/">Security</a> cheat sheets.</p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Request-and-Response-Debugging"><span class="toc-text">Request and Response Debugging</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Browser-Network-Panel"><span class="toc-text">Browser Network Panel</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#curl"><span class="toc-text">curl</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#jq"><span class="toc-text">jq</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Code-and-Terminal-Workflow"><span class="toc-text">Code and Terminal Workflow</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#ripgrep"><span class="toc-text">ripgrep</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#delta"><span class="toc-text">delta</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#uv"><span class="toc-text">uv</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Web-and-HTTP-References"><span class="toc-text">Web and HTTP References</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#MDN-Web-Docs"><span class="toc-text">MDN Web Docs</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Can-I-use"><span class="toc-text">Can I use</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#RFC-9110-HTTP-Semantics"><span class="toc-text">RFC 9110: HTTP Semantics</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#OWASP-Cheat-Sheet-Series"><span class="toc-text">OWASP Cheat Sheet Series</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Lookups"><span class="toc-text">Quick Lookups</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#regex101"><span class="toc-text">regex101</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#crontab-guru"><span class="toc-text">crontab.guru</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Learning-from-Real-Code"><span class="toc-text">Learning from Real Code</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Architecture-of-Open-Source-Applications"><span class="toc-text">The Architecture of Open Source Applications</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Build-Your-Own-X"><span class="toc-text">Build Your Own X</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-to-Choose"><span class="toc-text">How to Choose</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

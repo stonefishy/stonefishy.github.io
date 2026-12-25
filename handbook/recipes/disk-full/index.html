@@ -1,0 +1,275 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Disk Full | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Find what filled a Linux disk, including inodes, deleted-but-open files, container data and database WAL, and free space without making things worse.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Disk Full">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/disk-full/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Find what filled a Linux disk, including inodes, deleted-but-open files, container data and database WAL, and free space without making things worse.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.645Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>Disk Full</h1>
+    
+    <div class="meta">Infrastructure &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>The video transcoding worker <code>transcode-07</code> starts failing jobs with <code>No space left on device</code>. Uploads queue up, the FFmpeg processes exit, and on the Kubernetes nodes next to it some pods show <code>Evicted</code>. The same day, the job database’s disk alert fires too. Where did the space go, and what can you safely delete?</p>
+<p>A full disk is easy to see and easy to make worse. Deleting the wrong file can free nothing, or lose data. Let’s measure first, then clean up.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Check space and inodes
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Find the big consumer
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Free space safely
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Add limits and alerts
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>“No space left on device” can mean you’ve run out of <strong>blocks</strong> or out of <strong>inodes</strong>. Check both.</li>
+<li>If <code>df</code> and <code>du</code> disagree, a process is probably holding a deleted file open.</li>
+<li>Container images, stopped containers, volumes and container logs often hide outside the paths you look at first.</li>
+<li>Never delete database WAL files by hand. Find out why the database is keeping them.</li>
+<li>Free a little space quickly, then fix the cause and add limits so it can’t happen again.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Block usage</td>
+<td><code>df -h</code></td>
+<td>Which filesystem is full</td>
+</tr>
+<tr>
+<td>Inode usage</td>
+<td><code>df -i</code></td>
+<td>Whether you’ve run out of file entries instead</td>
+</tr>
+<tr>
+<td>Largest directories</td>
+<td><code>du -xh --max-depth=1 / | sort -h</code></td>
+<td>Where the bytes are</td>
+</tr>
+<tr>
+<td>Deleted but open</td>
+<td><code>lsof +L1</code></td>
+<td>Space held by files that no longer have a name</td>
+</tr>
+<tr>
+<td>Container data</td>
+<td><code>docker system df</code></td>
+<td>Images, containers, volumes and build cache</td>
+</tr>
+<tr>
+<td>Node pressure</td>
+<td><code>kubectl describe node &lt;node&gt;</code></td>
+<td><code>DiskPressure</code> condition and eviction events</td>
+</tr>
+</tbody></table>
+<h2 id="1-Check-Space-and-Inodes"><a href="#1-Check-Space-and-Inodes" class="headerlink" title="1. Check Space and Inodes"></a>1. Check Space and Inodes</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">df</span> -h</span><br><span class="line"><span class="built_in">df</span> -i</span><br></pre></td></tr></table></figure>
+
+<p><code>df -h</code> shows bytes per filesystem; <code>df -i</code> shows inodes. A disk at 60% bytes but 100% inodes can’t create new files. That usually means millions of tiny files, such as thumbnails, session files or a mail spool. Find the directory with the most files:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">find /var -xdev -<span class="built_in">type</span> f | <span class="built_in">cut</span> -d/ -f1-4 | <span class="built_in">sort</span> | <span class="built_in">uniq</span> -c | <span class="built_in">sort</span> -rn | <span class="built_in">head</span></span><br></pre></td></tr></table></figure>
+
+<h2 id="2-Find-the-Big-Consumer"><a href="#2-Find-the-Big-Consumer" class="headerlink" title="2. Find the Big Consumer"></a>2. Find the Big Consumer</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">du</span> -xh --max-depth=1 / 2&gt;/dev/null | <span class="built_in">sort</span> -h | <span class="built_in">tail</span> -15</span><br></pre></td></tr></table></figure>
+
+<p><code>-x</code> stays on one filesystem, so you don’t walk into network mounts. Drill into the largest directory and repeat. <code>ncdu -x /</code> does the same interactively and is faster to navigate if it’s installed.</p>
+<p>On <code>transcode-07</code>, look at the scratch directory first. A transcoder that crashes mid-job may leave half-written output behind on every retry.</p>
+<h2 id="3-Check-for-Deleted-but-Open-Files"><a href="#3-Check-for-Deleted-but-Open-Files" class="headerlink" title="3. Check for Deleted-but-Open Files"></a>3. Check for Deleted-but-Open Files</h2><p>If <code>df</code> says the disk is full but <code>du</code> can’t find the space, a process still has a deleted file open. The kernel frees the blocks only when the last handle closes.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo lsof +L1</span><br></pre></td></tr></table></figure>
+
+<p><code>+L1</code> lists open files with a link count below one, meaning they’ve been deleted. A typical culprit is a log file removed with <code>rm</code> while the application keeps writing to it. Restarting or reloading the process releases the space. If you can’t restart it yet, truncate the file through its descriptor, using the PID and FD number from <code>lsof</code>:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">sudo <span class="built_in">truncate</span> -s 0 /proc/4123/fd/7</span><br></pre></td></tr></table></figure>
+
+<p>Only do this for files whose content you can afford to lose, such as logs.</p>
+<h2 id="4-Check-Logs-and-Rotation"><a href="#4-Check-Logs-and-Rotation" class="headerlink" title="4. Check Logs and Rotation"></a>4. Check Logs and Rotation</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">sudo <span class="built_in">du</span> -sh /var/log/* | <span class="built_in">sort</span> -h | <span class="built_in">tail</span></span><br><span class="line">sudo journalctl --disk-usage</span><br></pre></td></tr></table></figure>
+
+<p>Make sure <code>logrotate</code> actually runs and that rotated files are compressed and removed. If the application keeps its file handle open after rotation, use <code>copytruncate</code> or a <code>postrotate</code> signal so it reopens the file; otherwise you’re back at step 3. For journald, <code>journalctl --vacuum-size=500M</code> trims old journal files.</p>
+<h2 id="5-Check-Docker-and-Kubernetes-Storage"><a href="#5-Check-Docker-and-Kubernetes-Storage" class="headerlink" title="5. Check Docker and Kubernetes Storage"></a>5. Check Docker and Kubernetes Storage</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">docker system <span class="built_in">df</span></span><br><span class="line">docker system <span class="built_in">df</span> -v</span><br></pre></td></tr></table></figure>
+
+<p>The <code>RECLAIMABLE</code> column shows what isn’t used by any container. Remove things in order of safety:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">docker image prune          <span class="comment"># dangling images only</span></span><br><span class="line">docker builder prune        <span class="comment"># build cache</span></span><br><span class="line">docker container prune      <span class="comment"># stopped containers</span></span><br></pre></td></tr></table></figure>
+
+<p>Be careful with <code>docker volume prune</code> and <code>docker system prune --volumes</code>: volumes can hold the only copy of data. Container stdout logs are another hidden consumer; the <a target="_blank" rel="noopener" href="https://docs.docker.com/engine/logging/drivers/json-file/">json-file log driver</a> keeps growing unless you set <code>max-size</code> and <code>max-file</code>.</p>
+<p>On Kubernetes, the kubelet evicts pods when node filesystem or inode signals cross their thresholds, as described in <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">node-pressure eviction</a>. A pod can also be evicted for exceeding its own <code>ephemeral-storage</code> limit, which covers writable container layers, logs and <code>emptyDir</code> volumes.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">kubectl describe node worker-3 | grep -A5 Conditions</span><br><span class="line">kubectl get pods -A --field-selector=status.phase=Failed</span><br><span class="line">kubectl describe pod transcode-7c9f -n media | grep -i -A3 evict</span><br></pre></td></tr></table></figure>
+
+<p>Set ephemeral storage requests and limits on pods that write scratch data:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">resources:</span></span><br><span class="line">  <span class="attr">requests:</span></span><br><span class="line">    <span class="attr">ephemeral-storage:</span> <span class="string">&quot;10Gi&quot;</span></span><br><span class="line">  <span class="attr">limits:</span></span><br><span class="line">    <span class="attr">ephemeral-storage:</span> <span class="string">&quot;20Gi&quot;</span></span><br></pre></td></tr></table></figure>
+
+<h2 id="6-Check-Database-WAL-Growth"><a href="#6-Check-Database-WAL-Growth" class="headerlink" title="6. Check Database WAL Growth"></a>6. Check Database WAL Growth</h2><p>On the PostgreSQL server holding the job metadata, check whether <code>pg_wal</code> is growing:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> slot_name, active,</span><br><span class="line">       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) <span class="keyword">AS</span> retained</span><br><span class="line"><span class="keyword">FROM</span> pg_replication_slots;</span><br></pre></td></tr></table></figure>
+
+<p>An inactive replication slot, for example from a decommissioned replica or a stopped CDC connector, forces PostgreSQL to keep every WAL segment since that consumer last read. A failing <code>archive_command</code> has the same effect. Fix or drop the abandoned slot (<code>SELECT pg_drop_replication_slot(&#39;old_cdc_slot&#39;);</code>) after confirming nobody needs it, and consider <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/runtime-config-replication.html"><code>max_slot_wal_keep_size</code></a> to cap how much WAL a slot may retain.</p>
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Inodes exhausted</td>
+<td><code>df -i</code> at 100%</td>
+<td>Delete or archive small files; clean up the producer</td>
+</tr>
+<tr>
+<td>Deleted-but-open file</td>
+<td><code>df</code> and <code>du</code> disagree; <code>lsof +L1</code></td>
+<td>Restart&#x2F;reload the process or truncate via <code>/proc</code></td>
+</tr>
+<tr>
+<td>Logs not rotated</td>
+<td>Large files in <code>/var/log</code> or app log dirs</td>
+<td>Fix <code>logrotate</code>, set retention</td>
+</tr>
+<tr>
+<td>Docker leftovers</td>
+<td>High <code>RECLAIMABLE</code> in <code>docker system df</code></td>
+<td>Prune images, build cache, stopped containers</td>
+</tr>
+<tr>
+<td>Container logs</td>
+<td>Large <code>*-json.log</code> files</td>
+<td>Set <code>max-size</code> and <code>max-file</code></td>
+</tr>
+<tr>
+<td>Pod scratch data</td>
+<td>Evictions mention ephemeral storage</td>
+<td>Set <code>ephemeral-storage</code> limits; clean scratch dirs</td>
+</tr>
+<tr>
+<td>WAL retained by a slot</td>
+<td>Large <code>retained</code> for an inactive slot</td>
+<td>Drop or fix the slot; set <code>max_slot_wal_keep_size</code></td>
+</tr>
+</tbody></table>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><p>Run <code>df -h</code> and <code>df -i</code> again and confirm usage is back below your alert threshold. Rerun a transcoding job end to end, check that no new evictions appear, and watch the graph for an hour to make sure usage isn’t climbing straight back up.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Alert on disk usage <em>and</em> inode usage, and on the time-to-full trend, not just a fixed percentage.</li>
+<li>Set log rotation and container log limits as part of the base image or node configuration.</li>
+<li>Give every pod that writes to disk an <code>ephemeral-storage</code> limit.</li>
+<li>Monitor replication slot lag and archiver failures on every database.</li>
+<li>Have jobs clean up their scratch directories on failure, not only on success.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/docker/">Docker Cheat Sheet</a> · <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes Cheat Sheet</a> · <a href="/handbook/best-practices/logging-best-practices/">Logging Best Practices</a> · <a href="/handbook/best-practices/kubernetes-production-readiness/">Kubernetes Production Readiness</a> · <a href="/handbook/glossary/cdc/">CDC</a></p>
+<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/">Kubernetes: Node-pressure eviction</a> · <a target="_blank" rel="noopener" href="https://docs.docker.com/reference/cli/docker/system/df/">Docker: system df</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/runtime-config-replication.html">PostgreSQL: Replication settings</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Check-Space-and-Inodes"><span class="toc-text">1. Check Space and Inodes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Find-the-Big-Consumer"><span class="toc-text">2. Find the Big Consumer</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Check-for-Deleted-but-Open-Files"><span class="toc-text">3. Check for Deleted-but-Open Files</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Check-Logs-and-Rotation"><span class="toc-text">4. Check Logs and Rotation</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Check-Docker-and-Kubernetes-Storage"><span class="toc-text">5. Check Docker and Kubernetes Storage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Check-Database-WAL-Growth"><span class="toc-text">6. Check Database WAL Growth</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

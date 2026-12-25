@@ -1,0 +1,349 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Video Streaming Service | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn to design a video-on-demand platform, from resumable uploads and a transcoding pipeline to adaptive bitrate streaming over HLS and DASH, CDN delivery and view counting at scale.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a Video Streaming Service">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/video-streaming/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn to design a video-on-demand platform, from resumable uploads and a transcoding pipeline to adaptive bitrate streaming over HLS and DASH, CDN delivery and view counting at scale.">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-video-streaming.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-video-streaming.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a Video Streaming Service</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design a video sharing service. Creators upload videos, viewers watch them on phones, laptops and TVs, and playback should start quickly and adapt to the viewer’s network. Show a view count under each video.”</p>
+<p>This is a classic system design prompt because most of the interesting work happens away from the request path. We’ll cover how a large file gets into storage reliably, how one upload becomes many renditions, how players switch quality on the fly with HLS and DASH, why the CDN carries nearly all of the traffic, and how to count views without turning one popular video into a hot database row.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Upload directly to object storage with <strong>resumable multipart uploads</strong>; the API only hands out pre-signed URLs and tracks state.</li>
+<li>Transcoding is an <strong>asynchronous, idempotent pipeline</strong> that turns one source file into a ladder of renditions cut into short segments.</li>
+<li><strong>Adaptive bitrate streaming</strong> (HLS or DASH) moves quality decisions to the player: it reads a playlist of variants and picks one segment at a time.</li>
+<li>Segments are immutable files, so the <strong>CDN</strong> can cache them for a long time. The cache hit ratio drives both latency and cost.</li>
+<li><strong>View counts</strong> are an eventually consistent aggregate built from an event stream, never a row updated on every play.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Creators upload videos of up to several gigabytes and can resume an interrupted upload.</li>
+<li>The system transcodes each video into several resolutions and bitrates.</li>
+<li>Viewers watch on demand with adaptive quality on web, mobile and TV clients.</li>
+<li>Viewers see title, description, duration and an approximate view count.</li>
+</ul>
+<p>Out of scope: live streaming, comments, recommendations, search and monetization. DRM gets a short scope note at the end of the deep dives.</p>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Playback starts quickly (assumed target: first frame in under 2 seconds at p95) and rarely stalls.</li>
+<li>High availability for playback (99.9% or better); uploads can tolerate brief outages because clients resume.</li>
+<li>Durability: an uploaded source file is never lost.</li>
+<li>A video can take minutes to become playable after upload; that delay is acceptable.</li>
+<li>View counts may lag by a minute and be slightly approximate.</li>
+</ul>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions chosen to make the arithmetic easy.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Daily active viewers</td>
+<td>20 million, 30 minutes each</td>
+<td>600 million viewing minutes per day</td>
+</tr>
+<tr>
+<td>Concurrent viewers</td>
+<td>600M min ÷ 1,440 min per day &#x3D; 417k average; × 3 for peak</td>
+<td>About 1.25 million at peak</td>
+</tr>
+<tr>
+<td>Plays (read QPS)</td>
+<td>5 plays per viewer per day &#x3D; 100M ÷ 86,400 s</td>
+<td>About 1,200&#x2F;s average, 3,500&#x2F;s peak</td>
+</tr>
+<tr>
+<td>Segment requests</td>
+<td>1.25M viewers each fetching one 6-second segment every 6 s</td>
+<td>About 210,000&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Uploads (write QPS)</td>
+<td>100,000 videos per day ÷ 86,400 s</td>
+<td>About 1.2&#x2F;s</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>(300 MB source + 450 MB of renditions) × 100k videos</td>
+<td>75 TB per day, about 27 PB per year</td>
+</tr>
+<tr>
+<td>Egress bandwidth</td>
+<td>1.25M viewers × 3 Mbps average bitrate</td>
+<td>About 3.75 Tbps at peak</td>
+</tr>
+<tr>
+<td>Ingest bandwidth</td>
+<td>30 TB of source per day × 8 ÷ 86,400 s</td>
+<td>About 2.8 Gbps average</td>
+</tr>
+</tbody></table>
+<p>Two things stand out. Writes are tiny compared with reads, and egress is measured in terabits per second, which only a CDN can serve economically. The metadata service handles thousands of requests per second; the segment path handles hundreds of thousands.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><p>The upload flow has three calls. The client asks for an upload session, sends parts straight to object storage, then completes the upload.</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">POST /v1/uploads</span><br><span class="line">&#123;&quot;filename&quot;: &quot;trip.mp4&quot;, &quot;sizeBytes&quot;: 3221225472, &quot;contentType&quot;: &quot;video/mp4&quot;&#125;</span><br><span class="line"></span><br><span class="line">201 Created</span><br><span class="line">&#123;&quot;uploadId&quot;: &quot;up_7Hk2&quot;, &quot;videoId&quot;: &quot;v_9QxA&quot;, &quot;partSizeBytes&quot;: 16777216,</span><br><span class="line"> &quot;parts&quot;: [&#123;&quot;partNumber&quot;: 1, &quot;url&quot;: &quot;https://raw-bucket.example.com/...&amp;signature=...&quot;&#125;]&#125;</span><br><span class="line"></span><br><span class="line">PUT &lt;pre-signed part URL&gt;          (sent directly to object storage; returns an ETag)</span><br><span class="line"></span><br><span class="line">POST /v1/uploads/up_7Hk2/complete</span><br><span class="line">&#123;&quot;parts&quot;: [&#123;&quot;partNumber&quot;: 1, &quot;etag&quot;: &quot;\&quot;a54357...\&quot;&quot;&#125;]&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Playback starts with metadata; the response points the player at playlists on the CDN.</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">GET /v1/videos/v_9QxA</span><br><span class="line"></span><br><span class="line">200 OK</span><br><span class="line">&#123;&quot;videoId&quot;: &quot;v_9QxA&quot;, &quot;title&quot;: &quot;Trip&quot;, &quot;status&quot;: &quot;READY&quot;, &quot;durationSec&quot;: 612,</span><br><span class="line"> &quot;viewCount&quot;: 18234, &quot;hls&quot;: &quot;https://cdn.example.com/v/v_9QxA/3/master.m3u8&quot;,</span><br><span class="line"> &quot;dash&quot;: &quot;https://cdn.example.com/v/v_9QxA/3/manifest.mpd&quot;&#125;</span><br></pre></td></tr></table></figure>
+
+<p>The player reports progress as events rather than API writes:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;view_heartbeat&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;videoId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;v_9QxA&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;sessionId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;s_41f&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;positionSec&quot;</span><span class="punctuation">:</span> <span class="number">30</span><span class="punctuation">,</span> <span class="attr">&quot;ts&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-12-25T08:00:30Z&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Core tables live in a relational database, sharded by <code>video_id</code> once it grows:</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Key</th>
+<th>Main columns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>videos</code></td>
+<td><code>video_id</code></td>
+<td><code>owner_id</code>, <code>title</code>, <code>status</code> (UPLOADING, PROCESSING, READY, FAILED), <code>duration_sec</code>, <code>asset_version</code>, <code>created_at</code></td>
+</tr>
+<tr>
+<td><code>upload_sessions</code></td>
+<td><code>upload_id</code></td>
+<td><code>video_id</code>, <code>object_key</code>, <code>part_size</code>, <code>storage_upload_id</code>, <code>expires_at</code></td>
+</tr>
+<tr>
+<td><code>renditions</code></td>
+<td><code>(video_id, asset_version, profile)</code></td>
+<td><code>codec</code>, <code>width</code>, <code>height</code>, <code>bitrate_kbps</code>, <code>playlist_path</code></td>
+</tr>
+<tr>
+<td><code>view_counts</code></td>
+<td><code>video_id</code></td>
+<td><code>count</code>, <code>updated_at</code> (written by the aggregator, not by clients)</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-video-streaming.svg" alt="Video streaming architecture with upload API and object storage and transcode workers and renditions served by a CDN to viewers" style="width:720px;"/></div><span class="image-caption">Video streaming architecture with upload API and object storage and transcode workers and renditions served by a CDN to viewers</span></div>
+
+<p>The diagram has two halves: the upload and processing path across the top, and the playback path along the bottom.</p>
+<p><strong>Follow a write.</strong> The creator’s app calls the upload API, which creates a <code>videos</code> row in <code>UPLOADING</code> state and starts a multipart upload in the raw bucket. The app sends parts directly to object storage using pre-signed URLs, so our servers never proxy gigabytes. When the app calls <code>complete</code>, the API finishes the multipart upload, sets the status to <code>PROCESSING</code> and puts a transcode job on a queue. Workers read the source, write segments and playlists to the renditions bucket, and finally mark the video <code>READY</code> with a new <code>asset_version</code>.</p>
+<p><strong>Follow a read.</strong> The player calls the metadata service, which serves mostly from a cache, and receives the playlist URLs. It then fetches the playlist and segments from the CDN edge. On a miss, the edge (usually through a shield tier) pulls the file from the renditions bucket. While playing, the player sends heartbeats to an event endpoint that writes to Kafka; a stream job turns them into view counts.</p>
+<p>The metadata service and the CDN are independent. If the metadata service slows down, viewers who are already watching are unaffected, because segment requests never touch it.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="Resumable-Multipart-Upload"><a href="#Resumable-Multipart-Upload" class="headerlink" title="Resumable Multipart Upload"></a>Resumable Multipart Upload</h3><p>A 3 GB upload over a mobile network will fail at some point. We have three options:</p>
+<ul>
+<li><strong>Single PUT.</strong> Simple, but any failure restarts the whole file.</li>
+<li><strong>Upload through our API servers.</strong> Lets us inspect the stream, but ties up servers and bandwidth for minutes per upload.</li>
+<li><strong>Multipart upload direct to object storage.</strong> The file is split into parts that are uploaded independently, retried individually and assembled by the store.</li>
+</ul>
+<p>We choose multipart. On Amazon S3, parts are 5 MiB to 5 GiB (the last part can be smaller) and an upload can have up to 10,000 parts, so a 16 MiB part size covers files up to about 156 GiB. Other object stores have similar but not identical limits, so check yours.</p>
+<p>To resume, the client asks our API for the upload session, and the API lists the parts the store already has (S3’s ListParts returns up to 1,000 per page, so paginate). The client uploads only the missing parts. Pre-signed URLs expire, so the API issues fresh ones on resume. Add a bucket lifecycle rule that aborts incomplete multipart uploads after a few days; otherwise orphaned parts quietly cost money.</p>
+<h3 id="Transcoding-Pipeline"><a href="#Transcoding-Pipeline" class="headerlink" title="Transcoding Pipeline"></a>Transcoding Pipeline</h3><p>One source file becomes a <strong>bitrate ladder</strong>: the same content at several resolution and bitrate pairs. Apple’s HLS authoring specification gives one example H.264 ladder running from 416×234 at 145 kbps to 1920×1080 at 7,800 kbps. Treat it as a starting point and tune it for your content.</p>
+<p>A naive worker transcodes the whole file per rendition, which makes a two-hour film take hours. Instead we model the job as a small DAG:</p>
+<ol>
+<li><strong>Probe</strong> the source (codec, duration, resolution, frame rate).</li>
+<li><strong>Split</strong> it into chunks of a few seconds, aligned to keyframes.</li>
+<li><strong>Transcode</strong> each chunk for each rendition in parallel across many workers.</li>
+<li><strong>Package</strong> the chunks into segments and write HLS and DASH playlists.</li>
+<li><strong>Publish</strong>: flip the video to <code>READY</code> and bump <code>asset_version</code>.</li>
+</ol>
+<p>Every task is keyed by <code>(video_id, asset_version, rendition, chunk)</code> and writes to a deterministic path, so a retried task overwrites the same object. That makes the pipeline idempotent: a crashed worker’s task is simply redelivered by the queue.</p>
+<p>Keyframe placement matters for switching. Apple’s specification recommends a keyframe every two seconds and a target segment duration of 6 seconds. Every rendition needs segment boundaries at the same timestamps so the player can switch between them cleanly. Packaging segments as fragmented MP4 lets one set of media files serve both HLS and DASH, because HLS supports fMP4 segments as well as MPEG-2 transport streams. That avoids storing a second copy of every rendition.</p>
+<h3 id="Adaptive-Bitrate-Streaming-with-HLS-and-DASH"><a href="#Adaptive-Bitrate-Streaming-with-HLS-and-DASH" class="headerlink" title="Adaptive Bitrate Streaming with HLS and DASH"></a>Adaptive Bitrate Streaming with HLS and DASH</h3><p>With adaptive bitrate streaming, the server does nothing clever. It publishes files; the player decides what to fetch. In HLS (RFC 8216), a <strong>master playlist</strong> lists the variant streams:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">#EXTM3U</span><br><span class="line">#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS=&quot;avc1.4d401e,mp4a.40.2&quot;</span><br><span class="line">360p/index.m3u8</span><br><span class="line">#EXT-X-STREAM-INF:BANDWIDTH=3300000,RESOLUTION=1280x720,CODECS=&quot;avc1.640020,mp4a.40.2&quot;</span><br><span class="line">720p/index.m3u8</span><br><span class="line">#EXT-X-STREAM-INF:BANDWIDTH=6500000,RESOLUTION=1920x1080,CODECS=&quot;avc1.640028,mp4a.40.2&quot;</span><br><span class="line">1080p/index.m3u8</span><br></pre></td></tr></table></figure>
+
+<p>Every <code>EXT-X-STREAM-INF</code> tag must carry <code>BANDWIDTH</code>, the peak bit rate of that variant. Each <strong>media playlist</strong> then lists segments with their durations (<code>EXTINF</code>), declares <code>EXT-X-TARGETDURATION</code>, and for on-demand content ends with <code>EXT-X-ENDLIST</code>. The player measures download throughput and buffer level, and before each segment chooses the variant it can sustain. If the network drops, the next segment comes from a lower rung.</p>
+<p>DASH (MPEG-DASH, ISO&#x2F;IEC 23009-1) works the same way with an XML manifest, the MPD, instead of M3U8 playlists. Apple platforms play HLS natively and many other players support both, so publishing both from shared fMP4 segments is a common choice.</p>
+<h3 id="CDN-Delivery-and-Cache-Hit-Ratio"><a href="#CDN-Delivery-and-Cache-Hit-Ratio" class="headerlink" title="CDN Delivery and Cache Hit Ratio"></a>CDN Delivery and Cache Hit Ratio</h3><p>The CDN is the real playback system. Cache hit ratio is <code>hits ÷ (hits + misses)</code>. Track it both by request and by bytes, because a miss on a large segment costs much more than a miss on a playlist.</p>
+<p>To keep it high:</p>
+<ul>
+<li><strong>Make segments immutable.</strong> The path includes <code>asset_version</code>, so a re-transcode produces new URLs. Segments can then be cached with a long <code>Cache-Control: max-age</code> and never need purging.</li>
+<li><strong>Add a shield tier.</strong> Edge misses go to a regional shield cache instead of the bucket, so a popular video is fetched from origin once per region rather than once per edge.</li>
+<li><strong>Accept the long tail.</strong> Most videos are watched rarely and will miss at the edge. That’s fine as long as the shield and origin can absorb the miss rate.</li>
+<li><strong>Protect content.</strong> Use signed URLs or signed cookies with a short expiry so links can’t be hot-linked indefinitely.</li>
+</ul>
+<h3 id="View-Counting-at-Scale"><a href="#View-Counting-at-Scale" class="headerlink" title="View Counting at Scale"></a>View Counting at Scale</h3><p>Running <code>UPDATE videos SET view_count = view_count + 1</code> on every play turns a viral video into a hot row. Instead, the player sends heartbeats to Kafka, partitioned by <code>video_id</code>. A stream job:</p>
+<ol>
+<li><strong>Decides what counts as a view</strong>, for example a session that played past 30 seconds, and deduplicates by <code>(session_id, video_id)</code> with a short-lived key set.</li>
+<li><strong>Aggregates in windows</strong>, for example per video per minute, so a million plays of one video become one increment.</li>
+<li><strong>Writes increments</strong> to <code>view_counts</code> and to a cache that the metadata service reads.</li>
+</ol>
+<p>Counts are eventually consistent and lag by about one window. Because Kafka retains the events, you can replay them to rebuild counts after a bug in the “what counts as a view” rule.</p>
+<h3 id="DRM-Scope-Note"><a href="#DRM-Scope-Note" class="headerlink" title="DRM Scope Note"></a>DRM Scope Note</h3><p>Premium content usually needs DRM: segments are encrypted, and each platform’s DRM system (FairPlay, Widevine, PlayReady) requests a license from a key server that checks entitlements first. That adds a license service and per-platform packaging, which we leave out here. Note that HLS’s <code>EXT-X-KEY</code> with AES-128 is encryption with a fetchable key, not DRM on its own.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x scale</strong>, the pressure points are:</p>
+<ul>
+<li><strong>CDN egress cost.</strong> Use more than one CDN, and encode the most-watched videos with a more efficient codec such as HEVC or AV1 alongside H.264 to cut bytes per minute.</li>
+<li><strong>Transcoding capacity.</strong> Autoscale workers on queue depth, run the idempotent tasks on spot or preemptible instances, and prioritize short or popular uploads.</li>
+<li><strong>Origin load.</strong> Shield tiers and request collapsing keep misses from multiplying.</li>
+<li><strong>Metadata reads.</strong> Cache <code>GET /v1/videos/&#123;id&#125;</code> aggressively and shard <code>videos</code> by <code>video_id</code>.</li>
+</ul>
+<p><strong>Failure modes and mitigations:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Worker dies mid-task</td>
+<td>The queue redelivers after a visibility timeout; outputs are idempotent</td>
+</tr>
+<tr>
+<td>Bad encoder release</td>
+<td>Canary on a small share of jobs; keep the previous <code>asset_version</code> live until the new one is verified</td>
+</tr>
+<tr>
+<td>CDN or region outage</td>
+<td>Multi-CDN with DNS or client-side steering; replicate the renditions bucket</td>
+</tr>
+<tr>
+<td>Upload API down</td>
+<td>Clients resume later; parts already stored are not lost</td>
+</tr>
+<tr>
+<td>Kafka consumer lag</td>
+<td>Counts lag but playback is unaffected; alert on lag</td>
+</tr>
+</tbody></table>
+<p><strong>Monitoring.</strong> The SLIs viewers feel are video start time, rebuffering ratio (stall time ÷ watch time) and playback failure rate, all reported by the player. On the server side, watch CDN hit ratio by bytes, origin request rate, transcode queue age, time from upload to <code>READY</code>, upload completion rate and Kafka consumer lag. Alert on SLO burn for start time and failures, not on single spikes.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Upload path</td>
+<td>Multipart direct to object storage</td>
+<td>Proxy through API servers</td>
+<td>Resumable, and no large payloads on our servers</td>
+</tr>
+<tr>
+<td>Transcoding</td>
+<td>Chunked parallel DAG</td>
+<td>One worker per rendition</td>
+<td>Minutes instead of hours for long videos; retries are small</td>
+</tr>
+<tr>
+<td>Packaging</td>
+<td>Shared fMP4 segments for HLS and DASH</td>
+<td>Separate TS and MP4 packages</td>
+<td>One copy of the media, less storage</td>
+</tr>
+<tr>
+<td>Segment length</td>
+<td>About 6 seconds</td>
+<td>About 2 seconds</td>
+<td>Fewer requests and better compression; shorter segments start and switch faster, so revisit for low-latency needs</td>
+</tr>
+<tr>
+<td>Delivery</td>
+<td>CDN with a shield tier</td>
+<td>Serve from origin</td>
+<td>Only a CDN serves terabits per second at a reasonable cost</td>
+</tr>
+<tr>
+<td>View counts</td>
+<td>Stream aggregation, eventually consistent</td>
+<td>Synchronous counter per play</td>
+<td>No hot rows, and counts can be rebuilt from the log</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a> · <a href="/handbook/glossary/cdn/">CDN</a> · <a href="/handbook/best-practices/caching/">Caching Best Practices</a> · <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/cheat-sheets/kafka/">Kafka cheat sheet</a> · <a href="/handbook/comparisons/kafka-vs-pulsar-vs-cloud-queues/">Kafka vs Pulsar vs Cloud Queues</a> · <a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8216">RFC 8216 HTTP Live Streaming</a> · <a target="_blank" rel="noopener" href="https://developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices">HLS Authoring Specification for Apple Devices</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html">Amazon S3 multipart upload limits</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Resumable-Multipart-Upload"><span class="toc-text">Resumable Multipart Upload</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Transcoding-Pipeline"><span class="toc-text">Transcoding Pipeline</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Adaptive-Bitrate-Streaming-with-HLS-and-DASH"><span class="toc-text">Adaptive Bitrate Streaming with HLS and DASH</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#CDN-Delivery-and-Cache-Hit-Ratio"><span class="toc-text">CDN Delivery and Cache Hit Ratio</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#View-Counting-at-Scale"><span class="toc-text">View Counting at Scale</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#DRM-Scope-Note"><span class="toc-text">DRM Scope Note</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

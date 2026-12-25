@@ -1,0 +1,318 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a URL Shortener | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Design a URL shortener that turns long links into short codes and serves billions of redirects, covering ID generation, Base62 encoding, 301 versus 302 redirects, caching, custom aliases, expiry and a">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a URL Shortener">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/url-shortener/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Design a URL shortener that turns long links into short codes and serves billions of redirects, covering ID generation, Base62 encoding, 301 versus 302 redirects, caching, custom aliases, expiry and a">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-url-shortener.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-url-shortener.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a URL Shortener</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design a link shortener. A user pastes a long URL and gets back something like <code>sho.rt/aZ3kQ9x</code>. Anyone who opens the short link is redirected to the original. Assume it’s popular.” It’s a favourite interview prompt because it looks trivial and isn’t. The redirect path is a read-heavy key lookup, while the create path hides a real distributed systems question: how do you hand out billions of short, unique codes without a bottleneck?</p>
+<p>We’ll work through requirements and estimates, define the API and data model, draw the architecture, and then go deep on ID generation, redirect semantics and analytics, caching, and abuse.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Generate codes from pre-allocated counter ranges and encode them in Base62; seven characters give about 3.5 trillion codes with no collision checks on the hot path.</li>
+<li>Treat the redirect as a cache lookup: Redis in front of a key-value store, and optionally the CDN in front of both.</li>
+<li>Choose <code>302</code> (or <code>307</code>) when you need click analytics or editable links; <code>301</code> is cached by browsers and you lose control.</li>
+<li>Record clicks asynchronously through a queue, never inside the redirect request.</li>
+<li>Custom aliases, expiry and abuse checks share one rule: the code is a unique key, and the store enforces it.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Create a short link for a long URL, optionally with a custom alias and an expiry time.</li>
+<li>Redirect <code>GET /&#123;code&#125;</code> to the original URL.</li>
+<li>Show the owner basic click analytics: counts per day, referrer and country.</li>
+<li>Let the owner disable or delete a link; let anyone report a malicious one.</li>
+</ul>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Redirects are fast: p99 under 50 ms at the server, excluding the client’s network.</li>
+<li>Redirects are highly available (99.99%); creating links can tolerate slightly lower availability.</li>
+<li>Codes are short, unique and not trivially enumerable.</li>
+<li>Links are durable for years unless they expire or are removed.</li>
+<li>Analytics may lag by a few minutes.</li>
+</ul>
+<p><strong>Out of scope:</strong> user accounts and billing, link-in-bio pages, QR codes, and changing the destination of an existing link (we’ll note what it would affect).</p>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions chosen to make the arithmetic concrete.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>New links</td>
+<td>100 million per month ÷ 2.6 million seconds</td>
+<td>~40 writes&#x2F;s, ~120&#x2F;s at 3x peak</td>
+</tr>
+<tr>
+<td>Redirects</td>
+<td>100 reads per write × 40&#x2F;s</td>
+<td>~4,000 reads&#x2F;s, ~12,000&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Records over 5 years</td>
+<td>100 million × 12 × 5</td>
+<td>6 billion links</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>6 billion × 500 bytes (URL, code, metadata)</td>
+<td>~3 TB, ~9 TB with three replicas</td>
+</tr>
+<tr>
+<td>Redirect bandwidth</td>
+<td>4,000&#x2F;s × ~500-byte response</td>
+<td>~2 MB&#x2F;s outgoing</td>
+</tr>
+<tr>
+<td>Hot cache</td>
+<td>20 million most-clicked links × 500 bytes</td>
+<td>~10 GB of Redis</td>
+</tr>
+<tr>
+<td>Code space</td>
+<td>62^7 &#x3D; 3,521,614,606,208</td>
+<td>~580x more codes than we need</td>
+</tr>
+</tbody></table>
+<p>The shape matters more than the exact figures: writes are tiny, reads are 100 times larger, and the whole dataset is a few terabytes. Hot data fits comfortably in memory.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line">POST /api/v1/links</span><br><span class="line"><span class="attribute">Authorization</span><span class="punctuation">: </span>Bearer &lt;token&gt;</span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/json</span><br><span class="line"></span><br><span class="line">&#123;&quot;url&quot;: &quot;https://example.org/reports/2026/q4?ref=newsletter&quot;,</span><br><span class="line"> &quot;alias&quot;: &quot;q4-report&quot;, &quot;expiresAt&quot;: &quot;2027-06-30T00:00:00Z&quot;&#125;</span><br><span class="line"></span><br><span class="line">201 Created</span><br><span class="line">&#123;&quot;code&quot;: &quot;q4-report&quot;, &quot;shortUrl&quot;: &quot;https://sho.rt/q4-report&quot;,</span><br><span class="line"> &quot;expiresAt&quot;: &quot;2027-06-30T00:00:00Z&quot;&#125;</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">GET /aZ3kQ9x</span><br><span class="line"></span><br><span class="line">302 Found</span><br><span class="line"><span class="attribute">Location</span><span class="punctuation">: </span>https://example.org/reports/2026/q4?ref=newsletter</span><br><span class="line"><span class="attribute">Cache-Control</span><span class="punctuation">: </span>private, max-age=90</span><br></pre></td></tr></table></figure>
+
+<p>Other endpoints are <code>GET /api/v1/links/&#123;code&#125;/stats</code>, <code>DELETE /api/v1/links/&#123;code&#125;</code> and <code>POST /api/v1/reports</code>. A missing code returns <code>404</code>; a disabled or expired one returns <code>410 Gone</code>.</p>
+<p>The core table is keyed by the code:</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Key</th>
+<th>Columns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>links</code></td>
+<td><code>code</code> (primary key)</td>
+<td><code>long_url</code>, <code>owner_id</code>, <code>created_at</code>, <code>expires_at</code>, <code>status</code> (active, disabled, flagged), <code>is_custom</code></td>
+</tr>
+<tr>
+<td><code>links_by_owner</code></td>
+<td><code>owner_id</code>, <code>created_at</code></td>
+<td><code>code</code>, for the owner’s dashboard</td>
+</tr>
+<tr>
+<td><code>click_daily</code></td>
+<td><code>code</code>, <code>day</code></td>
+<td><code>clicks</code>, top referrers and countries</td>
+</tr>
+</tbody></table>
+<p>Every redirect is a point lookup by <code>code</code>, so any store with fast primary-key reads and conditional inserts works: PostgreSQL partitioned by a hash of the code, or a key-value store such as DynamoDB or Cassandra. We’ll use sharded PostgreSQL because 3 TB is modest and a unique constraint gives us “insert if absent” for free.</p>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-url-shortener.svg" alt="URL shortener architecture with a read path through the CDN edge and redirect service to Redis and the URL store and a write path through the API gateway and create service" style="width:720px;"/></div><span class="image-caption">URL shortener architecture with a read path through the CDN edge and redirect service to Redis and the URL store and a write path through the API gateway and create service</span></div>
+
+<p>There are two paths, and they scale independently.</p>
+<p><strong>Follow a write.</strong> The client calls <code>POST /api/v1/links</code> through the API gateway, which authenticates and rate-limits creation per account and IP. The create service validates the URL (scheme, length, a reputation check), then takes the next number from a block of IDs it leased from the ID range allocator. It encodes the number in Base62 and inserts the row with a conditional insert. If a custom alias was requested, it inserts the alias instead and returns <code>409 Conflict</code> if it’s taken.</p>
+<p><strong>Follow a read.</strong> A browser opens <code>sho.rt/aZ3kQ9x</code>. DNS points the domain at the CDN, which forwards to the redirect service unless it holds a cached response. The redirect service checks Redis, falls back to the URL store on a miss and fills the cache. It checks <code>status</code> and <code>expires_at</code>, returns the redirect, and publishes a click event to Kafka without waiting for it. A consumer aggregates events into <code>click_daily</code>.</p>
+<p>The redirect service is stateless and holds no write logic, so you can run many copies close to users.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="ID-Generation"><a href="#ID-Generation" class="headerlink" title="ID Generation"></a>ID Generation</h3><p>We need unique, short codes at around 120 per second at peak. There are three common approaches.</p>
+<p><strong>Hash the URL.</strong> Take SHA-256 of the long URL, encode it in Base62 and keep the first seven characters. The same URL always produces the same code, which deduplicates for free. But truncation means collisions: on a conflict you append a salt and try again, so every write needs a read-before-write. Deduplication is also usually wrong, because two users shortening the same URL each want their own analytics and their own ability to delete.</p>
+<p><strong>Random codes.</strong> Generate seven random Base62 characters and insert with a uniqueness constraint. With 6 billion codes used out of 3.5 trillion, the chance that a new code collides is about 6 × 10^9 ÷ 3.5 × 10^12 ≈ 0.17%. Retries are rare but never zero, and the rate grows as the space fills.</p>
+<p><strong>Counter with range allocation.</strong> A small allocator service, backed by a database sequence or a single row updated in a transaction, hands each create-service instance a block of, say, 1,000 numbers. The instance uses them from memory and asks for a new block when it runs out. The allocator sees one request per 1,000 links, so it’s never the bottleneck, and codes never collide. A crashed instance wastes the rest of its block, which is fine with 580x headroom.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">ALPHABET = <span class="string">&quot;0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz&quot;</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">base62</span>(<span class="params">n: <span class="built_in">int</span>, width: <span class="built_in">int</span> = <span class="number">7</span></span>) -&gt; <span class="built_in">str</span>:</span><br><span class="line">    chars = []</span><br><span class="line">    <span class="keyword">while</span> n:</span><br><span class="line">        n, r = <span class="built_in">divmod</span>(n, <span class="number">62</span>)</span><br><span class="line">        chars.append(ALPHABET[r])</span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;&quot;</span>.join(<span class="built_in">reversed</span>(chars)).rjust(width, <span class="string">&quot;0&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>Sequential numbers produce guessable codes (<code>0000aZ3</code>, <code>0000aZ4</code>), which lets anyone crawl every link, including ones shared privately. Before encoding, pass the counter through a keyed, reversible permutation of the range <code>[0, 62^7)</code>, such as a small Feistel network with cycle-walking. The result is still unique, because a permutation is a bijection, but neighbouring counters produce unrelated codes. This obscures; it doesn’t make links secret. Tell users that a short link is not access control.</p>
+<p><strong>Choice:</strong> range allocation plus a permutation. It avoids collision handling on the hot path and keeps the allocator off the critical path. Generated codes and custom aliases share the <code>code</code> key, so the insert still uses the unique constraint; if a generated code happens to equal an existing alias, skip that number and take the next.</p>
+<h3 id="Redirects-and-Analytics"><a href="#Redirects-and-Analytics" class="headerlink" title="Redirects and Analytics"></a>Redirects and Analytics</h3><p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a> defines <code>301 Moved Permanently</code> as heuristically cacheable, so browsers and proxies may cache it without explicit headers and stop asking you. That’s cheap, but you no longer see repeat clicks and can’t disable a link that a browser has cached. <code>302 Found</code> and <code>307 Temporary Redirect</code> aren’t cached unless you say so.</p>
+<ul>
+<li>Use <code>302</code> with a short <code>Cache-Control: private, max-age</code> when you need analytics, expiry or the ability to remove malicious links. This is our default.</li>
+<li>Use <code>301</code> only for links the owner marks permanent and where analytics don’t matter.</li>
+</ul>
+<p>Never write analytics synchronously. The redirect handler publishes <code>&#123;code, ts, referrer, country, userAgentClass&#125;</code> to Kafka and returns. If Kafka is slow, buffer events locally and then drop them rather than delaying the redirect: losing a few clicks is better than slowing every user.</p>
+<h3 id="Caching-and-the-CDN"><a href="#Caching-and-the-CDN" class="headerlink" title="Caching and the CDN"></a>Caching and the CDN</h3><p>With a 100:1 read ratio and a skewed popularity curve, a few percent of links take most of the traffic. Cache-aside in Redis with a TTL of a few hours handles that. Two details matter:</p>
+<ul>
+<li><strong>Cache negative results</strong> for a short time (<code>code → NOT_FOUND</code> for 60 seconds), or bots scanning random codes hit the database on every miss.</li>
+<li><strong>Bound the TTL by expiry:</strong> <code>ttl = min(6h, expires_at - now)</code>, so the cache never redirects after a link expires. On disable or delete, delete the key and purge the CDN.</li>
+</ul>
+<p>The CDN can cache <code>302</code> responses when you send <code>Cache-Control: public, s-maxage=60</code>. That cuts origin load further for viral links, but the CDN then answers without you seeing the click. If you need exact counts, feed analytics from CDN logs, or keep edge caching off. See <a href="/handbook/best-practices/caching/">Caching Best Practices</a> for stampede protection when a viral link’s key expires.</p>
+<h3 id="Custom-Aliases-Expiry-and-Abuse"><a href="#Custom-Aliases-Expiry-and-Abuse" class="headerlink" title="Custom Aliases, Expiry and Abuse"></a>Custom Aliases, Expiry and Abuse</h3><p><strong>Aliases</strong> go through the same conditional insert. Restrict them to a character set and length (say 4–32 characters of <code>[A-Za-z0-9-]</code>), reserve words such as <code>api</code>, <code>admin</code> and <code>login</code>, and rate-limit alias creation, because short aliases are a scarce resource people will squat.</p>
+<p><strong>Expiry</strong> is checked on every read, so the background sweeper that deletes expired rows can run lazily. Don’t recycle expired codes for a long time, if ever: an old code printed on a poster should not suddenly send people to someone else’s page.</p>
+<p><strong>Abuse</strong> is the biggest operational cost of a public shortener. Check destinations against a URL reputation service at creation and again later, because a page can turn malicious after the link is made. Rate-limit creation per account and IP, block known-bad domains and offer a report endpoint. Flagged links return an interstitial warning page or <code>410</code>, and because the redirect service checks <code>status</code> on every lookup, a takedown is effective as soon as the cache key is deleted.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x</strong> (40,000 redirects&#x2F;s, 30 TB over five years), the redirect service and Redis scale horizontally; shard Redis by code with consistent hashing. The URL store needs more shards, and because every access is by code, resharding is mechanical. The ID allocator still sees only a handful of lease requests per second, so it doesn’t change.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis down</td>
+<td>Every read hits the database</td>
+<td>Short cache timeouts, fall back to the store, size the store for a cold cache</td>
+</tr>
+<tr>
+<td>A store shard down</td>
+<td>Some codes fail to resolve</td>
+<td>Replicas with automatic failover; serve from cache meanwhile</td>
+</tr>
+<tr>
+<td>ID allocator down</td>
+<td>No new blocks</td>
+<td>Instances keep their current blocks; lease the next block early</td>
+</tr>
+<tr>
+<td>Kafka down</td>
+<td>Clicks not recorded</td>
+<td>Bounded local buffer, then drop; never block the redirect</td>
+</tr>
+<tr>
+<td>Hot link</td>
+<td>One Redis key and shard overloaded</td>
+<td>In-process cache for top codes, CDN edge caching</td>
+</tr>
+</tbody></table>
+<p><strong>Monitor</strong> redirect <a href="/handbook/glossary/p99/">p99</a> latency and error rate as the main <a href="/handbook/glossary/sli/">SLIs</a>, plus cache hit ratio, 404 rate (a spike suggests scanning), allocator lease rate, Kafka consumer lag for analytics and the number of flagged links. Alert on error-budget burn for redirects rather than on single spikes.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Code generation</td>
+<td>Counter ranges + permutation + Base62</td>
+<td>Hash or random with collision checks</td>
+<td>No collisions on the hot path; allocator is off the critical path</td>
+</tr>
+<tr>
+<td>Code length</td>
+<td>7 characters</td>
+<td>6 (56.8 billion codes)</td>
+<td>6 billion links would fill over 10% of a 6-character space</td>
+</tr>
+<tr>
+<td>Redirect status</td>
+<td><code>302</code> with short <code>max-age</code></td>
+<td><code>301</code></td>
+<td>Keeps analytics, expiry and takedowns working</td>
+</tr>
+<tr>
+<td>Click recording</td>
+<td>Async via Kafka</td>
+<td>Synchronous database write</td>
+<td>Redirect latency stays independent of analytics</td>
+</tr>
+<tr>
+<td>Store</td>
+<td>Sharded PostgreSQL</td>
+<td>DynamoDB or Cassandra</td>
+<td>Small dataset, point reads and a unique constraint; either works</td>
+</tr>
+<tr>
+<td>Duplicate URLs</td>
+<td>New code per request</td>
+<td>Return the existing code</td>
+<td>Each owner gets separate analytics and control</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a> · <a href="/handbook/best-practices/caching/">Caching Best Practices</a> · <a href="/handbook/concepts/consistent-hashing/">Consistent Hashing</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/cheat-sheets/redis/">Redis cheat sheet</a> · <a href="/handbook/case-studies/rate-limiter/">Design a Rate Limiter</a> · <a href="/handbook/glossary/cdn/">CDN</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110 HTTP Semantics</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111 HTTP Caching</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis cluster specification</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#ID-Generation"><span class="toc-text">ID Generation</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Redirects-and-Analytics"><span class="toc-text">Redirects and Analytics</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Caching-and-the-CDN"><span class="toc-text">Caching and the CDN</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Custom-Aliases-Expiry-and-Abuse"><span class="toc-text">Custom Aliases, Expiry and Abuse</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

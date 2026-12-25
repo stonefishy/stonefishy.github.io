@@ -1,0 +1,311 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kubernetes CrashLoopBackOff and Pending Pods | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Diagnose pods stuck in CrashLoopBackOff or Pending using kubectl status, events, previous logs and exit codes, and fix the usual configuration, probe, image and scheduling causes.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kubernetes CrashLoopBackOff and Pending Pods">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/kubernetes-crashloopbackoff-pending-pods/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Diagnose pods stuck in CrashLoopBackOff or Pending using kubectl status, events, previous logs and exit codes, and fix the usual configuration, probe, image and scheduling causes.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.645Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>Kubernetes CrashLoopBackOff and Pending Pods</h1>
+    
+    <div class="meta">Containers &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>You roll out a new version of <code>invoice-renderer</code>, a worker that turns billing events into PDF invoices. Ten minutes later the deployment still isn’t available, and <code>kubectl get pods</code> shows a mix of <code>CrashLoopBackOff</code>, <code>ImagePullBackOff</code> and <code>Pending</code>. Each status means something different, and each has its own place to look.</p>
+<p>The short version: a crashing pod was scheduled and started, so the answer is in its logs and exit code. A pending pod was never placed on a node, so the answer is in the scheduler’s events.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Get pod status
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Describe and read events
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Read previous logs
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Fix the cause
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><code>CrashLoopBackOff</code> means the container keeps exiting and the kubelet waits longer before each restart: <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">10s, 20s, 40s and so on, capped at five minutes</a>.</li>
+<li><code>kubectl logs --previous</code> shows the output of the container that just died, which is usually what you need.</li>
+<li>The exit code narrows the cause: <code>1</code> is an application error, <code>137</code> is <code>SIGKILL</code> (often OOMKilled or a failed liveness probe), <code>127</code> is a missing command.</li>
+<li><code>Pending</code> means the scheduler can’t place the pod. <code>kubectl describe</code> shows why in the <code>FailedScheduling</code> event.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Status and restarts</td>
+<td><code>kubectl get pods -o wide</code></td>
+<td>Which pods are failing and on which nodes</td>
+</tr>
+<tr>
+<td>Events and last state</td>
+<td><code>kubectl describe pod &lt;pod&gt;</code></td>
+<td>Exit code, reason, probe failures, scheduler messages</td>
+</tr>
+<tr>
+<td>Logs of the crashed run</td>
+<td><code>kubectl logs &lt;pod&gt; --previous</code></td>
+<td>The error the application printed before exiting</td>
+</tr>
+<tr>
+<td>Recent namespace events</td>
+<td><code>kubectl get events --sort-by=.lastTimestamp</code></td>
+<td>Image pulls, scheduling, quota rejections</td>
+</tr>
+<tr>
+<td>Node capacity</td>
+<td><code>kubectl describe node &lt;node&gt;</code></td>
+<td>Allocated requests, taints, conditions</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td><code>kubectl get pvc</code></td>
+<td>Claims stuck in <code>Pending</code></td>
+</tr>
+</tbody></table>
+<h2 id="1-Read-the-Status-and-Events"><a href="#1-Read-the-Status-and-Events" class="headerlink" title="1. Read the Status and Events"></a>1. Read the Status and Events</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kubectl get pods -l app=invoice-renderer -o wide</span><br><span class="line">kubectl describe pod invoice-renderer-6f7b9c8d4-qk2lm</span><br></pre></td></tr></table></figure>
+
+<p>In <code>describe</code>, check three places: the container’s <strong>State</strong> and <strong>Last State</strong> (reason and exit code), the <strong>Restart Count</strong>, and the <strong>Events</strong> list at the bottom. An illustrative crash:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">Last State:     Terminated</span><br><span class="line">  Reason:       Error</span><br><span class="line">  Exit Code:    1</span><br><span class="line">Restart Count:  6</span><br><span class="line">Warning  BackOff  kubelet  Back-off restarting failed container renderer</span><br></pre></td></tr></table></figure>
+
+<p>The status in <code>get pods</code> also tells you which branch you’re on before the container even starts:</p>
+<ul>
+<li><code>ErrImagePull</code> &#x2F; <code>ImagePullBackOff</code>: the node couldn’t pull the image.</li>
+<li><code>CreateContainerConfigError</code>: a referenced ConfigMap, Secret or key doesn’t exist.</li>
+<li><code>CrashLoopBackOff</code>: the container starts and then exits.</li>
+<li><code>Pending</code>: no node was chosen yet.</li>
+</ul>
+<h2 id="2-Debug-CrashLoopBackOff"><a href="#2-Debug-CrashLoopBackOff" class="headerlink" title="2. Debug CrashLoopBackOff"></a>2. Debug CrashLoopBackOff</h2><p>Read the logs of the previous run; the current one may have only just started:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kubectl logs invoice-renderer-6f7b9c8d4-qk2lm --previous</span><br><span class="line">kubectl logs invoice-renderer-6f7b9c8d4-qk2lm -c renderer --previous</span><br></pre></td></tr></table></figure>
+
+<p>Then use the exit code:</p>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Usually means</th>
+<th>Look at</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 or another small number</td>
+<td>The app failed on startup</td>
+<td>The log: missing env var, bad config, database unreachable</td>
+</tr>
+<tr>
+<td>126 &#x2F; 127</td>
+<td>Command not executable &#x2F; not found</td>
+<td><code>command</code> and <code>args</code> in the spec, the image’s entrypoint</td>
+</tr>
+<tr>
+<td>137</td>
+<td>Killed with <code>SIGKILL</code></td>
+<td><code>Reason: OOMKilled</code>, or liveness probe failures in events</td>
+</tr>
+<tr>
+<td>143</td>
+<td>Stopped with <code>SIGTERM</code></td>
+<td>A liveness probe restart or a node drain</td>
+</tr>
+</tbody></table>
+<p><strong>Failing probes.</strong> If the events show <code>Liveness probe failed</code> before each restart, the app may be healthy but slow. The kubelet restarts a container that fails its liveness probe, so a renderer that needs 60 seconds to load fonts and templates gets killed every time. Use a <code>startupProbe</code> to give slow starts their own budget:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">startupProbe:</span></span><br><span class="line">  <span class="attr">httpGet:</span></span><br><span class="line">    <span class="attr">path:</span> <span class="string">/healthz</span></span><br><span class="line">    <span class="attr">port:</span> <span class="number">8080</span></span><br><span class="line">  <span class="attr">periodSeconds:</span> <span class="number">5</span></span><br><span class="line">  <span class="attr">failureThreshold:</span> <span class="number">30</span></span><br><span class="line"><span class="attr">livenessProbe:</span></span><br><span class="line">  <span class="attr">httpGet:</span></span><br><span class="line">    <span class="attr">path:</span> <span class="string">/healthz</span></span><br><span class="line">    <span class="attr">port:</span> <span class="number">8080</span></span><br><span class="line">  <span class="attr">periodSeconds:</span> <span class="number">10</span></span><br></pre></td></tr></table></figure>
+
+<p>Liveness checks are disabled until the startup probe succeeds. Keep liveness checks shallow: don’t fail them because a downstream dependency is down, or one outage restarts every pod.</p>
+<p><strong>Config and secret errors.</strong> A pod stuck in <code>CreateContainerConfigError</code> names the missing object in its events. Check it exists in the same namespace and has the expected keys:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kubectl describe secret invoice-renderer-smtp</span><br><span class="line">kubectl get configmap invoice-renderer-config -o yaml</span><br></pre></td></tr></table></figure>
+
+<p><code>describe secret</code> lists key names and sizes without printing the values.</p>
+<p><strong>Image pull errors.</strong> The events show the pull error: a wrong tag returns “not found”, a private registry without an <code>imagePullSecret</code> returns an authorization error. Check the exact image reference with <code>kubectl get pod &lt;pod&gt; -o jsonpath=&#39;{.spec.containers[*].image}&#39;</code>.</p>
+<h2 id="3-Debug-Pending-Pods"><a href="#3-Debug-Pending-Pods" class="headerlink" title="3. Debug Pending Pods"></a>3. Debug Pending Pods</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">kubectl describe pod invoice-renderer-6f7b9c8d4-zt8wp</span><br></pre></td></tr></table></figure>
+
+<p>The <code>FailedScheduling</code> event summarizes every node, for example (illustrative): <code>0/4 nodes are available: 1 node(s) had untolerated taint {dedicated: gpu}, 3 Insufficient memory.</code> Read it as a list of reasons:</p>
+<ul>
+<li><strong>Insufficient cpu&#x2F;memory.</strong> The scheduler uses <strong>requests</strong>, not actual usage. Compare the pod’s requests with <code>Allocated resources</code> in <code>kubectl describe node</code>. Lower an oversized request, or let the cluster autoscaler add a node.</li>
+<li><strong>Untolerated taint.</strong> The node is reserved. Add a matching toleration only if the pod belongs there.</li>
+<li><strong>Node affinity or selector mismatch.</strong> Check <code>nodeSelector</code> and <code>affinity</code> labels against <code>kubectl get nodes --show-labels</code>.</li>
+<li><strong>Unbound PersistentVolumeClaim.</strong> Run <code>kubectl get pvc</code>; a claim stuck in <code>Pending</code> usually has a wrong <code>storageClassName</code> or no matching volume. Its own <code>describe</code> output shows why.</li>
+</ul>
+<p><strong>ResourceQuota</strong> behaves differently: a pod that would exceed the namespace quota isn’t created at all, so you won’t see a Pending pod. Look for <code>FailedCreate</code> and <code>exceeded quota</code> in the ReplicaSet’s events:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kubectl describe replicaset -l app=invoice-renderer</span><br><span class="line">kubectl describe resourcequota</span><br></pre></td></tr></table></figure>
+
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Missing env var or bad config</td>
+<td>Error in <code>logs --previous</code>, exit code 1</td>
+<td>Fix the ConfigMap or Secret, then restart the rollout</td>
+</tr>
+<tr>
+<td>Missing Secret or ConfigMap</td>
+<td><code>CreateContainerConfigError</code> in status</td>
+<td>Create it in the same namespace or fix the name</td>
+</tr>
+<tr>
+<td>Liveness probe too strict</td>
+<td><code>Liveness probe failed</code> events, exit 137 or 143</td>
+<td>Add a <code>startupProbe</code>; relax thresholds</td>
+</tr>
+<tr>
+<td>OOMKilled</td>
+<td><code>Reason: OOMKilled</code>, exit 137</td>
+<td>See the memory playbook; raise limit or fix the leak</td>
+</tr>
+<tr>
+<td>Wrong image or no pull secret</td>
+<td><code>ErrImagePull</code> with “not found” or “unauthorized”</td>
+<td>Fix the tag; add <code>imagePullSecrets</code></td>
+</tr>
+<tr>
+<td>Requests too large</td>
+<td><code>Insufficient cpu</code> &#x2F; <code>Insufficient memory</code></td>
+<td>Right-size requests or add capacity</td>
+</tr>
+<tr>
+<td>Taint, affinity or PVC</td>
+<td><code>FailedScheduling</code> message names it</td>
+<td>Fix tolerations, labels or the storage class</td>
+</tr>
+<tr>
+<td>Quota exceeded</td>
+<td><code>exceeded quota</code> on the ReplicaSet</td>
+<td>Raise the quota or reduce requests</td>
+</tr>
+</tbody></table>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kubectl rollout status deployment/invoice-renderer</span><br><span class="line">kubectl get pods -l app=invoice-renderer</span><br></pre></td></tr></table></figure>
+
+<p>All pods should reach <code>Running</code> and <code>READY 1/1</code>, and <code>RESTARTS</code> should stay at the same number for longer than the old crash interval. Process a test billing event and confirm a PDF is produced.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Validate manifests in CI and run the container once with the production config before rollout.</li>
+<li>Make the application fail fast with a clear message when required config is missing.</li>
+<li>Alert on restart counts and on pods pending longer than a few minutes.</li>
+<li>Use rollout settings (<code>maxUnavailable</code>, readiness probes) so a bad version doesn’t replace healthy pods.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes Cheat Sheet</a> · <a href="/handbook/best-practices/kubernetes-production-readiness/">Kubernetes Production Readiness</a> · <a href="/handbook/recipes/memory-leak-oomkilled/">Memory Leak and OOMKilled</a> · <a href="/handbook/concepts/kubernetes-reconciliation-loop/">Kubernetes Reconciliation Loop</a> · <a href="/handbook/glossary/pdb/">PDB</a></p>
+<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Kubernetes: Pod Lifecycle</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/">Kubernetes: Debug Pods</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/">Kubernetes: Configure Probes</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/">Kubernetes: Taints and Tolerations</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Read-the-Status-and-Events"><span class="toc-text">1. Read the Status and Events</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Debug-CrashLoopBackOff"><span class="toc-text">2. Debug CrashLoopBackOff</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Debug-Pending-Pods"><span class="toc-text">3. Debug Pending Pods</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

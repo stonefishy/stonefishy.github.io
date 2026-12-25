@@ -1,0 +1,225 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VMs vs Containers vs Serverless | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare virtual machines, containers and serverless functions on isolation, startup, density, operations, cost, limits and cold starts, then run one city permit PDF service on each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="VMs vs Containers vs Serverless">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/vms-vs-containers-vs-serverless/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare virtual machines, containers and serverless functions on isolation, startup, density, operations, cost, limits and cold starts, then run one city permit PDF service on each.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.637Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>VMs vs Containers vs Serverless</h1>
+    
+    <div class="meta">Cloud &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>A city lets residents apply for building permits online. Each submitted application must be turned into a stamped PDF and filed. Most nights see a handful of applications; Monday mornings see hundreds within an hour. The requirement: <strong>render every permit PDF within a minute of submission, without paying for idle servers all week</strong>.</p>
+<p>You can run that renderer on a virtual machine, in a container or as a serverless function. Each option moves the line between what you manage and what the provider manages. Let’s look at what each one is, where they differ and how the permit service looks on all three.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>A VM virtualizes hardware and runs a full guest OS; a container shares the host kernel and packages only the app and its libraries; a serverless function runs your code on demand on infrastructure you never see.</li>
+<li>Moving from VMs to serverless, startup gets faster and operations lighter, but control and execution limits get tighter.</li>
+<li>VMs and containers bill for provisioned capacity; serverless bills per request and execution time.</li>
+<li>Containers are the most portable unit; serverless code is the most tied to one provider’s events and APIs.</li>
+</ul>
+<h2 id="What-Are-VMs"><a href="#What-Are-VMs" class="headerlink" title="What Are VMs?"></a>What Are VMs?</h2><p>A virtual machine is a software-defined computer: a hypervisor such as KVM, Xen or Hyper-V splits a physical host into isolated guests, each with its own kernel and operating system. VMware made x86 virtualization mainstream around 2000, and Amazon EC2 made VMs rentable by the hour in 2006. You choose the OS, install packages, patch it and decide how many to run. Strong isolation and full control are the point; you also own everything above the hypervisor.</p>
+<h2 id="What-Are-Containers"><a href="#What-Are-Containers" class="headerlink" title="What Are Containers?"></a>What Are Containers?</h2><p>A container is an isolated process on a shared Linux kernel. Namespaces give it its own view of files, processes and network; cgroups limit its CPU and memory. Docker, released in 2013, made the image format and tooling popular, and the OCI specifications now standardize them. An image holds your app and its user-space dependencies, so it runs the same on a laptop, a VM or a managed service such as Amazon ECS. For the mechanics, see <a href="/handbook/concepts/containers/">Containers</a>.</p>
+<h2 id="What-Is-Serverless"><a href="#What-Is-Serverless" class="headerlink" title="What Is Serverless?"></a>What Is Serverless?</h2><p>Serverless, in its function-as-a-service form, means you upload a function and the platform runs it in response to events: an HTTP request, a queue message, a file upload. AWS Lambda launched in 2014; Azure Functions and Google Cloud Run functions are the equivalents. The platform creates execution environments on demand, scales them to zero when idle and bills for requests and execution time. Lambda isolates each environment in a <a target="_blank" rel="noopener" href="https://firecracker-microvm.github.io/">Firecracker</a> microVM. You give up the server, the OS and long-running processes.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>VMs</th>
+<th>Containers</th>
+<th>Serverless (functions)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Isolation</td>
+<td>Hardware-level; separate kernel per guest.</td>
+<td>Process-level; shared host kernel, so kernel bugs matter.</td>
+<td>Provider-managed sandbox per execution environment.</td>
+</tr>
+<tr>
+<td>Startup</td>
+<td>Tens of seconds to minutes to boot an OS.</td>
+<td>Usually seconds, depending on image pull and app init.</td>
+<td>Milliseconds when warm; a cold start adds environment and runtime init.</td>
+</tr>
+<tr>
+<td>Density</td>
+<td>A few to dozens per host.</td>
+<td>Many per host or VM.</td>
+<td>Not your concern; the provider packs environments.</td>
+</tr>
+<tr>
+<td>Ops burden</td>
+<td>OS patching, agents, capacity and scaling.</td>
+<td>Images, an orchestrator or managed service, plus the hosts unless you use Fargate.</td>
+<td>Code, configuration and permissions only.</td>
+</tr>
+<tr>
+<td>Cost model</td>
+<td>Per provisioned instance-hour or second, busy or idle.</td>
+<td>Per node or per task resources, busy or idle.</td>
+<td>Per request and per GB-second; zero when idle.</td>
+</tr>
+<tr>
+<td>Limits</td>
+<td>Whatever the instance size allows.</td>
+<td>Whatever the node or task size allows.</td>
+<td>Hard caps: Lambda allows up to 10,240 MB memory, 30 minutes per invocation and 6 MB synchronous payloads.</td>
+</tr>
+<tr>
+<td>Portability</td>
+<td>Images move with effort; OS stays yours.</td>
+<td>High: OCI images run on any compatible runtime.</td>
+<td>Low to medium: handler code is portable, triggers and IAM wiring aren’t.</td>
+</tr>
+<tr>
+<td>Cold starts</td>
+<td>Not applicable once running.</td>
+<td>Only when scaling out new tasks.</td>
+<td>Yes; mitigate with provisioned concurrency or smaller packages.</td>
+</tr>
+</tbody></table>
+<p>Lambda’s limits change over time, so check the current <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Lambda quotas</a> before designing around them.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>when an application lands in the <code>permit-inbox</code> bucket, render a stamped PDF into <code>permit-archive</code></strong>.</p>
+<h3 id="VM-A-Long-Running-Worker"><a href="#VM-A-Long-Running-Worker" class="headerlink" title="VM: A Long-Running Worker"></a>VM: A Long-Running Worker</h3><p>On EC2 we install the renderer and run it as a systemd service that polls a queue fed by bucket notifications:</p>
+<figure class="highlight ini"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># /etc/systemd/system/permit-renderer.service</span></span><br><span class="line"><span class="section">[Unit]</span></span><br><span class="line"><span class="attr">Description</span>=Permit PDF renderer</span><br><span class="line"><span class="attr">After</span>=network-<span class="literal">on</span>line.target</span><br><span class="line"></span><br><span class="line"><span class="section">[Service]</span></span><br><span class="line"><span class="attr">User</span>=permits</span><br><span class="line"><span class="attr">ExecStart</span>=/opt/permits/venv/bin/python /opt/permits/worker.py --queue permit-submitted</span><br><span class="line"><span class="attr">Restart</span>=always</span><br><span class="line"></span><br><span class="line"><span class="section">[Install]</span></span><br><span class="line"><span class="attr">WantedBy</span>=multi-user.target</span><br></pre></td></tr></table></figure>
+
+<p>It works, and it’s the only option if the renderer needs a licensed OS or kernel module. But we size the VM for Monday morning and pay for it all week, patch the OS and add an Auto Scaling group if one instance isn’t enough.</p>
+<h3 id="Container-The-Same-Worker-Packaged"><a href="#Container-The-Same-Worker-Packaged" class="headerlink" title="Container: The Same Worker, Packaged"></a>Container: The Same Worker, Packaged</h3><p>We package the same worker into an image and run it on ECS with Fargate, scaling the service on queue depth:</p>
+<figure class="highlight dockerfile"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">FROM</span> python:<span class="number">3.13</span>-slim</span><br><span class="line"><span class="keyword">WORKDIR</span><span class="language-bash"> /app</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> requirements.txt .</span></span><br><span class="line"><span class="keyword">RUN</span><span class="language-bash"> pip install --no-cache-dir -r requirements.txt</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> worker.py render.py ./</span></span><br><span class="line"><span class="keyword">USER</span> <span class="number">1000</span></span><br><span class="line"><span class="keyword">CMD</span><span class="language-bash"> [<span class="string">&quot;python&quot;</span>, <span class="string">&quot;worker.py&quot;</span>, <span class="string">&quot;--queue&quot;</span>, <span class="string">&quot;permit-submitted&quot;</span>]</span></span><br></pre></td></tr></table></figure>
+
+<p>Now the renderer runs identically on a developer laptop and in production, and new tasks start in seconds. We still pay for at least one running task unless we configure scale-to-zero, and someone owns the image, the service definition and the scaling policy.</p>
+<h3 id="Serverless-A-Function-per-Upload"><a href="#Serverless-A-Function-per-Upload" class="headerlink" title="Serverless: A Function per Upload"></a>Serverless: A Function per Upload</h3><p>With Lambda, the bucket notification invokes a handler directly, and there’s no queue to poll:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> boto3</span><br><span class="line"><span class="keyword">from</span> render <span class="keyword">import</span> render_permit_pdf</span><br><span class="line"></span><br><span class="line">s3 = boto3.client(<span class="string">&quot;s3&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">handler</span>(<span class="params">event, context</span>):</span><br><span class="line">    <span class="keyword">for</span> record <span class="keyword">in</span> event[<span class="string">&quot;Records&quot;</span>]:</span><br><span class="line">        key = record[<span class="string">&quot;s3&quot;</span>][<span class="string">&quot;object&quot;</span>][<span class="string">&quot;key&quot;</span>]</span><br><span class="line">        body = s3.get_object(Bucket=<span class="string">&quot;permit-inbox&quot;</span>, Key=key)[<span class="string">&quot;Body&quot;</span>].read()</span><br><span class="line">        pdf = render_permit_pdf(body)</span><br><span class="line">        s3.put_object(Bucket=<span class="string">&quot;permit-archive&quot;</span>, Key=key.replace(<span class="string">&quot;.json&quot;</span>, <span class="string">&quot;.pdf&quot;</span>), Body=pdf)</span><br></pre></td></tr></table></figure>
+
+<p>On Monday morning Lambda runs many environments in parallel; at night we pay nothing. The trade-offs: the first renders after a quiet period hit cold starts, a large PDF library can slow them further, and a render that ever needs more than the memory or time caps has to move back to a container.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Custom OS or licensed software</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            VMs
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Steady, portable services</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Containers
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Spiky, event-driven work</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Serverless
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>VMs</strong> when you need a specific OS, kernel settings, licensed software tied to a machine, or long-lived stateful processes you want to control end to end.</p>
+<p>Choose <strong>containers</strong> for steady services and workers that should run the same everywhere, especially when you already have an orchestrator or a managed service like ECS, Azure Container Apps or Cloud Run.</p>
+<p>Choose <strong>serverless</strong> for spiky, event-driven work with short executions, where scaling to zero matters more than control over the runtime.</p>
+<p>For the permit renderer, start with Lambda: the load is spiky, each job is short and the trigger is a bucket event. Package the renderer as a container image (Lambda accepts images up to 10 GB) so that, if renders outgrow Lambda’s limits, the same image moves to ECS with little change.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/containers/">Containers</a> · <a href="/handbook/comparisons/kubernetes-vs-ecs-vs-serverless/">Kubernetes vs ECS vs Serverless</a> · <a href="/handbook/comparisons/docker-vs-podman/">Docker vs Podman</a> · <a href="/handbook/best-practices/dockerfile-and-container-images/">Dockerfile and Container Images</a> · <a href="/handbook/best-practices/cloud-cost-optimization/">Cloud Cost Optimization</a></p>
+<p><a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">AWS Lambda quotas</a> · <a target="_blank" rel="noopener" href="https://firecracker-microvm.github.io/">Firecracker</a> · <a target="_blank" rel="noopener" href="https://opencontainers.org/">OCI specifications</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/ec2/">Amazon EC2 documentation</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-VMs"><span class="toc-text">What Are VMs?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-Containers"><span class="toc-text">What Are Containers?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Serverless"><span class="toc-text">What Is Serverless?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#VM-A-Long-Running-Worker"><span class="toc-text">VM: A Long-Running Worker</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Container-The-Same-Worker-Packaged"><span class="toc-text">Container: The Same Worker, Packaged</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Serverless-A-Function-per-Upload"><span class="toc-text">Serverless: A Function per Upload</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

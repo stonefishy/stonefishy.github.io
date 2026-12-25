@@ -1,0 +1,248 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kafka Consumer Lag | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Find out why a Kafka consumer group falls behind and fix slow processing, rebalance storms, poison messages and hot partitions.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kafka Consumer Lag">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/kafka-consumer-lag/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Find out why a Kafka consumer group falls behind and fix slow processing, rebalance storms, poison messages and hot partitions.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.645Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>Kafka Consumer Lag</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>The alert fires at 21:00, right when evening matches finish: <code>leaderboard-updater consumer lag &gt; 200000</code>. Players finish games in a multiplayer title, the <code>match-events</code> topic fills up, and the leaderboards stay stale for twenty minutes. The brokers look healthy. So why is the consumer group falling behind?</p>
+<p>Lag is the difference between the last offset written to a partition and the last offset the group committed for it. It only tells you <em>that</em> the group is behind. Let’s work out <em>why</em>.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Describe the group
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Find lagging partitions
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Check group stability
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Fix the bottleneck
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Read lag <strong>per partition</strong>, not as one total. The shape of the lag tells you which cause you’re dealing with.</li>
+<li>Lag on every partition usually means slow processing or too few consumers. Lag on one partition means a hot key or a stuck record.</li>
+<li>Adding consumers only helps up to the partition count. Extra members sit idle.</li>
+<li>A consumer that doesn’t call <code>poll()</code> within <code>max.poll.interval.ms</code> is removed from the group, which triggers a rebalance and makes lag worse.</li>
+<li>Since Kafka 4.0 the new consumer group protocol (<code>group.protocol=consumer</code>) is generally available and makes rebalances incremental.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lag per partition</td>
+<td><code>kafka-consumer-groups.sh --describe --group leaderboard-updater</code></td>
+<td>Where the lag is and who owns each partition</td>
+</tr>
+<tr>
+<td>Group state</td>
+<td><code>... --describe --group leaderboard-updater --state</code></td>
+<td>Whether the group is <code>Stable</code> or keeps rebalancing</td>
+</tr>
+<tr>
+<td>Members</td>
+<td><code>... --describe --group leaderboard-updater --members --verbose</code></td>
+<td>How many consumers you have and what each one owns</td>
+</tr>
+<tr>
+<td>Consumer logs</td>
+<td><code>kubectl logs deploy/leaderboard-updater</code></td>
+<td>Poll timeouts, deserialization errors, retries</td>
+</tr>
+</tbody></table>
+<h2 id="1-Describe-the-Group"><a href="#1-Describe-the-Group" class="headerlink" title="1. Describe the Group"></a>1. Describe the Group</h2><p>Run the describe command from a host that can reach the brokers:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">bin/kafka-consumer-groups.sh --bootstrap-server kafka-1:9092 \</span><br><span class="line">  --describe --group leaderboard-updater</span><br></pre></td></tr></table></figure>
+
+<p>The output looks something like this (illustrative values):</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">TOPIC          PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG      CONSUMER-ID        HOST         CLIENT-ID</span><br><span class="line">match-events   0          9120400         9124010         3610     updater-a-7f1c...  /10.0.4.11   updater-a</span><br><span class="line">match-events   1          9087700         9091950         4250     updater-b-29de...  /10.0.4.12   updater-b</span><br><span class="line">match-events   2          6410020         8622480         2212460  updater-c-c04a...  /10.0.4.13   updater-c</span><br><span class="line">match-events   3          9101180         9105300         4120     updater-a-7f1c...  /10.0.4.11   updater-a</span><br></pre></td></tr></table></figure>
+
+<p>Run it again a minute later. Is <code>CURRENT-OFFSET</code> moving on every partition? A partition whose offset doesn’t move at all is stuck. A partition that moves but falls further behind is too slow.</p>
+<p>Here partition 2 stands out. That pattern points at the partition itself, not at the whole group.</p>
+<h2 id="2-Check-Whether-the-Group-Is-Stable"><a href="#2-Check-Whether-the-Group-Is-Stable" class="headerlink" title="2. Check Whether the Group Is Stable"></a>2. Check Whether the Group Is Stable</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">bin/kafka-consumer-groups.sh --bootstrap-server kafka-1:9092 \</span><br><span class="line">  --describe --group leaderboard-updater --state</span><br></pre></td></tr></table></figure>
+
+<p>If the state keeps flipping away from <code>Stable</code>, or the <code>CONSUMER-ID</code> values change between runs, you have a rebalance storm. Every rebalance pauses some or all partitions, so lag grows even if each consumer is fast.</p>
+<p>A common trigger is a batch that takes longer than <code>max.poll.interval.ms</code> (default 300000 ms, five minutes) to process. The consumer misses its deadline, leaves the group, rejoins, and the cycle repeats. Look for a warning about the poll interval being exceeded in the consumer logs.</p>
+<p>Two knobs control this in the <a target="_blank" rel="noopener" href="https://kafka.apache.org/40/configuration/consumer-configs/">consumer configs</a>:</p>
+<figure class="highlight properties"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># Fewer records per poll() means each loop finishes sooner (default 500)</span></span><br><span class="line"><span class="attr">max.poll.records</span>=<span class="string">100</span></span><br><span class="line"><span class="comment"># Allow more time between polls if single records are slow</span></span><br><span class="line"><span class="attr">max.poll.interval.ms</span>=<span class="string">600000</span></span><br></pre></td></tr></table></figure>
+
+<p>Lower <code>max.poll.records</code> first. Raising the interval only hides a slow loop and delays detection of a truly dead consumer.</p>
+<p>With the Kafka 4.x <a target="_blank" rel="noopener" href="https://kafka.apache.org/40/operations/consumer-rebalance-protocol/">consumer rebalance protocol</a>, the broker drives assignment and only moves the partitions that need to move. Enable it on the client with <code>group.protocol=consumer</code> (the client default is still <code>classic</code>). In that mode <code>session.timeout.ms</code>, <code>heartbeat.interval.ms</code> and <code>partition.assignment.strategy</code> are no longer usable on the client; the broker settings <code>group.consumer.session.timeout.ms</code> and <code>group.consumer.heartbeat.interval.ms</code> take their place.</p>
+<h2 id="3-Look-at-the-Slow-Partition"><a href="#3-Look-at-the-Slow-Partition" class="headerlink" title="3. Look at the Slow Partition"></a>3. Look at the Slow Partition</h2><p>For a single lagging partition, ask two questions.</p>
+<p><strong>Is it a hot partition?</strong> Compare log-end offset growth across partitions. If partition 2 receives far more records, the key is skewed. Perhaps every event of one huge tournament uses <code>tournamentId</code> as its key. Kafka keeps per-key ordering by sending the same key to the same partition, so one consumer has to handle all of it.</p>
+<p><strong>Is it a poison message?</strong> If <code>CURRENT-OFFSET</code> doesn’t move at all and the logs show the same exception again and again, one record is failing and being retried forever. Read the record at that offset:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">bin/kafka-console-consumer.sh --bootstrap-server kafka-1:9092 \</span><br><span class="line">  --topic match-events --partition 2 --offset 6410020 --max-messages 1</span><br></pre></td></tr></table></figure>
+
+<h2 id="4-Check-Processing-Time-and-Consumer-Count"><a href="#4-Check-Processing-Time-and-Consumer-Count" class="headerlink" title="4. Check Processing Time and Consumer Count"></a>4. Check Processing Time and Consumer Count</h2><p>If lag grows evenly on every partition, the group simply can’t keep up. Measure how long one batch takes in your consumer metrics or logs. Typical culprits are a synchronous database call per record, a slow downstream API, or a commit after every single record.</p>
+<p>You can scale out, but only up to the partition count. With 12 partitions, a 13th consumer gets nothing:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">kubectl scale deploy/leaderboard-updater --replicas=12</span><br></pre></td></tr></table></figure>
+
+<p>If you need more parallelism than that, process records concurrently inside each consumer (keeping order per key), or increase the topic’s partition count. Adding partitions changes which partition a key maps to, so plan it rather than doing it mid-incident.</p>
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Slow processing</td>
+<td>Lag grows evenly; batch duration is high</td>
+<td>Batch database writes, add concurrency, remove per-record commits</td>
+</tr>
+<tr>
+<td>Too few consumers</td>
+<td>Fewer members than partitions, all busy</td>
+<td>Scale up to the partition count</td>
+</tr>
+<tr>
+<td>Rebalance storm</td>
+<td>State not <code>Stable</code>; member IDs keep changing</td>
+<td>Lower <code>max.poll.records</code>, use <code>group.protocol=consumer</code></td>
+</tr>
+<tr>
+<td>Poison message</td>
+<td>One partition’s offset is frozen; repeated exception</td>
+<td>Catch the failure, send the record to a dead-letter topic, move on</td>
+</tr>
+<tr>
+<td>Hot partition</td>
+<td>One partition’s log-end offset grows much faster</td>
+<td>Choose a better key or spread very hot keys over several sub-keys</td>
+</tr>
+</tbody></table>
+<p>A dead-letter topic (DLQ) is just another topic, for example <code>match-events.dlq</code>, where you publish the failed record with the error in its headers. Commit past the bad record only after the DLQ write succeeds, then replay it once the bug is fixed. Make the handler idempotent so a replay can’t double-count a match.</p>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><p>Run <code>--describe</code> every few minutes. Lag should shrink on every partition, <code>CURRENT-OFFSET</code> should advance on the previously stuck partition, and the group state should stay <code>Stable</code> with the same member IDs.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Alert on lag per partition and on lag <em>growth</em>, not just a fixed total. A spike that drains in seconds is fine.</li>
+<li>Prefer time-based lag where your tooling supports it; “five minutes behind” is easier to reason about than an offset count.</li>
+<li>Track rebalance frequency and poll-loop duration in consumer metrics.</li>
+<li>Build the DLQ path before you need it, and alert when records land there.</li>
+<li>Revisit the partition count as peak traffic grows; it is your ceiling for consumer parallelism.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/kafka/">Kafka Cheat Sheet</a> · <a href="/handbook/comparisons/kafka-vs-rabbitmq/">Kafka vs RabbitMQ</a> · <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> · <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a></p>
+<p><a target="_blank" rel="noopener" href="https://kafka.apache.org/40/operations/basic-kafka-operations/">Kafka: Managing consumer groups</a> · <a target="_blank" rel="noopener" href="https://kafka.apache.org/40/operations/consumer-rebalance-protocol/">Kafka: Consumer rebalance protocol</a> · <a target="_blank" rel="noopener" href="https://kafka.apache.org/40/configuration/consumer-configs/">Kafka: Consumer configs</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Describe-the-Group"><span class="toc-text">1. Describe the Group</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Check-Whether-the-Group-Is-Stable"><span class="toc-text">2. Check Whether the Group Is Stable</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Look-at-the-Slow-Partition"><span class="toc-text">3. Look at the Slow Partition</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Check-Processing-Time-and-Consumer-Count"><span class="toc-text">4. Check Processing Time and Consumer Count</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

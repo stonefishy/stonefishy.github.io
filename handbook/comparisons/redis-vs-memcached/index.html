@@ -12,8 +12,8 @@
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
 <meta property="og:description" content="Compare Redis and Memcached on data model, threading, persistence and eviction, then cache article pages and a live &quot;Most read&quot; list on a news site.">
 <meta property="og:locale" content="en_US">
-<meta property="article:published_time" content="2026-12-25T08:39:52.766Z">
-<meta property="article:modified_time" content="2025-07-14T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
   <link rel="icon" href="/fish.svg">
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
-<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
 <body>
   <header class="bar">
     <nav aria-label="Main">
@@ -68,13 +68,19 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
     <h1>Redis vs Memcached</h1>
     
-    <div class="meta">Databases &middot; Updated Jul 14, 2025</div>
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
     
     <div class="prose comparisons">
       <p>A story breaks and thousands of readers open the same article on a news site. Rendering the page means loading the article, its author and its related links from the database, so you cache the rendered HTML. So far, Redis and Memcached will both do the job.</p>
 <p>Now the editors want a <strong>Most read in the last hour</strong> box beside every article, updated as people read. Can we cache that the same way? Let’s look at what each cache is, where they differ, and how they handle both parts of the page.</p>
-<h2 id="What-Is-Redis"><a href="#What-Is-Redis" class="headerlink" title="What Is Redis?"></a>What Is Redis?</h2><p><a target="_blank" rel="noopener" href="https://redis.io/docs/latest/">Redis</a> is an in-memory data structure server created by Salvatore Sanfilippo in 2009. Its core model is a key-value store where values can be <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/data-types/">data types</a> such as strings, hashes, lists, sets, sorted sets and streams, each with its own atomic commands. Commands execute on a single main thread, which is why each one is atomic. Redis can optionally persist data with snapshots or an append-only file, replicate to replicas and shard with Redis Cluster. Licensing changed over time: 7.4 was source-available only, and Redis 8 added <a target="_blank" rel="noopener" href="https://redis.io/legal/licenses/">AGPLv3 as an option</a>. The BSD-licensed fork Valkey, hosted by the Linux Foundation, is a common alternative.</p>
-<h2 id="What-Is-Memcached"><a href="#What-Is-Memcached" class="headerlink" title="What Is Memcached?"></a>What Is Memcached?</h2><p><a target="_blank" rel="noopener" href="https://memcached.org/about">Memcached</a> is a distributed memory caching system written by Brad Fitzpatrick for LiveJournal in 2003. Its core model is deliberately small: a key maps to an opaque blob of bytes with an expiration time. The server is multithreaded, stores items in a slab allocator and evicts the least recently used items when memory runs out. There’s no persistence or server-side replication. Clients spread keys across a pool of independent servers, usually with consistent hashing. It’s BSD-licensed, and the default maximum item size is 1 MB.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Redis stores typed values such as hashes, sorted sets, streams and JSON, with atomic commands that change part of a value. Memcached stores opaque blobs.</li>
+<li>Memcached is multithreaded and deliberately small: no replication and no durable persistence, with each node independent of the others.</li>
+<li>Redis adds optional persistence, replication and clustering. Redis 8 is available under AGPLv3 as well as two source-available licenses, and Valkey is the BSD-licensed fork.</li>
+<li>Use Redis when you count, rank or update data inside the cache. Use Memcached for disposable blobs such as rendered pages.</li>
+</ul>
+<h2 id="What-Is-Redis"><a href="#What-Is-Redis" class="headerlink" title="What Is Redis?"></a>What Is Redis?</h2><p><a target="_blank" rel="noopener" href="https://redis.io/docs/latest/">Redis</a> is an in-memory data structure server created by Salvatore Sanfilippo in 2009. Its core model is a key-value store where values can be <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/data-types/">data types</a> such as strings, hashes, lists, sets, sorted sets and streams, each with its own atomic commands. Commands execute on a single main thread, which is why each one is atomic; optional I&#x2F;O threads, reworked in Redis 8, take over socket reads, writes and command parsing. Redis can optionally persist data with snapshots or an append-only file, replicate to replicas and shard with Redis Cluster. <a target="_blank" rel="noopener" href="https://redis.io/blog/redis-8-ga/">Redis 8</a>, released in May 2025, folded the former Redis Stack modules into Redis Open Source, so JSON, time series, probabilistic structures and the Redis Query Engine are built in, and it added vector sets. Licensing changed over time: 7.4 moved to source-available licenses only (RSALv2 and SSPLv1), and Redis 8 added <a target="_blank" rel="noopener" href="https://redis.io/legal/licenses/">AGPLv3 as a third option</a>. <a target="_blank" rel="noopener" href="https://valkey.io/">Valkey</a>, the BSD-licensed fork created after that license change and hosted by the Linux Foundation, is the common alternative; managed services such as <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html">Amazon ElastiCache</a> offer it next to Redis OSS and Memcached.</p>
+<h2 id="What-Is-Memcached"><a href="#What-Is-Memcached" class="headerlink" title="What Is Memcached?"></a>What Is Memcached?</h2><p><a target="_blank" rel="noopener" href="https://memcached.org/about">Memcached</a> is a distributed memory caching system written by Brad Fitzpatrick for LiveJournal in 2003. Its core model is deliberately small: a key maps to an opaque blob of bytes with an expiration time. The server is multithreaded, stores items in a slab allocator and evicts the least recently used items when memory runs out. There’s no server-side replication or durable persistence. <a target="_blank" rel="noopener" href="https://docs.memcached.org/features/restart/">Warm restart</a> can keep the cache across a clean, planned restart, and extstore can extend it onto flash, but a crashed node comes back empty. Clients spread keys across a pool of independent servers, usually with consistent hashing, or connect to the <a target="_blank" rel="noopener" href="https://docs.memcached.org/features/proxy/">built-in proxy</a> added in 1.6.23, which routes requests to pools of backend servers. Memcached is still actively released in the 1.6 series; the meta protocol has replaced the deprecated binary protocol. It’s BSD-licensed, and the default maximum item size is 1 MB.</p>
 <h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
 <thead>
 <tr>
@@ -90,7 +96,7 @@
 </tr>
 <tr>
 <td>Threading and performance</td>
-<td>Single-threaded command execution, optional I&#x2F;O threads; very low latency per command.</td>
+<td>Single-threaded command execution, optional I&#x2F;O threads (<code>io-threads</code>, reworked in Redis 8); very low latency per command.</td>
 <td>Multithreaded; scales well on many cores for simple get&#x2F;set traffic.</td>
 </tr>
 <tr>
@@ -101,12 +107,12 @@
 <tr>
 <td>Durability</td>
 <td>Optional RDB snapshots and AOF; replicas can take over.</td>
-<td>None; a restarted node starts empty.</td>
+<td>None; a crashed node starts empty, though warm restart survives a planned restart.</td>
 </tr>
 <tr>
 <td>Scaling</td>
 <td>Replication, Sentinel for failover, Redis Cluster for sharding.</td>
-<td>Client-side sharding across independent nodes.</td>
+<td>Client-side sharding across independent nodes, or the built-in proxy.</td>
 </tr>
 <tr>
 <td>Memory pressure</td>
@@ -115,12 +121,12 @@
 </tr>
 <tr>
 <td>Ecosystem</td>
-<td>Pub&#x2F;sub, Lua scripting, streams, search and JSON in Redis 8.</td>
+<td>Pub&#x2F;sub, Lua scripting, streams; JSON, the query engine, time series and vector sets built into Redis 8.</td>
 <td>Focused cache; widely supported by client libraries and frameworks.</td>
 </tr>
 <tr>
 <td>Operations and cost</td>
-<td>More features to configure: persistence, failover and licensing choice.</td>
+<td>More features to configure: persistence, failover and a license choice, or Valkey instead.</td>
 <td>Few settings; memory sizing is most of the work.</td>
 </tr>
 </tbody></table>
@@ -168,12 +174,13 @@
 
 
       <p>Choose <strong>Redis</strong> when you need to update part of a value, rank, count or expire items individually, or when the cache should survive a restart. The live “Most read” box is a typical case. Choose <strong>Memcached</strong> when you’re caching disposable blobs such as rendered pages, fragments or query results, and you want a simple, multithreaded cache that’s easy to size and replace.</p>
-<p>If you already run Redis for something else, there’s little reason to add Memcached just for the article HTML. If you only need the HTML cache, Memcached keeps the moving parts to a minimum. Either way, empty the cache in a test environment while a story is trending and watch database load until it warms up again.</p>
-<p><a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/data-types/">Redis data types</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/eviction/">Redis eviction</a> · <a target="_blank" rel="noopener" href="https://docs.memcached.org/protocols/basic/">Memcached protocol</a></p>
+<p>If you already run Redis for something else, there’s little reason to add Memcached just for the article HTML. If you only need the HTML cache, Memcached keeps the moving parts to a minimum. If the license matters to you or your cloud provider, Redis 8 under AGPLv3 and Valkey under BSD both run the sorted-set commands above. Either way, empty the cache in a test environment while a story is trending and watch database load until it warms up again.</p>
+<p><strong>Related:</strong> <a href="/handbook/best-practices/caching/">Caching Best Practices</a> · <a href="/handbook/cheat-sheets/redis/">Redis Cheat Sheet</a> · <a href="/handbook/concepts/consistent-hashing/">Consistent Hashing</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a></p>
+<p><a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/data-types/">Redis data types</a> · <a target="_blank" rel="noopener" href="https://redis.io/blog/redis-8-ga/">Redis 8 release announcement</a> · <a target="_blank" rel="noopener" href="https://valkey.io/">Valkey</a> · <a target="_blank" rel="noopener" href="https://docs.memcached.org/protocols/basic/">Memcached protocol</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Redis"><span class="toc-text">What Is Redis?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Memcached"><span class="toc-text">What Is Memcached?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Memcached"><span class="toc-text">Memcached</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Redis"><span class="toc-text">Redis</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Redis"><span class="toc-text">What Is Redis?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Memcached"><span class="toc-text">What Is Memcached?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Memcached"><span class="toc-text">Memcached</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Redis"><span class="toc-text">Redis</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

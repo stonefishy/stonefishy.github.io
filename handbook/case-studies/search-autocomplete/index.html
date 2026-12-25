@@ -1,0 +1,390 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design Search Autocomplete | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn to design search autocomplete covering trie versus precomputed prefix lists, top-k suggestions per prefix built from query logs, an offline aggregation pipeline with periodic rebuilds, a tight s">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design Search Autocomplete">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/search-autocomplete/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn to design search autocomplete covering trie versus precomputed prefix lists, top-k suggestions per prefix built from query logs, an offline aggregation pipeline with periodic rebuilds, a tight s">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-search-autocomplete.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-search-autocomplete.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design Search Autocomplete</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“As a user types into the search box, show the ten most relevant completions for what they’ve typed so far. Suggestions should reflect what people actually search for, appear instantly and never include anything offensive.” That’s the prompt. Our running example is a recipe and grocery app, where typing <code>chi</code> might suggest “chicken curry”, “chili con carne” and “chickpea salad”.</p>
+<p>We’ll cover how to store prefixes, where the rankings come from, how the index is rebuilt, how to answer within a few milliseconds, and how to personalize, filter and tolerate typos.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Separate the system into an offline pipeline that computes suggestions and an online service that only looks them up.</li>
+<li>Precompute the top-k completions for every prefix up to a length limit, so a request is a single in-memory lookup rather than a tree walk and sort.</li>
+<li>Rank by a time-decayed count of past queries, and rebuild the index on a schedule, with a faster path for trending terms.</li>
+<li>Spend the latency budget carefully: debounce in the client, cache short prefixes at the edge, and keep the serving index in memory.</li>
+<li>Filter suggestions before they’re published, and treat personalization as a small, separate re-ranking step.</li>
+<li>Add typo tolerance as an extension, with a cap on edit distance so it doesn’t blow the latency budget.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Return up to 10 completions for a prefix, ranked by popularity.</li>
+<li>Support multi-word queries and normalized matching (case, accents, extra spaces).</li>
+<li>Reflect new trends within an hour; long-term popularity updates daily.</li>
+<li>Blend in the user’s own recent searches when they’re signed in.</li>
+<li>Never suggest terms on a blocklist (offensive, unsafe or legally removed).</li>
+</ul>
+<p>Out of scope: the search results page itself, spelling correction of full queries, and ads in suggestions.</p>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Server p99 under 20 ms; the whole round trip should feel instant, so roughly 100 ms end to end.</li>
+<li>High availability: if autocomplete fails, the search box must still work.</li>
+<li>Eventual consistency is fine: suggestions may lag real behaviour by minutes or hours.</li>
+<li>Suggestions must not reveal rare queries that could identify a person.</li>
+</ul>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Daily active users</td>
+<td>50 M</td>
+<td></td>
+</tr>
+<tr>
+<td>Searches per day</td>
+<td>50 M × 4</td>
+<td>200 M</td>
+</tr>
+<tr>
+<td>Autocomplete requests</td>
+<td>About 5 per search after debouncing (not one per keystroke)</td>
+<td>1 B&#x2F;day</td>
+</tr>
+<tr>
+<td>Average QPS</td>
+<td>1 B ÷ 10^5 s</td>
+<td>≈ 10,000&#x2F;s</td>
+</tr>
+<tr>
+<td>Peak QPS</td>
+<td>3× average around dinner time</td>
+<td>≈ 30,000&#x2F;s</td>
+</tr>
+<tr>
+<td>Unique queries kept</td>
+<td>Queries seen at least 20 times in 30 days</td>
+<td>≈ 20 M</td>
+</tr>
+<tr>
+<td>Unique prefixes (up to 20 chars)</td>
+<td>Shared heavily between queries</td>
+<td>≈ 100 M</td>
+</tr>
+<tr>
+<td>Index size</td>
+<td>100 M prefixes × (12 B prefix + 10 × 8 B entries) + 20 M × 30 B query strings</td>
+<td>≈ 9.8 GB</td>
+</tr>
+<tr>
+<td>Query log ingest</td>
+<td>200 M × 200 B</td>
+<td>≈ 40 GB&#x2F;day</td>
+</tr>
+</tbody></table>
+<p>About 10 GB fits comfortably in memory on one server, so we can replicate the whole index instead of sharding it at first. Reads dominate completely; writes happen only in the offline pipeline.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line">GET /v1/suggest?q=chi&amp;locale=en-GB&amp;limit=10</span><br><span class="line"><span class="attribute">Authorization</span><span class="punctuation">: </span>Bearer &lt;token&gt;        (optional, enables personal results)</span><br><span class="line"></span><br><span class="line">200 OK</span><br><span class="line"><span class="attribute">Cache-Control</span><span class="punctuation">: </span>public, max-age=300   (only for anonymous responses)</span><br><span class="line">&#123;</span><br><span class="line">  &quot;prefix&quot;: &quot;chi&quot;,</span><br><span class="line">  &quot;suggestions&quot;: [</span><br><span class="line">    &#123; &quot;text&quot;: &quot;chicken curry&quot;, &quot;source&quot;: &quot;popular&quot; &#125;,</span><br><span class="line">    &#123; &quot;text&quot;: &quot;chili con carne&quot;, &quot;source&quot;: &quot;popular&quot; &#125;,</span><br><span class="line">    &#123; &quot;text&quot;: &quot;chickpea salad&quot;, &quot;source&quot;: &quot;recent&quot; &#125;</span><br><span class="line">  ],</span><br><span class="line">  &quot;indexVersion&quot;: &quot;2026-12-25T03:00Z&quot;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>The client sends a search event when the user submits a query, which feeds the pipeline:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span> <span class="attr">&quot;query&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Chicken  Curry&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;locale&quot;</span><span class="punctuation">:</span> <span class="string">&quot;en-GB&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;userId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;u_77&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;ts&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-12-25T18:02:11Z&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;selectedSuggestion&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">true</span></span> <span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Key</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Query counts (offline)</td>
+<td><code>(locale, normalized_query, day)</code></td>
+<td>count</td>
+</tr>
+<tr>
+<td>Query dictionary</td>
+<td><code>query_id</code></td>
+<td>normalized text, display text</td>
+</tr>
+<tr>
+<td>Prefix index (serving)</td>
+<td><code>(locale, prefix)</code></td>
+<td>top-10 list of <code>(query_id, score)</code></td>
+</tr>
+<tr>
+<td>Blocklist</td>
+<td>normalized term or pattern</td>
+<td>reason, added by</td>
+</tr>
+<tr>
+<td>Recent searches (Redis)</td>
+<td><code>recent:&#123;user_id&#125;</code></td>
+<td>last 20 queries, capped list with TTL</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-search-autocomplete.svg" alt="Search autocomplete architecture where clients query a suggestion service through a CDN cache and the service serves an in-memory prefix index while query logs flow through Kafka into an aggregation and filtering pipeline that builds versioned index snapshots" style="width:720px;"/></div><span class="image-caption">Search autocomplete architecture where clients query a suggestion service through a CDN cache and the service serves an in-memory prefix index while query logs flow through Kafka into an aggregation and filtering pipeline that builds versioned index snapshots</span></div>
+
+<p><strong>Follow a read.</strong> The user types <code>chi</code>. The client waits about 100 ms after the last keystroke, then calls <code>/suggest</code>. For anonymous users and short prefixes, the CDN often has the answer. Otherwise the request reaches a suggestion server, which normalizes the prefix, looks up <code>(en-GB, &quot;chi&quot;)</code> in its in-memory index, and gets ten query IDs with scores. For a signed-in user it also reads the user’s recent searches from Redis, merges matching ones in, and returns the list.</p>
+<p><strong>Follow the data.</strong> Every submitted search goes to Kafka. A daily batch job (and an hourly streaming job for trends) normalizes queries, counts them per locale, applies time decay, removes blocklisted and rare queries, and computes the top-k for every prefix. It writes a versioned snapshot to object storage. Suggestion servers download the new version, load it alongside the old one, and swap a pointer once it’s ready.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="Prefix-Index-Trie-or-Precomputed-Lists"><a href="#Prefix-Index-Trie-or-Precomputed-Lists" class="headerlink" title="Prefix Index: Trie or Precomputed Lists"></a>Prefix Index: Trie or Precomputed Lists</h3><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Lookup</th>
+<th>Memory</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Trie, compute top-k at query time</td>
+<td>Walk to the prefix node, then traverse the whole subtree and sort</td>
+<td>Small</td>
+<td>Short prefixes like <code>c</code> have huge subtrees, so latency is unpredictable.</td>
+</tr>
+<tr>
+<td>Trie with top-k cached in each node</td>
+<td>Walk the prefix, read the node’s list</td>
+<td>Medium</td>
+<td>Fast; updates must refresh lists along the path.</td>
+</tr>
+<tr>
+<td>Hash map <code>prefix → top-k</code></td>
+<td>One hash lookup</td>
+<td>Larger (every prefix stored)</td>
+<td>Simplest to serve and to shard; built entirely offline.</td>
+</tr>
+<tr>
+<td>Sorted array of queries, binary search for the prefix range</td>
+<td>Range scan plus top-k</td>
+<td>Small</td>
+<td>Good for long prefixes with few matches.</td>
+</tr>
+<tr>
+<td>Finite-state transducer</td>
+<td>Walk a compact automaton</td>
+<td>Smallest</td>
+<td>Shares prefixes and suffixes; complex to build by hand, so you’d usually get it from a library or search engine.</td>
+</tr>
+</tbody></table>
+<p>We choose the precomputed hash map for prefixes up to 20 characters and a sorted array of query strings as the fallback for longer prefixes, where the matching range is tiny. Precomputing moves all the sorting work to the offline job, which is exactly where we have time. The cost is memory, which our estimate shows is acceptable. Bast and Weber’s “Type less, find more” paper is a good reference for more compact index structures if memory becomes the constraint.</p>
+<h3 id="Ranking-and-the-Offline-Pipeline"><a href="#Ranking-and-the-Offline-Pipeline" class="headerlink" title="Ranking and the Offline Pipeline"></a>Ranking and the Offline Pipeline</h3><p>The score for a query is a decayed count: each day’s count is multiplied by a decay factor, such as 0.9 per day, so a query popular last year doesn’t stay on top forever. Steps in the daily job:</p>
+<ol>
+<li>Normalize: lowercase, trim, collapse whitespace, unify accents per locale.</li>
+<li>Aggregate counts per <code>(locale, query)</code> and add them to the decayed history.</li>
+<li>Drop queries below a minimum count and those that match the blocklist.</li>
+<li>For each query, emit <code>(prefix, query, score)</code> for each prefix up to 20 characters.</li>
+<li>Group by prefix, keep the top 10, and write the snapshot with a version.</li>
+</ol>
+<p>Step 4 multiplies the data by the average query length, so it’s a classic large shuffle; MapReduce-style frameworks handle it well. Trends (“pumpkin soup” in October) can’t wait a day, so an hourly streaming job computes a small delta index of fast-rising queries, which servers merge with the daily snapshot at lookup time.</p>
+<p>Rebuilding the whole index on a schedule is much simpler than updating a live trie in place: the serving path stays read-only, a bad build can be rolled back by switching versions, and every replica serves exactly the same data.</p>
+<h3 id="Latency-Budget-and-Caching"><a href="#Latency-Budget-and-Caching" class="headerlink" title="Latency Budget and Caching"></a>Latency Budget and Caching</h3><p>A rough budget for 100 ms end to end:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Budget</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client debounce</td>
+<td>Not counted; avoids requests while typing fast</td>
+</tr>
+<tr>
+<td>Network to edge</td>
+<td>20–50 ms, depends on the user</td>
+</tr>
+<tr>
+<td>CDN hit</td>
+<td>A few ms</td>
+</tr>
+<tr>
+<td>Edge to origin and back</td>
+<td>20–40 ms</td>
+</tr>
+<tr>
+<td>Suggestion server lookup and merge</td>
+<td>Under 5 ms, p99 under 20 ms</td>
+</tr>
+</tbody></table>
+<p>Caching happens at three layers. The browser caches responses per prefix, so backspacing is free. The CDN caches anonymous responses for a few minutes; short prefixes (one to three characters) are few and extremely popular, so they hit almost always. The server itself is the cache: the index is in memory, so there’s no database call on the hot path. The client also cancels in-flight requests when a newer prefix is sent, and can filter the previous response locally while waiting.</p>
+<h3 id="Personalization-and-Filtering"><a href="#Personalization-and-Filtering" class="headerlink" title="Personalization and Filtering"></a>Personalization and Filtering</h3><p>Personalization is a re-ranking step, not a different index. The server takes the global top-10 for the prefix, adds the user’s recent searches that match it, and orders them with a simple rule (for example, up to two recent searches first). Responses that include personal data must use <code>Cache-Control: private</code> and never be stored by the CDN.</p>
+<p>Filtering happens mainly offline, before a suggestion can appear: a maintained blocklist of terms and patterns, a classifier for new candidates, a minimum count so rare (possibly personal) queries never surface, and a manual review path. A runtime blocklist check on the server lets you remove a term within minutes without waiting for a rebuild. Blocking a whole word can over-filter innocent completions, so keep a reviewed allowlist for false positives.</p>
+<h3 id="Typo-Tolerance-as-an-Extension"><a href="#Typo-Tolerance-as-an-Extension" class="headerlink" title="Typo Tolerance as an Extension"></a>Typo Tolerance as an Extension</h3><p>Users type <code>chikcen</code>. Options include fuzzy prefix matching within an edit distance, as Elasticsearch’s completion suggester supports with <code>max_edits</code> limited to 1 or 2 and a <code>prefix_length</code> of characters that must match exactly, or precomputing common misspellings from logs (queries that users corrected right after typing). Fuzzy matching expands the search space quickly, so cap the edit distance at 1 for short prefixes, require the first character to match, and only fall back to fuzzy lookup when the exact prefix returns too few results.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x</strong> (300,000 QPS at peak, 100 GB index from more locales and longer history), the CDN absorbs most short-prefix traffic. Add replicas for throughput, and shard the index by locale (natural) or by prefix range when one locale outgrows a server’s memory. The offline job grows linearly with log volume; partitioning by locale keeps it parallel.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Suggestion service down</td>
+<td>Client hides suggestions after a short timeout; search still works.</td>
+</tr>
+<tr>
+<td>Bad index build (empty, offensive entries)</td>
+<td>Validation step before publishing (size, top queries, blocklist check); keep the previous version for instant rollback.</td>
+</tr>
+<tr>
+<td>Pipeline delayed</td>
+<td>Servers keep serving the last good snapshot.</td>
+</tr>
+<tr>
+<td>Redis down for recent searches</td>
+<td>Return popular suggestions only.</td>
+</tr>
+<tr>
+<td>Offensive term reported</td>
+<td>Runtime blocklist update, then remove at the next build.</td>
+</tr>
+</tbody></table>
+<p><strong>Monitoring:</strong> server and client-perceived p99 latency, CDN hit ratio, suggestion click-through rate, share of searches that started from a suggestion, empty-result rate per prefix length, index version age, build duration and blocklist hits. A falling click-through rate is often the first sign of a bad build.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Index structure</td>
+<td>Precomputed <code>prefix → top-k</code> map</td>
+<td>Trie with query-time ranking</td>
+<td>Predictable, single-lookup latency; memory is affordable.</td>
+</tr>
+<tr>
+<td>Freshness</td>
+<td>Daily rebuild plus hourly trend delta</td>
+<td>Real-time counters</td>
+<td>Simpler, rollback-friendly; trends still appear within an hour.</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>In-memory on every replica</td>
+<td>Redis or a database lookup</td>
+<td>Removes a network hop from a 20 ms budget.</td>
+</tr>
+<tr>
+<td>Personalization</td>
+<td>Re-rank global list with recent searches</td>
+<td>Per-user indexes</td>
+<td>Much cheaper, and keeps global responses cacheable.</td>
+</tr>
+<tr>
+<td>Filtering</td>
+<td>Offline filter plus runtime blocklist</td>
+<td>Runtime classifier on every request</td>
+<td>Keeps latency low while allowing fast removals.</td>
+</tr>
+<tr>
+<td>Off-the-shelf option</td>
+<td>Custom service</td>
+<td>Search engine suggester (for example Elasticsearch completion)</td>
+<td>A search engine is a fine start; custom wins at high QPS with log-driven ranking.</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/system-design/">System Design</a> · <a href="/handbook/best-practices/caching/">Caching Best Practices</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/concepts/database-indexes/">Database Indexes</a> · <a href="/handbook/glossary/cdn/">CDN</a> · <a href="/handbook/cheat-sheets/kafka/">Kafka</a> · <a href="/handbook/glossary/p99/">p99</a></p>
+<p><a target="_blank" rel="noopener" href="https://doi.org/10.1145/1148170.1148234">Bast and Weber, Type Less, Find More (SIGIR 2006)</a> · <a target="_blank" rel="noopener" href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/search-suggesters">Elasticsearch suggesters reference</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111 HTTP Caching</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Prefix-Index-Trie-or-Precomputed-Lists"><span class="toc-text">Prefix Index: Trie or Precomputed Lists</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Ranking-and-the-Offline-Pipeline"><span class="toc-text">Ranking and the Offline Pipeline</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Latency-Budget-and-Caching"><span class="toc-text">Latency Budget and Caching</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Personalization-and-Filtering"><span class="toc-text">Personalization and Filtering</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Typo-Tolerance-as-an-Extension"><span class="toc-text">Typo Tolerance as an Extension</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

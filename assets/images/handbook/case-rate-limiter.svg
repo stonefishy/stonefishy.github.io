@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" role="img" aria-labelledby="title">
+  <title id="title">Rate limiter architecture. Clients call the API gateway, which runs a Lua token bucket script on Redis counters and uses rules pushed from the rules service. Allowed requests go to backend services with their own limiters; rejected requests get 429 with Retry-After. Another region runs its own gateway and Redis and exchanges usage asynchronously.</title>
+  <rect width="720" height="320" rx="14" fill="#f1f6ff"/>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#0053ed"/>
+    </marker>
+  </defs>
+  <rect x="366" y="222" width="338" height="80" rx="10" fill="#e3ecfb" stroke="#96b8ef" stroke-dasharray="6 4"/>
+  <g stroke="#0053ed" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <path d="M126 56H164"/>
+    <path d="M326 64H364"/>
+    <path d="M516 64H554"/>
+    <path d="M226 88V134"/>
+    <path d="M266 136V90"/>
+    <path d="M546 262H532"/>
+  </g>
+  <g stroke="#536787" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow)">
+    <path d="M166 76H128"/>
+    <path d="M366 160H346V108H316V90"/>
+    <path d="M246 184V262H378"/>
+  </g>
+  <g fill="white" stroke="#96b8ef">
+    <rect x="16" y="40" width="110" height="48" rx="8"/>
+    <rect x="366" y="40" width="150" height="48" rx="8"/>
+    <rect x="556" y="40" width="148" height="48" rx="8"/>
+    <rect x="166" y="136" width="160" height="48" rx="8"/>
+    <rect x="366" y="136" width="150" height="48" rx="8"/>
+    <rect x="380" y="238" width="150" height="48" rx="8"/>
+    <rect x="546" y="238" width="144" height="48" rx="8"/>
+    <rect x="166" y="40" width="160" height="48" rx="8" fill="#0053ed"/>
+  </g>
+  <g font-family="sans-serif" font-size="16" text-anchor="middle" fill="#09142c">
+    <text x="71" y="69">Clients</text>
+    <text x="246" y="61" fill="white">API gateway</text>
+    <text x="246" y="79" fill="white" font-size="13">limiter middleware</text>
+    <text x="441" y="61">Services</text>
+    <text x="441" y="78" font-size="12" fill="#536787">local limiters</text>
+    <text x="630" y="61">Database</text>
+    <text x="630" y="78" font-size="12" fill="#536787">and upstreams</text>
+    <text x="246" y="157">Redis counters</text>
+    <text x="246" y="175" font-size="12" fill="#536787">Lua token bucket</text>
+    <text x="441" y="157">Rules service</text>
+    <text x="441" y="175" font-size="12" fill="#536787">plans and overrides</text>
+    <text x="455" y="259" font-size="15">Region B Redis</text>
+    <text x="455" y="276" font-size="12" fill="#536787">local enforcement</text>
+    <text x="618" y="259" font-size="15">Region B</text>
+    <text x="618" y="276" font-size="12" fill="#536787">gateway</text>
+    <text x="71" y="112" font-size="12" fill="#536787">429 + Retry-After</text>
+    <text x="214" y="116" font-size="12" fill="#536787" text-anchor="end">EVALSHA</text>
+    <text x="356" y="128" font-size="12" fill="#536787" text-anchor="start">push rules</text>
+    <text x="256" y="254" font-size="12" fill="#536787" text-anchor="start">async usage sync</text>
+    <text x="535" y="214" font-size="13" fill="#536787">Other region</text>
+  </g>
+</svg>

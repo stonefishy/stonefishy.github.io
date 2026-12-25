@@ -13,8 +13,8 @@
 <meta property="og:description" content="Compare Terraform and the AWS CDK on language, state, providers and refactoring, then build the same photo-thumbnail queue with a dead-letter queue and alarm in each.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/terraform-cdk-thumbnail-identity.svg">
-<meta property="article:published_time" content="2026-12-25T08:39:52.766Z">
-<meta property="article:modified_time" content="2025-12-03T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/terraform-cdk-thumbnail-identity.svg">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
-<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
 <body>
   <header class="bar">
     <nav aria-label="Main">
@@ -70,11 +70,17 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
     <h1>Terraform vs AWS CDK</h1>
     
-    <div class="meta">Cloud &middot; Updated Dec 3, 2025</div>
+    <div class="meta">Cloud &middot; Updated Dec 25, 2026</div>
     
     <div class="prose comparisons">
       <p>A photo-sharing app creates thumbnails in the background. Each upload puts a job on an Amazon SQS queue, a worker resizes the image, and failed jobs go to a dead-letter queue (DLQ) with an alarm. You want all of this in code so every environment looks the same.</p>
 <p>Terraform and the AWS Cloud Development Kit (CDK) are the two most common choices on AWS. Both will create the queue. The differences show up later: where the link to the real queue is stored, how you review a change and what happens when you rename something. Let’s look at each tool, then build the same pipeline in both.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Terraform describes resources in HCL and records them in a state file that you store and lock. The AWS CDK generates CloudFormation, which tracks the stack for you.</li>
+<li>Terraform reaches far beyond AWS through providers. The CDK focuses on AWS, with high-level constructs that wire permissions and defaults.</li>
+<li>Resource identity is where they differ most: a Terraform address lives in state and moves with <code>moved</code> blocks, while a CDK logical ID comes from the construct path.</li>
+<li>Terraform suits shared, multi-provider infrastructure owned by a platform team. The CDK suits AWS-only application stacks written in the app’s own language.</li>
+</ul>
 <h2 id="What-Is-Terraform"><a href="#What-Is-Terraform" class="headerlink" title="What Is Terraform?"></a>What Is Terraform?</h2><p><a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/intro">Terraform</a> is an infrastructure as code (IaC) tool that HashiCorp first released in 2014. Its core model is <strong>declarative configuration plus state</strong>: you describe resources in HashiCorp Configuration Language (HCL), providers translate them into API calls, and a <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/state">state file</a> records which real object each resource address refers to. <code>terraform plan</code> compares the configuration, the state and the real infrastructure, and <code>terraform apply</code> makes the changes. Thousands of providers cover AWS, Azure, Google Cloud, DNS services, Kubernetes, GitHub and more. Since version 1.6 Terraform uses the Business Source License; the OpenTofu fork remains under MPL 2.0.</p>
 <h2 id="What-Is-AWS-CDK"><a href="#What-Is-AWS-CDK" class="headerlink" title="What Is AWS CDK?"></a>What Is AWS CDK?</h2><p>The <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/home.html">AWS CDK</a> is an open-source framework from AWS, generally available since 2019, with v2 released in late 2021. Its core model is <strong>code that synthesizes CloudFormation</strong>: you compose constructs in TypeScript, JavaScript, Python, Java, C# or Go, <code>cdk synth</code> turns them into CloudFormation templates, and <code>cdk deploy</code> hands those templates to CloudFormation, which tracks the deployed resources in a stack. Higher-level constructs bundle sensible defaults and permissions, so <code>queue.grantConsumeMessages(worker)</code> writes the IAM policy for you.</p>
 <h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
@@ -169,12 +175,13 @@
 
 
       <p>Choose <strong>Terraform</strong> when your infrastructure spans more than AWS (DNS hosting, monitoring SaaS, other clouds), when a platform team wants one declarative language and plan format across everything, or when you already have modules and state in place. Choose the <strong>AWS CDK</strong> when an application team ships AWS-only stacks, wants to write infrastructure in the same language as the app and benefits from high-level constructs that wire permissions and defaults for them.</p>
-<p>Mixed setups are common: a platform team manages shared networking and DNS with Terraform, and application teams deploy their queues and workers with CDK, passing values between them as outputs. Whichever you pick, try the rename on a disposable queue with a test message in it. If you can explain the preview and still receive that message afterwards, you understand the tool well enough to trust it. For more, see the <a href="/handbook/cheat-sheets/terraform/">Terraform cheat sheet</a>, <a href="/handbook/snippets/terraform-examples/">Terraform examples</a> and <a href="/2021/07/13/iac-tools-terraform-vs-pulumi/">an earlier comparison of Terraform and Pulumi</a> (in Chinese).</p>
+<p>Mixed setups are common: a platform team manages shared networking and DNS with Terraform, and application teams deploy their queues and workers with CDK, passing values between them as outputs. Whichever you pick, try the rename on a disposable queue with a test message in it. If you can explain the preview and still receive that message afterwards, you understand the tool well enough to trust it. For another angle, see <a href="/2021/07/13/iac-tools-terraform-vs-pulumi/">an earlier comparison of Terraform and Pulumi</a> (in Chinese).</p>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/terraform/">Terraform Cheat Sheet</a> · <a href="/handbook/best-practices/terraform/">Terraform Best Practices</a> · <a href="/handbook/glossary/iac/">IaC</a> · <a href="/handbook/cheat-sheets/aws-services/">AWS Services</a> · <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a> · <a href="/handbook/recipes/configure-multiple-aws-profiles/">Configure Multiple AWS Profiles</a></p>
 <p><a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/state">Terraform state</a> · <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Terraform module refactoring</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/identifiers.html">AWS CDK identifiers</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/cdk/v2/guide/refactor.html">CDK refactoring</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Terraform"><span class="toc-text">What Is Terraform?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-AWS-CDK"><span class="toc-text">What Is AWS CDK?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Terraform"><span class="toc-text">Terraform</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#AWS-CDK-Python"><span class="toc-text">AWS CDK (Python)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Renaming-the-Queue"><span class="toc-text">Renaming the Queue</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Terraform"><span class="toc-text">What Is Terraform?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-AWS-CDK"><span class="toc-text">What Is AWS CDK?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Terraform"><span class="toc-text">Terraform</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#AWS-CDK-Python"><span class="toc-text">AWS CDK (Python)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Renaming-the-Queue"><span class="toc-text">Renaming the Queue</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

@@ -1,0 +1,283 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>502 and 504 Errors From a Load Balancer | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Work out whether a 502 or 504 came from the load balancer or the backend, read ALB access logs and NGINX error logs, and fix keep-alive mismatches, unhealthy targets and draining problems.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="502 and 504 Errors From a Load Balancer">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/load-balancer-502-504/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Work out whether a 502 or 504 came from the load balancer or the backend, read ALB access logs and NGINX error logs, and fix keep-alive mismatches, unhealthy targets and draining problems.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.645Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>502 and 504 Errors From a Load Balancer</h1>
+    
+    <div class="meta">Networking &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>During a busy match day, the mobile app for a sports league starts showing “Something went wrong”. The dashboard for <code>scores-api</code>, a Node.js service behind an AWS Application Load Balancer (ALB), shows a small but steady rate of 502s, plus a burst of 504s every time a deployment runs. The application logs show no errors at all. How can the backend be fine while clients get errors?</p>
+<p>Because the load balancer generated those responses itself. Let’s find out which side closed or timed out, and why.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Who sent the error?
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Read LB logs
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Compare timeouts
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Check targets and deploys
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><strong>502 Bad Gateway</strong>: the proxy got a broken answer from the backend, such as a reset connection, a closed connection mid-request or a malformed response.</li>
+<li><strong>504 Gateway Timeout</strong>: the proxy got no answer in time, either because it couldn’t connect or because the backend didn’t respond before the timeout.</li>
+<li>A backend whose keep-alive timeout is <strong>shorter</strong> than the load balancer’s idle timeout causes occasional 502s: the backend closes an idle connection just as the load balancer reuses it.</li>
+<li>Separate errors generated by the load balancer from errors returned by your application before you change anything.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command or source</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Who generated the 5xx</td>
+<td><code>HTTPCode_ELB_5XX_Count</code> vs <code>HTTPCode_Target_5XX_Count</code></td>
+<td>Load balancer or application</td>
+</tr>
+<tr>
+<td>Per-request detail</td>
+<td>ALB access logs: <code>elb_status_code</code>, <code>target_status_code</code>, timings</td>
+<td>Whether the target answered at all</td>
+</tr>
+<tr>
+<td>Idle timeout</td>
+<td><code>aws elbv2 describe-load-balancer-attributes</code></td>
+<td>The value backends must outlast</td>
+</tr>
+<tr>
+<td>Target health</td>
+<td><code>aws elbv2 describe-target-health</code></td>
+<td>Unhealthy or draining targets</td>
+</tr>
+<tr>
+<td>NGINX side</td>
+<td><code>error.log</code> messages for <code>upstream</code></td>
+<td>Reset, refused or timed-out upstream</td>
+</tr>
+<tr>
+<td>Backend keep-alive</td>
+<td>Server config (<code>server.keepAliveTimeout</code> in Node.js)</td>
+<td>Whether it’s shorter than the idle timeout</td>
+</tr>
+</tbody></table>
+<h2 id="1-Find-Out-Who-Sent-the-Error"><a href="#1-Find-Out-Who-Sent-the-Error" class="headerlink" title="1. Find Out Who Sent the Error"></a>1. Find Out Who Sent the Error</h2><p>In CloudWatch, compare <code>HTTPCode_ELB_5XX_Count</code> with <code>HTTPCode_Target_5XX_Count</code>. <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html">The ALB documentation</a> separates the two: the first counts errors the load balancer generated, the second counts error responses your targets returned and the ALB passed through. If only the target count rises, this is an application bug and you should read your application logs. In our case, it’s the ELB count.</p>
+<h2 id="2-Read-the-Access-Logs"><a href="#2-Read-the-Access-Logs" class="headerlink" title="2. Read the Access Logs"></a>2. Read the Access Logs</h2><p>Turn on <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html">ALB access logs</a> if they aren’t already on; they’re written to S3 and are easy to query with Athena. For each failed request, look at these fields:</p>
+<ul>
+<li><code>elb_status_code</code>: what the client received.</li>
+<li><code>target_status_code</code>: what the target returned. It’s <code>-</code> if no connection was made or the target never sent a response.</li>
+<li><code>request_processing_time</code>, <code>target_processing_time</code>, <code>response_processing_time</code>: each is <code>-1</code> when the ALB couldn’t dispatch the request or didn’t get a response, for example when the target closed the connection before the idle timeout.</li>
+<li><code>target:port</code>: which target handled the request.</li>
+<li><code>request_creation_time</code> and <code>time</code>: when the request arrived and when the response was sent.</li>
+</ul>
+<p>These patterns are worth learning:</p>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Likely meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>502</code>, <code>target_status_code</code> is <code>-</code>, timings <code>-1</code>, spread across all targets</td>
+<td>The target closed or reset a connection; often a keep-alive mismatch</td>
+</tr>
+<tr>
+<td><code>502</code> or <code>504</code> only on targets that were just deregistered</td>
+<td>Requests cut off by draining during a deployment</td>
+</tr>
+<tr>
+<td><code>504</code> about the idle timeout after <code>request_creation_time</code></td>
+<td>The target accepted the request but didn’t respond in time</td>
+</tr>
+<tr>
+<td><code>504</code> about 10 seconds after arrival, <code>target_status_code</code> <code>-</code></td>
+<td>The ALB couldn’t connect to the target</td>
+</tr>
+</tbody></table>
+<p>The 10-second figure is the ALB’s target connection timeout, as listed under HTTP 504 in the troubleshooting guide.</p>
+<p><strong>NGINX or an NGINX-based Ingress controller</strong> logs the reason in its error log. Typical messages are:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">connect() failed (111: Connection refused) while connecting to upstream</span><br><span class="line">upstream prematurely closed connection while reading response header from upstream</span><br><span class="line">upstream timed out (110: Connection timed out) while reading response header from upstream</span><br></pre></td></tr></table></figure>
+
+<p>The first two produce a 502; the last produces a 504 after <a target="_blank" rel="noopener" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout"><code>proxy_read_timeout</code></a>, which defaults to 60 seconds.</p>
+<h2 id="3-Compare-the-Timeouts"><a href="#3-Compare-the-Timeouts" class="headerlink" title="3. Compare the Timeouts"></a>3. Compare the Timeouts</h2><p>Write down every timeout on the path from the client to the database. Start with the load balancer:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">aws elbv2 describe-load-balancer-attributes \</span><br><span class="line">  --load-balancer-arn <span class="string">&quot;<span class="variable">$ALB_ARN</span>&quot;</span> \</span><br><span class="line">  --query <span class="string">&quot;Attributes[?Key==&#x27;idle_timeout.timeout_seconds&#x27;]&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>The ALB’s <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html#connection-idle-timeout">connection idle timeout defaults to 60 seconds</a>. AWS recommends setting the application’s idle timeout <strong>larger</strong> than the load balancer’s. Otherwise the backend can close an idle connection just as the ALB sends a new request on it, and the client gets a 502. That’s the steady trickle of 502s on a busy day: lots of connection reuse, and each closed connection catches one request.</p>
+<p>In Node.js, set the keep-alive timeout explicitly instead of relying on the default for your version:</p>
+<figure class="highlight javascript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> http = <span class="built_in">require</span>(<span class="string">&#x27;node:http&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> server = http.<span class="title function_">createServer</span>(app);</span><br><span class="line">server.<span class="property">keepAliveTimeout</span> = <span class="number">65_000</span>; <span class="comment">// longer than the ALB idle timeout of 60 s</span></span><br><span class="line">server.<span class="title function_">listen</span>(<span class="number">8080</span>);</span><br></pre></td></tr></table></figure>
+
+<p>The 504s point the other way. If one endpoint (say, season statistics) can take longer than 60 seconds, the ALB gives up before the target answers. Make that work faster, run it asynchronously, or raise the idle timeout deliberately, and then raise the backend timeouts above it to match.</p>
+<h2 id="4-Check-Target-Health-and-Deployments"><a href="#4-Check-Target-Health-and-Deployments" class="headerlink" title="4. Check Target Health and Deployments"></a>4. Check Target Health and Deployments</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">aws elbv2 describe-target-health --target-group-arn <span class="string">&quot;<span class="variable">$TG_ARN</span>&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>Targets in <code>unhealthy</code> state point to a failing health check, a security group that blocks the load balancer, or a crashed process. Targets in <code>draining</code> state are being deregistered. During draining, the ALB stops sending new requests, and in-flight requests get until the <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html">deregistration delay (300 seconds by default)</a> to finish. If the process exits before that, for example because the container stops on <code>SIGTERM</code> straight away, in-flight requests fail. The application should stop accepting new connections, finish current requests, and only then exit.</p>
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Backend keep-alive shorter than LB idle timeout</td>
+<td>Random 502s, target <code>-</code>, timings <code>-1</code>, all targets</td>
+<td>Make backend keep-alive longer than the idle timeout</td>
+</tr>
+<tr>
+<td>Slow endpoint</td>
+<td>504s about one idle timeout after arrival on specific paths</td>
+<td>Speed it up, make it async, or raise timeouts end to end</td>
+</tr>
+<tr>
+<td>Target unreachable</td>
+<td>504 after ~10 s; target <code>-</code>; NACL or security group changes</td>
+<td>Allow LB-to-target traffic, including ephemeral ports</td>
+</tr>
+<tr>
+<td>Process crash or OOM kill</td>
+<td>502s on one target; restarts in the platform</td>
+<td>Fix the crash; see the CPU and memory playbooks</td>
+</tr>
+<tr>
+<td>Shutdown faster than draining</td>
+<td>Errors only during deploys, on deregistering targets</td>
+<td>Graceful shutdown; align deregistration delay and grace period</td>
+</tr>
+<tr>
+<td>No healthy targets</td>
+<td>503s, all targets unhealthy</td>
+<td>Fix the health check path, port or dependency</td>
+</tr>
+</tbody></table>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><p>After the change, <code>HTTPCode_ELB_5XX_Count</code> should drop to near zero during normal traffic, and a test deployment should pass without a 504 burst. Query the access logs for the same patterns again: the <code>-1</code> timing rows should disappear.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Alert on <code>HTTPCode_ELB_5XX_Count</code> separately from target errors, so proxy-level failures aren’t hidden in the overall error rate.</li>
+<li>Document every timeout in the request path: the client should wait longer than the load balancer, the load balancer longer than the backend’s own request timeout, and the backend’s keep-alive should outlast the load balancer’s idle timeout.</li>
+<li>Test graceful shutdown in staging by deploying under load.</li>
+<li>Keep access logs enabled; you can’t analyze the requests you didn’t log.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/networking/">Networking Cheat Sheet</a> · <a href="/handbook/concepts/tcp-handshake/">TCP Handshake</a> · <a href="/handbook/best-practices/resilience/">Resilience</a> · <a href="/handbook/recipes/kubernetes-crashloopbackoff-pending-pods/">Kubernetes CrashLoopBackOff and Pending Pods</a> · <a href="/handbook/recipes/tls-certificate-errors/">TLS Certificate Errors</a> · <a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a></p>
+<p><a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html">AWS: Troubleshoot your Application Load Balancers</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html">AWS: ALB access logs</a> · <a target="_blank" rel="noopener" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html">NGINX: ngx_http_proxy_module</a> · <a target="_blank" rel="noopener" href="https://nodejs.org/api/http.html">Node.js: HTTP</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Find-Out-Who-Sent-the-Error"><span class="toc-text">1. Find Out Who Sent the Error</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Read-the-Access-Logs"><span class="toc-text">2. Read the Access Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Compare-the-Timeouts"><span class="toc-text">3. Compare the Timeouts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Check-Target-Health-and-Deployments"><span class="toc-text">4. Check Target Health and Deployments</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

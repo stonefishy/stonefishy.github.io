@@ -1,0 +1,120 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KV Cache | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how the KV cache speeds up LLM text generation and why it dominates GPU memory in serving.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KV Cache">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/glossary/kv-cache/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how the KV cache speeds up LLM text generation and why it dominates GPU memory in serving.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.643Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/glossary/">Glossary</a>
+    <h1>KV Cache</h1>
+    <p class="subtitle">Key-Value Cache</p>
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose glossary">
+      <p><strong>Key-Value Cache (KV cache)</strong> is the store of attention keys and values that a Transformer computes for earlier tokens and reuses while it generates the next ones.</p>
+<p>In <a href="/handbook/concepts/transformer-and-attention/">attention</a>, each new token’s query is compared with the keys of all earlier tokens, and their values are blended into the result. An <a href="/handbook/glossary/llm/">LLM</a> generates one token at a time, and the keys and values of earlier tokens don’t change. Without a cache, every step would recompute them for the whole sequence. With one, each step computes K and V only for the new token, appends them, and reads the rest from memory.</p>
+<p>That turns a compute problem into a memory problem. The cache grows linearly with sequence length and with the number of concurrent requests. Its size per token is roughly <code>2 (K and V) x layers x KV heads x head dimension x bytes per value</code>. This is why long contexts and big batches run out of GPU memory, and why serving systems work hard on it. <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2309.06180">vLLM’s PagedAttention</a> allocates the cache in fixed-size blocks to reduce fragmentation, and models with grouped-query attention use fewer KV heads to shrink it.</p>
+<p>The KV cache is per request and lives only during inference. Don’t confuse it with prompt caching offered by APIs, which reuses the cache for a shared prompt prefix across requests.</p>
+
+      
+      
+      <h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>A code-review assistant runs a model with 32 layers and 32 attention heads of dimension 128, storing the cache in 16-bit floats:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">layers, kv_heads, head_dim, bytes_per_value = <span class="number">32</span>, <span class="number">32</span>, <span class="number">128</span>, <span class="number">2</span></span><br><span class="line">per_token = <span class="number">2</span> * layers * kv_heads * head_dim * bytes_per_value</span><br><span class="line"><span class="built_in">print</span>(per_token, per_token * <span class="number">4096</span> / <span class="number">2</span>**<span class="number">30</span>)</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">524288 2.0</span><br></pre></td></tr></table></figure>
+
+<p>That’s 512 KiB per token, so one 4,096-token request needs 2 GiB of cache. Ten such requests in a batch need 20 GiB before counting the model weights.</p>
+<h2 id="Related"><a href="#Related" class="headerlink" title="Related"></a>Related</h2><ul>
+<li><a href="/handbook/concepts/transformer-and-attention/">Transformer and Attention</a></li>
+<li><a href="/handbook/cheat-sheets/ai-llm/">AI and LLM Cheat Sheet</a></li>
+<li><a href="/handbook/glossary/llm/">LLM</a></li>
+<li><a href="/handbook/glossary/moe/">MoE</a></li>
+<li><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2309.06180">Efficient Memory Management for LLM Serving with PagedAttention</a></li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Related"><span class="toc-text">Related</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

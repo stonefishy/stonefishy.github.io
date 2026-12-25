@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
 <meta property="og:description" content="Eight secure-coding practices for web APIs, covering object-level authorization, input validation, injection, mass assignment, secrets, password and token handling, rate limiting and safe error handli">
 <meta property="og:locale" content="en_US">
-<meta property="article:published_time" content="2026-12-25T08:39:52.763Z">
+<meta property="article:published_time" content="2026-12-25T10:36:51.629Z">
 <meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
-<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
 <body>
   <header class="bar">
     <nav aria-label="Main">
@@ -129,10 +129,10 @@
 <p>✅ <strong>Good:</strong> load the record, then check the relationship before returning it.</p>
 <figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">get_submission</span>(<span class="params">caller, submission_id</span>):</span><br><span class="line">    submission = repo.find_submission(submission_id)</span><br><span class="line">    allowed = submission <span class="keyword">and</span> (</span><br><span class="line">        submission.student_id == caller.user_id</span><br><span class="line">        <span class="keyword">or</span> submission.course_id <span class="keyword">in</span> caller.instructor_course_ids</span><br><span class="line">    )</span><br><span class="line">    <span class="keyword">if</span> <span class="keyword">not</span> allowed:</span><br><span class="line">        <span class="keyword">raise</span> NotFound()</span><br><span class="line">    <span class="keyword">return</span> submission</span><br></pre></td></tr></table></figure>
 
-<p>❌ <strong>Bad:</strong> <code>GET /submissions/&#123;id&#125;</code> that only checks the token is valid. A student changes the ID in the URL and reads a classmate’s essay.</p>
+<p>❌ <strong>Bad:</strong> <code>GET /submissions/{id}</code> that only checks the token is valid. A student changes the ID in the URL and reads a classmate’s essay.</p>
 <p>Returning <code>404</code> instead of <code>403</code> stops callers from discovering which IDs exist. Put the check in one shared function or policy layer, and write a test where student A requests student B’s submission.</p>
 <h2 id="2-Validate-Input-Against-an-Allowlist"><a href="#2-Validate-Input-Against-an-Allowlist" class="headerlink" title="2. Validate Input Against an Allowlist"></a>2. Validate Input Against an Allowlist</h2><p>Decide what valid input looks like and reject everything else, as early as possible. Describing what’s allowed is far more reliable than trying to list everything that’s dangerous.</p>
-<p>✅ <strong>Good:</strong> a schema for the enrolment request: <code>course_id</code> matches <code>^crs-[0-9]&#123;6&#125;$</code>, <code>coupon</code> is at most 20 characters, <code>seats</code> is an integer from 1 to 50. Reject unknown fields and oversized bodies before your handler runs.</p>
+<p>✅ <strong>Good:</strong> a schema for the enrolment request: <code>course_id</code> matches <code>^crs-[0-9]{6}$</code>, <code>coupon</code> is at most 20 characters, <code>seats</code> is an integer from 1 to 50. Reject unknown fields and oversized bodies before your handler runs.</p>
 <p>❌ <strong>Bad:</strong> stripping <code>&lt;script&gt;</code> from strings and passing the rest through. Attackers have endless encodings; your blocklist has a few.</p>
 <p>Validation is about shape. It doesn’t make text safe for every destination, which is why the next rule still applies. See the <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html">OWASP Input Validation Cheat Sheet</a>.</p>
 <h2 id="3-Keep-Data-Out-of-the-Code-Path"><a href="#3-Keep-Data-Out-of-the-Code-Path" class="headerlink" title="3. Keep Data Out of the Code Path"></a>3. Keep Data Out of the Code Path</h2><p>Injection happens when input is pasted into something that gets interpreted: SQL, a shell command, HTML, an LDAP filter or a template. Use APIs that keep data and code separate.</p>
@@ -169,7 +169,7 @@
 <p>✅ <strong>Good:</strong> if the policy service is unreachable, the authorization check returns “deny”. The client gets a generic problem response with a correlation ID; the stack trace goes to your logs.</p>
 <figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;https://learn.example/problems/internal&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;title&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Something went wrong&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;status&quot;</span><span class="punctuation">:</span> <span class="number">500</span><span class="punctuation">,</span> <span class="attr">&quot;instance&quot;</span><span class="punctuation">:</span> <span class="string">&quot;req-7f3a&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
 
-<p>❌ <strong>Bad:</strong> <code>catch (Exception e) &#123; return true; &#125;</code> around an authorization check, or a login form that says “no account with that email” for one input and “wrong password” for another.</p>
+<p>❌ <strong>Bad:</strong> <code>catch (Exception e) { return true; }</code> around an authorization check, or a login form that says “no account with that email” for one input and “wrong password” for another.</p>
 <p>Different messages for unknown users and wrong passwords let anyone check who has an account. Mishandling exceptional conditions is new to the <a target="_blank" rel="noopener" href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a> for exactly these reasons.</p>
 <p>Try it on your own API: log in as a student and replay an instructor’s request with your token. Every attempt should return <code>404</code> or <code>403</code>, and your security logs should show it. The <a href="/handbook/cheat-sheets/security/">Security cheat sheet</a> summarizes the attacks behind these rules, and the <a href="/handbook/best-practices/rest-api-design-guidelines/">REST API Design Guidelines</a> cover the rest of the contract.</p>
 <p><a target="_blank" rel="noopener" href="https://owasp.org/API-Security/editions/2023/en/0x11-t10/">OWASP API Security Top 10</a> · <a target="_blank" rel="noopener" href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a> · <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/">OWASP Cheat Sheet Series</a> · <a target="_blank" rel="noopener" href="https://owasp.org/www-project-application-security-verification-standard/">OWASP ASVS</a></p>

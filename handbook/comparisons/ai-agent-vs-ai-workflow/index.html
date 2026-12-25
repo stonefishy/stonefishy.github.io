@@ -13,7 +13,7 @@
 <meta property="og:description" content="Compare AI agents and AI workflows on control, predictability, cost and testing, then review the same travel expense claims with each and decide where the model should choose the next step.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/ai-agent-vs-workflow-expense.svg">
-<meta property="article:published_time" content="2026-12-25T08:39:52.766Z">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
 <meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
@@ -34,7 +34,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
-<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
 <body>
   <header class="bar">
     <nav aria-label="Main">
@@ -75,6 +75,13 @@
     <div class="prose comparisons">
       <p>A finance team reviews hundreds of travel expense claims a week. Most are routine: a train ticket, a hotel invoice, a dinner under the meal limit. A few are odd. A hotel bill in another currency for a night that isn’t in the trip dates, or two taxi receipts with the same amount on the same evening.</p>
 <p>A large language model (LLM) can help with both kinds. The question is how much control to give it. Should your code decide every step, or should the model decide what to check next? Let’s look at what an AI workflow and an AI agent are, compare them, and review the same claims both ways.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>In an AI workflow, your code fixes the steps and branches, and the model fills in individual steps such as extraction or summarizing.</li>
+<li>In an AI agent, the model picks the next tool call in a loop, within the tools, permissions, budgets and stop rules you set.</li>
+<li>Calling tools doesn’t make a system an agent. What matters is whether your code or the model decides what happens next.</li>
+<li>Workflows are cheaper, predictable and unit-testable. Agents can follow evidence nobody planned for, but cost and paths vary, so you evaluate them on outcomes over many runs.</li>
+<li>A common design is to run the workflow on every item, send only the exceptions to an agent, and leave final decisions with people.</li>
+</ul>
 <h2 id="What-Is-an-AI-Workflow"><a href="#What-Is-an-AI-Workflow" class="headerlink" title="What Is an AI Workflow?"></a>What Is an AI Workflow?</h2><p>An AI workflow is a system where <strong>your code defines the path</strong> and the LLM performs individual steps along it. <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/building-effective-agents">Anthropic’s guide to building effective agents</a> describes workflows as systems where LLMs and tools are orchestrated through predefined code paths. Common patterns include prompt chaining, routing, parallel calls and evaluator loops. The model might extract fields from a receipt or draft a summary, but the order of steps, the branches and the stopping point are all in your code. That makes a workflow predictable, cheap to run and easy to test step by step.</p>
 <h2 id="What-Is-an-AI-Agent"><a href="#What-Is-an-AI-Agent" class="headerlink" title="What Is an AI Agent?"></a>What Is an AI Agent?</h2><p>An AI agent is a system where <strong>the model directs its own process</strong>: it receives a goal, a set of tools and some limits, then runs a loop. The model <strong>decides</strong> on an action, the harness <strong>acts</strong> by calling the tool, the model <strong>observes</strong> the result, and it <strong>repeats</strong> until it reaches an answer or hits a stop rule such as a step or cost limit. Tool use alone doesn’t make something an agent; a workflow can call tools too. Anthropic calls both <em>agentic systems</em>: the difference is where control lives, in your code or in the model. The same tools, for example from an <a href="/handbook/concepts/mcp-architecture/">MCP</a> server, work in either design; an agent just needs more guardrails around them: an allowed tool list, read-only permissions by default, a step budget and an escalation path to a person.</p>
 <h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
@@ -165,11 +172,12 @@
 
       <p>Choose an <strong>AI workflow</strong> when the decision rules are known and the steps are the same for most items, as with extracting receipt fields and applying the expense policy. Choose an <strong>AI agent</strong> when the evidence path varies from case to case and a person would otherwise spend time following links, as with explaining unusual claims.</p>
 <p>In practice, combine them: let the workflow handle every claim and route only the exceptions to the agent. Before switching it on, run both on last quarter’s claims that you didn’t use while writing the prompts, with the same model and permissions. Compare reviewer time, cost per claim and unsupported statements. If the agent rarely changes the outcome, keep the workflow. If it keeps following the same path, such as always checking the itinerary for date findings, promote that step into the workflow and save the agent for what’s left. Keep <strong>Approve</strong> and <strong>Reject</strong> with people in both paths. For a longer walkthrough of combining the two, see <a href="/2026/02/11/ai-agent-vs-ai-workflow/">AI Agent vs. AI Workflow: What to Build and When</a>.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/agent-harness/">Agent Harness</a> · <a href="/handbook/concepts/context-engineering/">Context Engineering</a> · <a href="/handbook/concepts/prompt-injection/">Prompt Injection</a> · <a href="/handbook/comparisons/skills-vs-mcp-vs-tools/">Skills vs MCP vs Tools</a> · <a href="/handbook/cheat-sheets/ai-llm/">AI and LLMs</a> · <a href="/handbook/best-practices/ai-assisted-development-guidelines/">AI-Assisted Development Guidelines</a></p>
 <p><a target="_blank" rel="noopener" href="https://www.anthropic.com/research/building-effective-agents">Anthropic: Building effective agents</a> · <a target="_blank" rel="noopener" href="https://platform.openai.com/docs/guides/evaluation-best-practices">OpenAI evaluation best practices</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-AI-Workflow"><span class="toc-text">What Is an AI Workflow?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-AI-Agent"><span class="toc-text">What Is an AI Agent?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#AI-Workflow"><span class="toc-text">AI Workflow</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#AI-Agent"><span class="toc-text">AI Agent</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-AI-Workflow"><span class="toc-text">What Is an AI Workflow?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-AI-Agent"><span class="toc-text">What Is an AI Agent?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#AI-Workflow"><span class="toc-text">AI Workflow</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#AI-Agent"><span class="toc-text">AI Agent</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

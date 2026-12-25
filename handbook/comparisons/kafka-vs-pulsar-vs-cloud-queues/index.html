@@ -1,0 +1,218 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kafka vs Pulsar vs Cloud Queues | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare Apache Kafka 4.x, Apache Pulsar and managed cloud queues such as Amazon SQS&#x2F;SNS, Google Pub&#x2F;Sub and Azure Service Bus on ordering, retention and replay, throughput, operations and cost, using">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kafka vs Pulsar vs Cloud Queues">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/kafka-vs-pulsar-vs-cloud-queues/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare Apache Kafka 4.x, Apache Pulsar and managed cloud queues such as Amazon SQS&#x2F;SNS, Google Pub&#x2F;Sub and Azure Service Bus on ordering, retention and replay, throughput, operations and cost, using">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Kafka vs Pulsar vs Cloud Queues</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>An online multiplayer game finishes thousands of matches a minute. Each <code>MatchFinished</code> event must update the player’s rating and the leaderboards, feed the anti-cheat service, and land in the analytics warehouse. Ratings must be applied <strong>in order per player</strong>, and when the anti-cheat team ships a new detection model, they want to rerun it over the last week of matches.</p>
+<p>Apache Kafka, Apache Pulsar and managed cloud queues can all carry these events. They differ in what they keep, who runs them, and how far back you can go. Let’s look at each option and then wire up the same match feed three ways.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><strong>Kafka</strong> is a partitioned, replicated log. Consumers track offsets, so many teams read the same events and replay them within retention. Kafka 4.x runs without ZooKeeper.</li>
+<li><strong>Pulsar</strong> separates stateless brokers from storage in Apache BookKeeper, with tenants and namespaces built in and tiered storage to object stores.</li>
+<li><strong>Cloud queues</strong> (Amazon SQS&#x2F;SNS, Google Pub&#x2F;Sub, Azure Service Bus) remove the cluster from your on-call rota, but retention and replay are limited and ordering is opt-in.</li>
+<li>Ordering is always <strong>per key</strong>: a Kafka partition, a Pulsar key, an SQS message group, a Pub&#x2F;Sub ordering key or a Service Bus session.</li>
+</ul>
+<h2 id="What-Is-Kafka"><a href="#What-Is-Kafka" class="headerlink" title="What Is Kafka?"></a>What Is Kafka?</h2><p><a target="_blank" rel="noopener" href="https://kafka.apache.org/documentation/#design">Apache Kafka</a> is a distributed event streaming platform, created at LinkedIn and open-sourced in 2011. Its core model is a topic split into partitions, each an append-only log replicated across brokers. Producers choose a partition by key, and each consumer group commits its own offset, so reading doesn’t delete anything; time- or size-based retention, or compaction by key, does. Since 4.0, Kafka runs only in KRaft mode with no ZooKeeper, 4.2 made <a target="_blank" rel="noopener" href="https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/">share groups</a> (queue-style consumption) production-ready, and tiered storage can move older segments to object storage. The latest release at the time of writing is <a target="_blank" rel="noopener" href="https://kafka.apache.org/community/downloads/">4.4.0</a> (October 2026).</p>
+<h2 id="What-Is-Pulsar"><a href="#What-Is-Pulsar" class="headerlink" title="What Is Pulsar?"></a>What Is Pulsar?</h2><p><a target="_blank" rel="noopener" href="https://pulsar.apache.org/docs/next/concepts-architecture-overview/">Apache Pulsar</a> started at Yahoo and became an Apache top-level project in 2018. Its core model splits serving from storage: <strong>brokers</strong> handle producers and consumers but hold no durable state, <strong>bookies</strong> in an Apache BookKeeper cluster store the log segments, and a metadata store (Oxia or ZooKeeper) coordinates the cluster. Topics live in <code>tenant/namespace/topic</code>, so quotas, retention and authorization are set per tenant or namespace. Subscriptions can be exclusive, failover, shared or key-shared, which gives you both streaming and queue behaviour, and <a target="_blank" rel="noopener" href="https://pulsar.apache.org/docs/next/tiered-storage-overview/">tiered storage</a> offloads sealed segments to S3, GCS or Azure Blob Storage while consumers keep reading them transparently. Pulsar 5.0 was released in October 2026.</p>
+<h2 id="What-Are-Cloud-Queues"><a href="#What-Are-Cloud-Queues" class="headerlink" title="What Are Cloud Queues?"></a>What Are Cloud Queues?</h2><p>Cloud queues are managed messaging services you consume through an API, with no brokers to size or patch. <strong>Amazon SQS</strong> offers standard queues with best-effort ordering and <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fifo-queues.html">FIFO queues</a> that order by message group; Amazon SNS fans one message out to several queues. <strong>Google Cloud Pub&#x2F;Sub</strong> delivers topic messages to subscriptions, with ordering keys and seek to a timestamp or snapshot. <strong>Azure Service Bus</strong> provides queues and topics with dead-lettering, transactions and <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/service-bus-messaging/message-sessions">sessions</a> for FIFO processing. Most of them remove a message once it is acknowledged; SQS keeps an unconsumed message for at most <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html">14 days</a>.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Kafka</th>
+<th>Pulsar</th>
+<th>Cloud queues</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Core model</td>
+<td>Partitioned log with consumer offsets</td>
+<td>Topics on BookKeeper ledgers with subscriptions and cursors</td>
+<td>Managed queues and pub&#x2F;sub topics with per-message acknowledgement</td>
+</tr>
+<tr>
+<td>Ordering</td>
+<td>Per partition, chosen by key</td>
+<td>Per partition; per key with Key_Shared subscriptions</td>
+<td>Opt-in: SQS FIFO message groups, Pub&#x2F;Sub ordering keys, Service Bus sessions</td>
+</tr>
+<tr>
+<td>Retention and replay</td>
+<td>Days to forever; tiered storage; reset offsets to replay</td>
+<td>Namespace retention policies; tiered storage; reset cursors</td>
+<td>Short windows; Pub&#x2F;Sub seek covers its retention window, SQS and Service Bus don’t replay acknowledged messages</td>
+</tr>
+<tr>
+<td>Throughput</td>
+<td>Very high; scale by adding partitions and brokers</td>
+<td>Very high; scale brokers and bookies separately</td>
+<td>Scales automatically; FIFO modes have lower per-group or per-queue limits</td>
+</tr>
+<tr>
+<td>Multi-tenancy</td>
+<td>Topics, ACLs and quotas; tenants are a convention</td>
+<td>Tenants and namespaces built in</td>
+<td>One queue or topic per use case, isolated by cloud accounts and IAM</td>
+</tr>
+<tr>
+<td>Operations burden</td>
+<td>Brokers and KRaft controllers, or a managed service (MSK, Confluent Cloud, Event Hubs Kafka API)</td>
+<td>Brokers, bookies and the metadata store, or a managed service</td>
+<td>None for infrastructure; you manage quotas, IAM and dead-letter queues</td>
+</tr>
+<tr>
+<td>Cost model</td>
+<td>Provisioned brokers and storage</td>
+<td>Provisioned brokers, bookies and storage</td>
+<td>Per request or per throughput unit; cheap at low volume, grows with traffic</td>
+</tr>
+</tbody></table>
+<p>Retention is the row that decides our replay requirement. Kafka and Pulsar keep events after they are consumed; most cloud queues don’t.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>deliver each <code>MatchFinished</code> event, keyed by player, to the rating, anti-cheat and analytics services, in order per player, and let anti-cheat replay the last 7 days.</strong></p>
+<h3 id="Kafka-One-Topic-Three-Consumer-Groups"><a href="#Kafka-One-Topic-Three-Consumer-Groups" class="headerlink" title="Kafka: One Topic, Three Consumer Groups"></a>Kafka: One Topic, Three Consumer Groups</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">kafka-topics.sh --bootstrap-server broker1:9092 --create \</span><br><span class="line">  --topic match-finished --partitions 48 --replication-factor 3 \</span><br><span class="line">  --config retention.ms=604800000 --config min.insync.replicas=2</span><br></pre></td></tr></table></figure>
+
+<p>The producer uses <code>player_id</code> as the key, so all events for player 8812 go to one partition, in order. Rating, anti-cheat and analytics each use their own consumer group. To replay, anti-cheat resets its group to a timestamp:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kafka-consumer-groups.sh --bootstrap-server broker1:9092 --group anti-cheat \</span><br><span class="line">  --topic match-finished --reset-offsets --to-datetime 2026-12-18T00:00:00.000 --execute</span><br></pre></td></tr></table></figure>
+
+<h3 id="Pulsar-A-Namespace-per-Game-Key-Shared-Consumers"><a href="#Pulsar-A-Namespace-per-Game-Key-Shared-Consumers" class="headerlink" title="Pulsar: A Namespace per Game, Key_Shared Consumers"></a>Pulsar: A Namespace per Game, Key_Shared Consumers</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">pulsar-admin tenants create arena-games</span><br><span class="line">pulsar-admin namespaces create arena-games/matches</span><br><span class="line">pulsar-admin namespaces set-retention arena-games/matches --time 7d --size -1</span><br><span class="line">pulsar-admin namespaces set-offload-threshold arena-games/matches --size 10G</span><br></pre></td></tr></table></figure>
+
+<p>Each service has its own subscription on <code>persistent://arena-games/matches/match-finished</code>. The rating service uses a <strong>Key_Shared</strong> subscription, so it can run many consumers while each player’s events still go to one consumer in order. Retention keeps acknowledged messages for 7 days, older segments move to object storage, and anti-cheat replays by resetting its subscription cursor to a timestamp.</p>
+<h3 id="Cloud-Queues-SNS-FIFO-Fan-Out-to-SQS-FIFO"><a href="#Cloud-Queues-SNS-FIFO-Fan-Out-to-SQS-FIFO" class="headerlink" title="Cloud Queues: SNS FIFO Fan-Out to SQS FIFO"></a>Cloud Queues: SNS FIFO Fan-Out to SQS FIFO</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">aws sns create-topic --name match-finished.fifo \</span><br><span class="line">  --attributes FifoTopic=<span class="literal">true</span>,ContentBasedDeduplication=<span class="literal">true</span></span><br><span class="line"></span><br><span class="line">aws sns publish --topic-arn arn:aws:sns:eu-west-1:123456789012:match-finished.fifo \</span><br><span class="line">  --message file://match-551.json --message-group-id player-8812</span><br></pre></td></tr></table></figure>
+
+<p>Subscribe three SQS FIFO queues, one per service. The message group keeps each player’s events in order. Replay is the gap: once the rating service deletes a message, it’s gone. You’d add an archive, for example a fourth queue drained by a small job that writes every event to S3, and replay from there. On Google Cloud, a Pub&#x2F;Sub topic with ordering keys and topic retention lets anti-cheat seek back instead; on Azure, Service Bus sessions keyed by player give ordering but not replay.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>High-volume replayable log</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Kafka
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Many tenants, long retention</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Pulsar
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Low ops, task delivery</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Cloud queues
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>Kafka</strong> when events are a shared, replayable history: high volume, many consuming teams, stream processing with Kafka Streams or Flink, and the large connector ecosystem. A managed Kafka service removes most of the cluster work.</p>
+<p>Choose <strong>Pulsar</strong> when you serve many tenants or games from one platform, need retention that outgrows local disks, or want streaming and work-queue subscriptions on the same topic. Plan for operating three components, or use a managed offering.</p>
+<p>Choose <strong>cloud queues</strong> when each message is a task, volumes are moderate, and you’d rather pay per request than run brokers. They fit background jobs, notifications and service-to-service commands well, and FIFO modes cover per-key ordering.</p>
+<p>For our game, the 7-day replay points to Kafka or Pulsar. If the team is small and already all-in on one cloud, use its queues for the rating and analytics feeds and keep an S3 archive for anti-cheat replays. Test both paths: kill a consumer mid-batch and replay a day of matches before launch.</p>
+<p><strong>Related:</strong> <a href="/handbook/comparisons/kafka-vs-rabbitmq/">Kafka vs RabbitMQ</a> · <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> · <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/recipes/kafka-consumer-lag/">Kafka Consumer Lag</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a> · <a href="/handbook/cheat-sheets/kafka/">Kafka Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://kafka.apache.org/documentation/#design">Kafka design</a> · <a target="_blank" rel="noopener" href="https://pulsar.apache.org/docs/next/concepts-architecture-overview/">Pulsar architecture</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fifo-queues.html">Amazon SQS FIFO queues</a> · <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/service-bus-messaging/message-sessions">Service Bus sessions</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Kafka"><span class="toc-text">What Is Kafka?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Pulsar"><span class="toc-text">What Is Pulsar?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-Cloud-Queues"><span class="toc-text">What Are Cloud Queues?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Kafka-One-Topic-Three-Consumer-Groups"><span class="toc-text">Kafka: One Topic, Three Consumer Groups</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Pulsar-A-Namespace-per-Game-Key-Shared-Consumers"><span class="toc-text">Pulsar: A Namespace per Game, Key_Shared Consumers</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Cloud-Queues-SNS-FIFO-Fan-Out-to-SQS-FIFO"><span class="toc-text">Cloud Queues: SNS FIFO Fan-Out to SQS FIFO</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

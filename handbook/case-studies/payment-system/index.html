@@ -1,0 +1,367 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Payment System | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn to design a card payment system covering the payment intent state machine, idempotency keys, PSP integration and webhooks, a double-entry ledger, reconciliation, exactly-once effects with an out">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a Payment System">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/payment-system/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn to design a card payment system covering the payment intent state machine, idempotency keys, PSP integration and webhooks, a double-entry ledger, reconciliation, exactly-once effects with an out">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-payment-system.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-payment-system.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a Payment System</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design the payment system for an event ticketing marketplace. Fans buy tickets by card, organizers get paid out after the event, and we keep a fee. Make sure nobody is charged twice and the books always balance.” That’s the prompt. Unlike most systems, the hard part isn’t throughput. It’s correctness when networks time out, webhooks arrive twice and a card network is slow.</p>
+<p>We’ll cover the payment lifecycle, idempotency, integrating a payment service provider (PSP), a double-entry ledger, reconciliation, refunds and how to keep card data out of our systems.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Model each payment as a state machine stored in a relational database, and only allow transitions the machine defines.</li>
+<li>Require an idempotency key on every request that moves money, both from our clients to us and from us to the PSP.</li>
+<li>Record money movements in an append-only, double-entry ledger where every transaction’s debits equal its credits.</li>
+<li>Use a transactional outbox and idempotent consumers so side effects (issuing tickets, ledger postings) happen once in effect, even though messages are delivered at least once.</li>
+<li>Reconcile our ledger against the PSP’s settlement reports daily; treat any mismatch as an incident.</li>
+<li>Never let raw card numbers touch our servers: use the PSP’s hosted fields and keep only tokens.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Create a payment for an order, authorize and capture the card, including 3-D Secure challenges.</li>
+<li>Handle asynchronous outcomes through PSP webhooks.</li>
+<li>Full and partial refunds.</li>
+<li>Record every movement in a ledger: fan payments, platform fees, PSP fees, organizer payables and payouts.</li>
+<li>Daily reconciliation with the PSP and the bank.</li>
+</ul>
+<p>Out of scope: building the PSP or acquiring bank, fraud scoring models, currency conversion and the payout banking integration itself (we produce payout instructions).</p>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Correctness over availability for money movement: a double charge or a lost payment is worse than a failed checkout.</li>
+<li>Strong consistency for payment state and ledger writes; eventual consistency is fine for reporting.</li>
+<li>Checkout API p99 under 500 ms excluding PSP and 3-D Secure time.</li>
+<li>Durability: no acknowledged payment is ever lost (RPO zero for the payment database).</li>
+<li>Full audit trail; data retained for the legally required period.</li>
+</ul>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Payments per day</td>
+<td>2 M ticket orders&#x2F;day</td>
+<td>≈ 23&#x2F;s average</td>
+</tr>
+<tr>
+<td>Peak</td>
+<td>Big on-sale moments at 50× average</td>
+<td>≈ 1,200&#x2F;s</td>
+</tr>
+<tr>
+<td>PSP calls</td>
+<td>About 3 per payment (create, confirm, capture)</td>
+<td>≈ 3,600&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Ledger entries</td>
+<td>About 6 entry lines per payment (payment, fee, settlement)</td>
+<td>12 M lines&#x2F;day</td>
+</tr>
+<tr>
+<td>Ledger storage</td>
+<td>12 M × 200 B × 365</td>
+<td>≈ 0.9 TB&#x2F;year</td>
+</tr>
+<tr>
+<td>Payment rows</td>
+<td>2 M × 1 KB × 365</td>
+<td>≈ 0.7 TB&#x2F;year</td>
+</tr>
+</tbody></table>
+<p>These volumes fit a well-tuned PostgreSQL primary with replicas for a long time. The peak is the design driver: on-sale spikes need a queue in front of fulfillment and protection against PSP rate limits.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><p>The client creates a payment with an idempotency key, then confirms it with a PSP token produced in the browser:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">POST /v1/payments</span><br><span class="line"><span class="attribute">Idempotency-Key</span><span class="punctuation">: </span>7f1c2c7e-4f4b-4c55-9d7e-2b1f0a9c51e2</span><br><span class="line"></span><br><span class="line">&#123; &quot;orderId&quot;: &quot;ord_9134&quot;, &quot;amount&quot;: 12000, &quot;currency&quot;: &quot;EUR&quot; &#125;</span><br><span class="line"></span><br><span class="line">201 Created</span><br><span class="line">&#123; &quot;paymentId&quot;: &quot;pay_01JG9Q...&quot;, &quot;status&quot;: &quot;requires_payment_method&quot; &#125;</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">POST /v1/payments/pay_01JG9Q.../confirm</span><br><span class="line"><span class="attribute">Idempotency-Key</span><span class="punctuation">: </span>4b0c8d55-0f0e-4f43-9d55-61b9a5a2c0de</span><br><span class="line"></span><br><span class="line">&#123; &quot;paymentMethodToken&quot;: &quot;pm_tok_3x...&quot; &#125;</span><br><span class="line"></span><br><span class="line">200 OK</span><br><span class="line">&#123; &quot;status&quot;: &quot;requires_action&quot;, &quot;nextAction&quot;: &#123; &quot;type&quot;: &quot;3ds_redirect&quot;, &quot;url&quot;: &quot;https://...&quot; &#125; &#125;</span><br></pre></td></tr></table></figure>
+
+<p>Amounts are integers in minor units (cents); never use floating point for money.</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Key</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>payments</code></td>
+<td><code>id</code></td>
+<td>order, amount, currency, <code>status</code>, PSP reference, version</td>
+</tr>
+<tr>
+<td><code>payment_events</code></td>
+<td><code>(payment_id, seq)</code></td>
+<td>every state transition with cause (API call, webhook)</td>
+</tr>
+<tr>
+<td><code>idempotency_keys</code></td>
+<td><code>(client_id, key)</code></td>
+<td>request hash, status, stored response, expiry</td>
+</tr>
+<tr>
+<td><code>ledger_transactions</code></td>
+<td><code>id</code>, unique <code>(source_type, source_id)</code></td>
+<td>description, effective date</td>
+</tr>
+<tr>
+<td><code>ledger_entries</code></td>
+<td><code>id</code></td>
+<td>transaction, account, direction (debit or credit), amount, currency</td>
+</tr>
+<tr>
+<td><code>outbox</code></td>
+<td><code>id</code></td>
+<td>event type, payload, published flag</td>
+</tr>
+<tr>
+<td><code>psp_webhooks</code></td>
+<td>unique <code>psp_event_id</code></td>
+<td>raw payload, processed flag</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-payment-system.svg" alt="Payment system architecture where checkout calls the payment service which stores state and an outbox in PostgreSQL and calls the PSP while webhooks and an outbox relay feed the ledger and fulfillment and a reconciliation job compares settlement files with the ledger" style="width:720px;"/></div><span class="image-caption">Payment system architecture where checkout calls the payment service which stores state and an outbox in PostgreSQL and calls the PSP while webhooks and an outbox relay feed the ledger and fulfillment and a reconciliation job compares settlement files with the ledger</span></div>
+
+<p><strong>Follow a payment.</strong> The browser loads the PSP’s hosted card fields, so the card number goes straight to the PSP, which returns a token. Our checkout calls <code>POST /payments</code> and then <code>confirm</code>. The payment service checks the idempotency key, locks the payment row, validates the transition (<code>requires_payment_method</code> → <code>processing</code>), calls the PSP with its own idempotency key derived from the payment ID and attempt, and stores the result. If the bank needs 3-D Secure, the state becomes <code>requires_action</code> and the browser completes the challenge.</p>
+<p><strong>Follow a webhook.</strong> The PSP later sends <code>payment.captured</code> (or <code>failed</code>). The webhook handler verifies the signature, inserts the raw event keyed by the PSP event ID (a duplicate insert means “already seen”), and applies the transition in the same transaction that writes an outbox row <code>PaymentCaptured</code>.</p>
+<p><strong>Follow the effects.</strong> An outbox relay publishes <code>PaymentCaptured</code> to Kafka. The ledger service posts a balanced transaction; the order service issues tickets. Both consumers are idempotent. Every night, a reconciliation job loads the PSP settlement report and the bank statement and matches them against the ledger.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="The-Payment-State-Machine"><a href="#The-Payment-State-Machine" class="headerlink" title="The Payment State Machine"></a>The Payment State Machine</h3><p>A payment moves through a small set of states:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">requires_payment_method → processing → requires_action → processing</span><br><span class="line">processing → authorized → captured → partially_refunded → refunded</span><br><span class="line">processing → failed        authorized → canceled (void)</span><br></pre></td></tr></table></figure>
+
+<p>Each transition is a conditional update, such as <code>UPDATE payments SET status=&#39;captured&#39;, version=version+1 WHERE id=$1 AND status=&#39;authorized&#39; AND version=$2</code>. If zero rows change, someone else won the race, and we reload and decide again. Because a webhook and our own API response can report the same outcome, both paths run the same transition function, and “already in the target state” is a success, not an error.</p>
+<p>The unknown outcome is the case to design for. If the PSP call times out, we don’t know whether the card was charged. Don’t mark the payment failed. Leave it in <code>processing</code>, retry with the same PSP idempotency key or query the PSP by our reference, and let the webhook settle it. A sweeper picks up payments stuck in <code>processing</code> for too long.</p>
+<h3 id="Idempotency-Keys"><a href="#Idempotency-Keys" class="headerlink" title="Idempotency Keys"></a>Idempotency Keys</h3><p>The client sends a unique key per logical operation. On arrival we insert <code>(client_id, key, request_hash, status=&#39;in_progress&#39;)</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>New key</td>
+<td>Process, then store the final response with the key.</td>
+</tr>
+<tr>
+<td>Same key, same request, finished</td>
+<td>Return the stored response; do nothing else.</td>
+</tr>
+<tr>
+<td>Same key, still in progress</td>
+<td><code>409 Conflict</code>; the client retries later.</td>
+</tr>
+<tr>
+<td>Same key, different body</td>
+<td><code>422</code>; the key was reused by mistake.</td>
+</tr>
+</tbody></table>
+<p>We use the same idea toward the PSP. Stripe’s API, for example, stores the result of the first request with a given key and returns it for retries, compares parameters, and removes keys after at least 24 hours, so a retry window must be shorter than the PSP’s retention. See <a href="/handbook/concepts/idempotency/">Idempotency</a>.</p>
+<h3 id="Double-Entry-Ledger"><a href="#Double-Entry-Ledger" class="headerlink" title="Double-Entry Ledger"></a>Double-Entry Ledger</h3><p>Every movement is a transaction with at least two entries, and the sum of debits equals the sum of credits. Entries are never updated or deleted; a correction is a new, reversing transaction. For a €120 ticket with a €6 platform fee:</p>
+<table>
+<thead>
+<tr>
+<th>Account</th>
+<th>Debit</th>
+<th>Credit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PSP receivable</td>
+<td>120.00</td>
+<td></td>
+</tr>
+<tr>
+<td>Organizer payable</td>
+<td></td>
+<td>114.00</td>
+</tr>
+<tr>
+<td>Platform fee revenue</td>
+<td></td>
+<td>6.00</td>
+</tr>
+</tbody></table>
+<p>When the PSP settles €116.40 after its €3.60 fee, a second transaction debits bank cash 116.40 and PSP fees 3.60, and credits PSP receivable 120.00. Balances are sums of entries, so they can always be rebuilt, and the invariant “every transaction sums to zero” is a cheap integrity check.</p>
+<p>The ledger lives in a relational database with serializable or carefully locked transactions, because money moves here and we want strong consistency. A unique constraint on <code>(source_type, source_id)</code> makes postings idempotent: processing <code>PaymentCaptured</code> twice violates the constraint instead of booking the money twice.</p>
+<h3 id="Exactly-Once-Effects-With-an-Outbox"><a href="#Exactly-Once-Effects-With-an-Outbox" class="headerlink" title="Exactly-Once Effects With an Outbox"></a>Exactly-Once Effects With an Outbox</h3><p>Kafka and webhooks deliver at least once. We get exactly-once <em>effects</em> by combining two things. First, the transactional outbox: the state change and the event to publish are written in one database transaction, so we never capture a payment without eventually announcing it, and never announce a capture that didn’t commit. Second, idempotent consumers: each consumer records the event ID (or relies on a natural unique key, as the ledger does) in the same transaction as its effect. See <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> and <a href="/handbook/concepts/distributed-transactions/">Distributed Transactions</a>.</p>
+<p>The alternative, a two-phase commit across the payment database, Kafka and the ledger, couples availability to every participant and isn’t possible with an external PSP anyway.</p>
+<h3 id="Refunds"><a href="#Refunds" class="headerlink" title="Refunds"></a>Refunds</h3><p>A refund is its own object with its own idempotency key and states (<code>pending</code> → <code>succeeded</code> or <code>failed</code>). We check that the sum of refunds can’t exceed the captured amount by locking the payment row while creating the refund. The ledger posts the reverse movement only when the PSP confirms the refund, and the fee treatment (whether the platform fee is returned) is a business rule recorded in the transaction.</p>
+<h3 id="Reconciliation"><a href="#Reconciliation" class="headerlink" title="Reconciliation"></a>Reconciliation</h3><p>Our records, the PSP’s and the bank’s can disagree: a webhook was lost, a payment was captured manually in the PSP dashboard, or a fee changed. A daily job matches the PSP settlement report line by line against ledger transactions by PSP reference, and the bank payout against the expected settlement. Unmatched or mismatched items go to a queue for finance and engineering. Reconciliation is the final safety net that makes the rest of the design trustworthy.</p>
+<h3 id="PCI-DSS-Scope-Reduction"><a href="#PCI-DSS-Scope-Reduction" class="headerlink" title="PCI DSS Scope Reduction"></a>PCI DSS Scope Reduction</h3><p>The PCI DSS applies to systems that store, process or transmit cardholder data, and to systems connected to them. The PCI Security Standards Council notes that encrypting card data is not, on its own, enough to take it out of scope. The practical route is to never receive card numbers: the PSP’s hosted payment page or embedded iframe fields collect the card and return a token, and we store only the token, the last four digits and the brand. A merchant using an embedded PSP form can then be eligible for the shortest self-assessment questionnaire, SAQ A, but it still has obligations, such as protecting the checkout page from malicious scripts and quarterly external vulnerability scans by an approved vendor. Check the current SAQ eligibility criteria with your PSP and assessor rather than assuming.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x</strong> (12,000 payments&#x2F;s at on-sale peaks), the PSP’s rate limit and the payment database become the limits. Queue confirmations during on-sales with a per-event admission control, shard payments by merchant or order ID if one primary isn’t enough, and move ledger reads (balances, reports) to replicas or a separate reporting store fed by CDC. Keep the write path on a synchronously replicated primary so failover loses nothing.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PSP timeout</td>
+<td>Keep <code>processing</code>; retry with the same idempotency key; query status; let webhooks settle.</td>
+</tr>
+<tr>
+<td>PSP outage</td>
+<td>Circuit breaker; show a clear checkout error; optional second PSP for new payments only.</td>
+</tr>
+<tr>
+<td>Duplicate or out-of-order webhooks</td>
+<td>Dedupe by event ID; transitions are conditional and idempotent.</td>
+</tr>
+<tr>
+<td>Outbox relay down</td>
+<td>Events accumulate in the table and publish when it recovers; alert on outbox age.</td>
+</tr>
+<tr>
+<td>Ledger imbalance</td>
+<td>Constraint and periodic check that all transactions sum to zero; halt payouts on failure.</td>
+</tr>
+</tbody></table>
+<p><strong>Monitoring:</strong> authorization success rate by PSP, card brand and issuer country; p99 checkout latency; payments stuck in <code>processing</code>; webhook processing lag; outbox age; reconciliation mismatches (target zero); refund rate. Alert on a drop in success rate, which often signals a PSP or issuer problem before errors do.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Payment store</td>
+<td>PostgreSQL with conditional updates</td>
+<td>NoSQL document store</td>
+<td>Transactions, constraints and strong consistency where money moves.</td>
+</tr>
+<tr>
+<td>Duplicate protection</td>
+<td>Idempotency keys end to end</td>
+<td>Client-side “disable the button”</td>
+<td>Networks retry; only the server can guarantee one effect.</td>
+</tr>
+<tr>
+<td>Accounting</td>
+<td>Append-only double-entry ledger</td>
+<td>Balance columns updated in place</td>
+<td>Auditable, rebuildable and self-checking.</td>
+</tr>
+<tr>
+<td>Cross-system consistency</td>
+<td>Outbox plus idempotent consumers</td>
+<td>Two-phase commit</td>
+<td>Works with external systems and keeps services independent.</td>
+</tr>
+<tr>
+<td>Card data</td>
+<td>PSP hosted fields and tokens</td>
+<td>Collect cards ourselves</td>
+<td>Shrinks PCI DSS scope and risk dramatically.</td>
+</tr>
+<tr>
+<td>Unknown PSP outcome</td>
+<td>Stay in <code>processing</code> and resolve</td>
+<td>Mark failed and let the user retry</td>
+<td>Avoids double charges.</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> · <a href="/handbook/concepts/distributed-transactions/">Distributed Transactions</a> · <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> · <a href="/handbook/concepts/isolation-levels/">Isolation Levels</a> · <a href="/handbook/best-practices/api-security/">API Security</a> · <a href="/handbook/cheat-sheets/microservice-patterns/">Microservice Patterns</a></p>
+<p><a target="_blank" rel="noopener" href="https://docs.stripe.com/api/idempotent_requests">Stripe API: Idempotent requests</a> · <a target="_blank" rel="noopener" href="https://www.pcisecuritystandards.org/faqs/1086/">PCI SSC FAQ 1086: Encrypted cardholder data and scope</a> · <a target="_blank" rel="noopener" href="https://www.pcisecuritystandards.org/faqs/1588/">PCI SSC FAQ 1588: SAQ A eligibility for scripts</a> · <a target="_blank" rel="noopener" href="https://www.pcisecuritystandards.org/document_library/">PCI SSC Document Library</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Payment-State-Machine"><span class="toc-text">The Payment State Machine</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Idempotency-Keys"><span class="toc-text">Idempotency Keys</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Double-Entry-Ledger"><span class="toc-text">Double-Entry Ledger</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Exactly-Once-Effects-With-an-Outbox"><span class="toc-text">Exactly-Once Effects With an Outbox</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Refunds"><span class="toc-text">Refunds</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Reconciliation"><span class="toc-text">Reconciliation</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#PCI-DSS-Scope-Reduction"><span class="toc-text">PCI DSS Scope Reduction</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

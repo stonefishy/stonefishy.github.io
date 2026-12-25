@@ -1,0 +1,218 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apache Iceberg vs Delta Lake vs Apache Hudi | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare the Apache Iceberg, Delta Lake and Apache Hudi table formats on metadata, catalogs, engine support, partition evolution, upserts and governance, using CDC from a billing database.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Apache Iceberg vs Delta Lake vs Apache Hudi">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/iceberg-vs-delta-lake-vs-hudi/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare the Apache Iceberg, Delta Lake and Apache Hudi table formats on metadata, catalogs, engine support, partition evolution, upserts and governance, using CDC from a billing database.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Apache Iceberg vs Delta Lake vs Apache Hudi</h1>
+    
+    <div class="meta">Data &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>A SaaS billing platform keeps its <code>invoices</code> table in PostgreSQL. Finance wants the same data in the data lake: one row per invoice, updated when an invoice is paid, refunded or voided, and queryable from Spark jobs, Trino dashboards and a Python notebook. Change data capture (CDC) streams every insert, update and delete from the database.</p>
+<p>Plain Parquet files in object storage can’t do this safely. You need a <strong>table format</strong>: a metadata layer that turns a pile of files into a table with transactions, snapshots and schema rules. Apache Iceberg, Delta Lake and Apache Hudi all do that, with different priorities. Let’s look at each and then load the invoices with all three.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>All three store data as Parquet (or similar) files plus a metadata log, and give you ACID commits, time travel and schema evolution on object storage.</li>
+<li><strong>Iceberg</strong> is a vendor-neutral specification with the broadest engine and catalog support, and partition evolution without rewriting data.</li>
+<li><strong>Delta Lake</strong> is Spark-first with a transaction log in <code>_delta_log</code>, liquid clustering, Change Data Feed and UniForm to expose Delta tables as Iceberg.</li>
+<li><strong>Hudi</strong> was built for incremental pipelines: record keys, indexes, merge-on-read tables and incremental queries make frequent upserts cheap.</li>
+</ul>
+<h2 id="What-Is-Iceberg"><a href="#What-Is-Iceberg" class="headerlink" title="What Is Iceberg?"></a>What Is Iceberg?</h2><p><a target="_blank" rel="noopener" href="https://iceberg.apache.org/spec/">Apache Iceberg</a> is an open table format created at Netflix and donated to the Apache Software Foundation. Its core model is a tree of metadata: a catalog points to the current metadata file, which lists snapshots, each snapshot points to manifest lists and manifests, and manifests track individual data files with column statistics. Because files, not directories, are tracked, you can change the partition layout and old data stays readable under its old layout. Spec versions 1 to 3 are adopted; version 3 adds deletion vectors, row lineage and the <code>variant</code> type, and version 4 is under development. The latest release at the time of writing is <a target="_blank" rel="noopener" href="https://iceberg.apache.org/releases/">1.12.0</a> (September 2026).</p>
+<h2 id="What-Is-Delta-Lake"><a href="#What-Is-Delta-Lake" class="headerlink" title="What Is Delta Lake?"></a>What Is Delta Lake?</h2><p><a target="_blank" rel="noopener" href="https://docs.delta.io/">Delta Lake</a> was created by Databricks and is now a Linux Foundation project. Its core model is an ordered transaction log: every commit writes a JSON file in the table’s <code>_delta_log</code> directory, with periodic Parquet checkpoints, and readers replay the log to find the current set of files. A table is self-describing at its storage path. Delta offers <code>MERGE</code>, deletion vectors, Change Data Feed, and <a target="_blank" rel="noopener" href="https://docs.delta.io/delta-clustering/">liquid clustering</a>, which lets you change clustering columns without rewriting existing data. Delta Lake <a target="_blank" rel="noopener" href="https://github.com/delta-io/delta/releases/tag/v4.5.0">4.5.0</a> (December 2026) supports Spark 4.1 to 4.3 and upgrades UniForm to Iceberg 1.12.</p>
+<h2 id="What-Is-Hudi"><a href="#What-Is-Hudi" class="headerlink" title="What Is Hudi?"></a>What Is Hudi?</h2><p><a target="_blank" rel="noopener" href="https://hudi.apache.org/docs/overview/">Apache Hudi</a> started at Uber to make upserts and incremental processing practical on a data lake. Its core model is a <strong>timeline</strong> of actions in the table’s <code>.hoodie</code> directory, plus records grouped into file groups by record key. Hudi has two <a target="_blank" rel="noopener" href="https://hudi.apache.org/docs/table_types/">table types</a>: copy-on-write rewrites base files on update, while merge-on-read appends changes to log files and compacts them later. Indexes, including a record-level index in its metadata table, find the file group for each key quickly. Incremental queries return only records changed since a given commit. The current release line is 1.2.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Iceberg</th>
+<th>Delta Lake</th>
+<th>Hudi</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Metadata model</td>
+<td>Snapshots, manifest lists and manifests with file statistics</td>
+<td>Ordered JSON commit log with Parquet checkpoints</td>
+<td>Timeline of instants plus a metadata table and indexes</td>
+</tr>
+<tr>
+<td>Catalogs</td>
+<td>Catalog required; REST catalog spec, Glue, Hive, Nessie, Polaris, Unity Catalog</td>
+<td>Path-based; Unity Catalog or Hive metastore optional</td>
+<td>Path-based; syncs to Hive metastore or AWS Glue</td>
+</tr>
+<tr>
+<td>Engine support</td>
+<td>Spark, Flink, Trino, Presto, Hive, PyIceberg and many warehouses</td>
+<td>Spark first; delta-rs, Delta Kernel, Trino and Flink connectors</td>
+<td>Spark and Flink first; Trino, Presto, Hive, hudi-rs</td>
+</tr>
+<tr>
+<td>Partitioning</td>
+<td>Hidden partitioning; partition evolution as a metadata change</td>
+<td>Fixed partitions, or liquid clustering with changeable keys</td>
+<td>Fixed partition paths; clustering for layout</td>
+</tr>
+<tr>
+<td>Upserts and CDC</td>
+<td><code>MERGE INTO</code>; copy-on-write or merge-on-read deletes</td>
+<td><code>MERGE INTO</code>; Change Data Feed for downstream readers</td>
+<td>Record keys, ordering fields, MoR tables, incremental queries</td>
+</tr>
+<tr>
+<td>Governance</td>
+<td>Catalog-level access control and credential vending</td>
+<td>Unity Catalog for permissions and lineage</td>
+<td>Through the metastore and the engine’s security</td>
+</tr>
+<tr>
+<td>Best known for</td>
+<td>Interoperability across engines</td>
+<td>Tight Spark and Databricks integration</td>
+<td>Streaming ingestion and frequent updates</td>
+</tr>
+</tbody></table>
+<p>Two rows decide most choices. <strong>Engine support</strong> tells you who can read the table tomorrow, and <strong>upserts</strong> tell you how much the CDC stream will cost to apply.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>apply each batch of invoice changes from CDC, keep one current row per <code>invoice_id</code>, and let finance query by month and by tenant.</strong> The examples use Spark SQL; <code>invoice_changes</code> is a view over the latest CDC batch with an <code>op</code> column (<code>c</code>, <code>u</code> or <code>d</code>) and the database’s <code>updated_at</code>.</p>
+<h3 id="Iceberg-MERGE-and-Evolve-the-Partitioning-Later"><a href="#Iceberg-MERGE-and-Evolve-the-Partitioning-Later" class="headerlink" title="Iceberg: MERGE and Evolve the Partitioning Later"></a>Iceberg: MERGE and Evolve the Partitioning Later</h3><figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> lake.billing.invoices (</span><br><span class="line">  invoice_id <span class="type">BIGINT</span>, tenant_id <span class="type">BIGINT</span>, status STRING,</span><br><span class="line">  amount_cents <span class="type">BIGINT</span>, issued_at <span class="type">TIMESTAMP</span>, updated_at <span class="type">TIMESTAMP</span>)</span><br><span class="line"><span class="keyword">USING</span> iceberg</span><br><span class="line">PARTITIONED <span class="keyword">BY</span> (months(issued_at))</span><br><span class="line">TBLPROPERTIES (<span class="string">&#x27;format-version&#x27;</span> <span class="operator">=</span> <span class="string">&#x27;3&#x27;</span>, <span class="string">&#x27;write.merge.mode&#x27;</span> <span class="operator">=</span> <span class="string">&#x27;merge-on-read&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">MERGE</span> <span class="keyword">INTO</span> lake.billing.invoices t</span><br><span class="line"><span class="keyword">USING</span> invoice_changes s <span class="keyword">ON</span> t.invoice_id <span class="operator">=</span> s.invoice_id</span><br><span class="line"><span class="keyword">WHEN</span> MATCHED <span class="keyword">AND</span> s.op <span class="operator">=</span> <span class="string">&#x27;d&#x27;</span> <span class="keyword">THEN</span> <span class="keyword">DELETE</span></span><br><span class="line"><span class="keyword">WHEN</span> MATCHED <span class="keyword">THEN</span> <span class="keyword">UPDATE</span> <span class="keyword">SET</span> <span class="operator">*</span></span><br><span class="line"><span class="keyword">WHEN</span> <span class="keyword">NOT</span> MATCHED <span class="keyword">AND</span> s.op <span class="operator">&lt;&gt;</span> <span class="string">&#x27;d&#x27;</span> <span class="keyword">THEN</span> <span class="keyword">INSERT</span> <span class="operator">*</span>;</span><br></pre></td></tr></table></figure>
+
+<p><code>months(issued_at)</code> is hidden partitioning: queries filter on <code>issued_at</code> and Iceberg prunes files for you. When a few large tenants dominate, add a bucket on <code>tenant_id</code> without rewriting history:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">ALTER</span> <span class="keyword">TABLE</span> lake.billing.invoices <span class="keyword">ADD</span> <span class="keyword">PARTITION</span> FIELD bucket(<span class="number">16</span>, tenant_id);</span><br></pre></td></tr></table></figure>
+
+<h3 id="Delta-Lake-MERGE-with-Liquid-Clustering-and-a-Change-Feed"><a href="#Delta-Lake-MERGE-with-Liquid-Clustering-and-a-Change-Feed" class="headerlink" title="Delta Lake: MERGE with Liquid Clustering and a Change Feed"></a>Delta Lake: MERGE with Liquid Clustering and a Change Feed</h3><figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> billing.invoices (</span><br><span class="line">  invoice_id <span class="type">BIGINT</span>, tenant_id <span class="type">BIGINT</span>, status STRING,</span><br><span class="line">  amount_cents <span class="type">BIGINT</span>, issued_at <span class="type">TIMESTAMP</span>, updated_at <span class="type">TIMESTAMP</span>)</span><br><span class="line"><span class="keyword">USING</span> delta</span><br><span class="line">CLUSTER <span class="keyword">BY</span> (tenant_id, issued_at)</span><br><span class="line">TBLPROPERTIES (<span class="string">&#x27;delta.enableChangeDataFeed&#x27;</span> <span class="operator">=</span> <span class="string">&#x27;true&#x27;</span>);</span><br></pre></td></tr></table></figure>
+
+<p>The <code>MERGE INTO</code> statement is the same as above. Liquid clustering replaces partitions here; you can change the clustering columns later with <code>ALTER TABLE ... CLUSTER BY</code>, and <code>OPTIMIZE</code> reclusters incrementally. Change Data Feed lets the revenue dashboard read only the invoices that changed since its last run.</p>
+<h3 id="Hudi-Keys-and-Ordering-Built-Into-the-Table"><a href="#Hudi-Keys-and-Ordering-Built-Into-the-Table" class="headerlink" title="Hudi: Keys and Ordering Built Into the Table"></a>Hudi: Keys and Ordering Built Into the Table</h3><figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> billing.invoices (</span><br><span class="line">  invoice_id <span class="type">BIGINT</span>, tenant_id <span class="type">BIGINT</span>, status STRING,</span><br><span class="line">  amount_cents <span class="type">BIGINT</span>, issued_at <span class="type">TIMESTAMP</span>, updated_at <span class="type">TIMESTAMP</span>, issued_month STRING)</span><br><span class="line"><span class="keyword">USING</span> hudi</span><br><span class="line">PARTITIONED <span class="keyword">BY</span> (issued_month)</span><br><span class="line">TBLPROPERTIES (type <span class="operator">=</span> <span class="string">&#x27;mor&#x27;</span>, primaryKey <span class="operator">=</span> <span class="string">&#x27;invoice_id&#x27;</span>, orderingFields <span class="operator">=</span> <span class="string">&#x27;updated_at&#x27;</span>);</span><br></pre></td></tr></table></figure>
+
+<p>The record key and ordering field are part of the table definition. If a late CDC event for invoice 4417 carries an older <code>updated_at</code>, Hudi keeps the newer version. With <code>mor</code>, updates land in log files quickly and compaction merges them later, and downstream jobs can use incremental queries instead of rescanning the month.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Many engines, one catalog</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Iceberg
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Spark-first platform</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Delta Lake
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Frequent upserts from CDC</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Hudi
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>Iceberg</strong> when several engines must share the tables, such as Spark for ingestion, Trino for dashboards, a cloud warehouse and Python notebooks, or when you want a catalog to own access control. Its partition evolution also helps when you can’t predict how the data will be queried.</p>
+<p>Choose <strong>Delta Lake</strong> when your platform is built on Spark or Databricks and Unity Catalog. You get a mature <code>MERGE</code>, liquid clustering and Change Data Feed, and UniForm can publish Iceberg metadata for readers outside Spark.</p>
+<p>Choose <strong>Hudi</strong> when the main workload is a high rate of upserts and deletes from CDC or streams and downstream jobs consume increments, which is the problem Hudi was designed for.</p>
+<p>For our billing invoices, all three work. If finance’s tools are mixed, start with Iceberg; if the team lives in Databricks, use Delta. Either way, load a month of real CDC traffic, run compaction or <code>OPTIMIZE</code>, and check query times and file counts before you commit.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/data-lakehouse/">Data Lakehouse</a> · <a href="/handbook/concepts/event-sourcing/">Event Sourcing</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/glossary/cdc/">CDC</a> · <a href="/handbook/glossary/etl-elt/">ETL vs ELT</a> · <a href="/handbook/glossary/oltp-olap/">OLTP vs OLAP</a></p>
+<p><a target="_blank" rel="noopener" href="https://iceberg.apache.org/spec/">Iceberg table spec</a> · <a target="_blank" rel="noopener" href="https://iceberg.apache.org/docs/latest/evolution/">Iceberg partition evolution</a> · <a target="_blank" rel="noopener" href="https://docs.delta.io/">Delta Lake documentation</a> · <a target="_blank" rel="noopener" href="https://hudi.apache.org/docs/table_types/">Hudi table types</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Iceberg"><span class="toc-text">What Is Iceberg?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Delta-Lake"><span class="toc-text">What Is Delta Lake?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Hudi"><span class="toc-text">What Is Hudi?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Iceberg-MERGE-and-Evolve-the-Partitioning-Later"><span class="toc-text">Iceberg: MERGE and Evolve the Partitioning Later</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Delta-Lake-MERGE-with-Liquid-Clustering-and-a-Change-Feed"><span class="toc-text">Delta Lake: MERGE with Liquid Clustering and a Change Feed</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Hudi-Keys-and-Ordering-Built-Into-the-Table"><span class="toc-text">Hudi: Keys and Ordering Built Into the Table</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

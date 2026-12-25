@@ -1,0 +1,348 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Web Crawler | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn to design a polite, large-scale web crawler with a priority URL frontier and per-host queues, robots.txt handling, DNS caching, URL and content deduplication, recrawl scheduling and trap defence">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a Web Crawler">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/web-crawler/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn to design a polite, large-scale web crawler with a priority URL frontier and per-host queues, robots.txt handling, DNS caching, URL and content deduplication, recrawl scheduling and trap defence">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-web-crawler.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-web-crawler.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a Web Crawler</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design a web crawler that downloads about a billion pages a month for a search index. It should keep pages reasonably fresh, avoid downloading the same content twice and never overload the sites it visits.”</p>
+<p>A crawler looks like a simple loop: take a URL, download it, extract links, repeat. At scale, almost every step of that loop hides a design decision. We’ll cover the URL frontier with priority and per-host politeness queues, robots.txt as standardized in RFC 9309, DNS caching, fetching and parsing, URL normalization and Bloom-filter deduplication, content fingerprints, recrawl scheduling and crawler traps.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>The <strong>URL frontier</strong> is the heart of the crawler: priority decides <em>what</em> to fetch next, per-host queues decide <em>when</em> it’s polite to fetch it.</li>
+<li><strong>Politeness</strong> is a hard requirement: one connection per host at a time, a delay between requests, and robots.txt rules applied before every fetch.</li>
+<li><strong>Normalize URLs before deduplicating</strong> them; then a Bloom filter answers “seen before?” in memory, at the cost of rarely skipping a new URL.</li>
+<li><strong>Content fingerprints</strong> catch the same page served under different URLs, including near-duplicates.</li>
+<li><strong>Recrawl scheduling</strong> adapts to how often each page actually changes, and <strong>trap defences</strong> cap how deep the crawler goes into any one site.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Start from seed URLs and discover new pages by following links in HTML.</li>
+<li>Download and store page content and metadata for an indexing system downstream.</li>
+<li>Obey robots.txt and never send more than a modest request rate to any host.</li>
+<li>Skip duplicate URLs and duplicate content.</li>
+<li>Revisit pages periodically, more often for pages that change often.</li>
+</ul>
+<p>Out of scope: rendering JavaScript-heavy pages, building the search index and ranking, crawling content behind logins, and non-HTML formats beyond storing them.</p>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li><strong>Scalable:</strong> about a billion pages per month, scaling out by adding workers.</li>
+<li><strong>Polite:</strong> at most one in-flight request per host, with a delay between requests.</li>
+<li><strong>Robust:</strong> malformed HTML, slow servers, huge responses and traps must not stall the system.</li>
+<li><strong>Extensible:</strong> new content processors (for example a PDF extractor) plug in without changing the core.</li>
+<li>Freshness is best effort; losing a small number of URLs is acceptable, but the frontier must survive restarts.</li>
+</ul>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fetch rate</td>
+<td>1 billion pages ÷ (30 × 86,400 s)</td>
+<td>About 400 pages&#x2F;s average, 800&#x2F;s peak</td>
+</tr>
+<tr>
+<td>Download bandwidth</td>
+<td>400 pages&#x2F;s × 100 KB average page</td>
+<td>About 40 MB&#x2F;s, roughly 320 Mbps</td>
+</tr>
+<tr>
+<td>Raw content storage</td>
+<td>1B pages × 100 KB</td>
+<td>100 TB per month; about 25 TB at 4:1 compression</td>
+</tr>
+<tr>
+<td>Known URLs</td>
+<td>10 billion discovered URLs × 100 bytes</td>
+<td>About 1 TB of URL records</td>
+</tr>
+<tr>
+<td>URL-seen Bloom filter</td>
+<td>10B URLs × 10 bits per URL for about 1% false positives</td>
+<td>About 12.5 GB of memory</td>
+</tr>
+<tr>
+<td>Hosts</td>
+<td>50 million distinct hosts</td>
+<td>DNS and robots.txt caches with millions of hot entries</td>
+</tr>
+<tr>
+<td>Links extracted</td>
+<td>400 pages&#x2F;s × 50 links per page</td>
+<td>About 20,000 candidate URLs&#x2F;s to deduplicate</td>
+</tr>
+</tbody></table>
+<p>The fetch rate is modest; the challenge is the deduplication rate (tens of thousands of lookups per second against billions of URLs) and spreading 400 requests per second across millions of hosts without hitting any one of them hard.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><p>The crawler has no public API, but its internal interfaces are worth stating. The frontier accepts discovered URLs and hands fetchers work in batches for hosts that are ready:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">POST /frontier/urls</span><br><span class="line">&#123;&quot;urls&quot;: [&#123;&quot;url&quot;: &quot;https://example.org/docs/a&quot;, &quot;priority&quot;: 0.7, &quot;discoveredFrom&quot;: &quot;https://example.org/&quot;&#125;]&#125;</span><br><span class="line"></span><br><span class="line">POST /frontier/lease</span><br><span class="line">&#123;&quot;workerId&quot;: &quot;fetch-17&quot;, &quot;maxHosts&quot;: 50&#125;</span><br><span class="line"></span><br><span class="line">200 OK</span><br><span class="line">&#123;&quot;leaseId&quot;: &quot;l_901&quot;, &quot;expiresInSec&quot;: 120,</span><br><span class="line"> &quot;batches&quot;: [&#123;&quot;host&quot;: &quot;example.org&quot;, &quot;urls&quot;: [&quot;https://example.org/docs/a&quot;]&#125;]&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Each fetch result is published as an event for parsing and storage:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;urlHash&quot;</span><span class="punctuation">:</span> <span class="string">&quot;9c1f0a7e44d2b381&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;url&quot;</span><span class="punctuation">:</span> <span class="string">&quot;https://example.org/docs/a&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;status&quot;</span><span class="punctuation">:</span> <span class="number">200</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;contentType&quot;</span><span class="punctuation">:</span> <span class="string">&quot;text/html&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;etag&quot;</span><span class="punctuation">:</span> <span class="string">&quot;\&quot;5f2b\&quot;&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;fetchedAt&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-12-25T08:00:00Z&quot;</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;contentKey&quot;</span><span class="punctuation">:</span> <span class="string">&quot;raw/2026/12/25/9c1f0a7e44d2b381.gz&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;simhash&quot;</span><span class="punctuation">:</span> <span class="string">&quot;a3f09c11d2e47b60&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Key</th>
+<th>Main fields</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>urls</code> (wide-column or sharded SQL)</td>
+<td><code>url_hash</code></td>
+<td><code>url</code>, <code>host</code>, <code>status</code>, <code>last_fetched_at</code>, <code>next_fetch_at</code>, <code>etag</code>, <code>last_modified</code>, <code>content_hash</code>, <code>change_count</code></td>
+</tr>
+<tr>
+<td><code>hosts</code></td>
+<td><code>host</code></td>
+<td><code>robots_rules</code>, <code>robots_fetched_at</code>, <code>crawl_delay_ms</code>, <code>next_allowed_at</code>, <code>error_count</code>, <code>pages_this_cycle</code></td>
+</tr>
+<tr>
+<td><code>dns_cache</code> (in memory)</td>
+<td><code>host</code></td>
+<td><code>ip_addresses</code>, <code>expires_at</code></td>
+</tr>
+<tr>
+<td><code>fingerprints</code></td>
+<td><code>simhash</code> bands</td>
+<td><code>url_hash</code> of the first page seen with that content</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td><code>contentKey</code></td>
+<td>Compressed raw response body</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-web-crawler.svg" alt="Web crawler architecture with a URL frontier feeding fetchers and a parser that sends links back through normalization and a URL-seen filter" style="width:720px;"/></div><span class="image-caption">Web crawler architecture with a URL frontier feeding fetchers and a parser that sends links back through normalization and a URL-seen filter</span></div>
+
+<p><strong>Follow a URL forward.</strong> The URL frontier receives seeds and URLs that are due for a recrawl. A fetcher leases a batch of URLs for hosts whose politeness delay has passed. Before each request it resolves the host through the DNS cache and checks the cached robots.txt rules. It downloads the page with a timeout and a size cap, writes the raw body to object storage and emits a fetch event.</p>
+<p><strong>Follow the links back.</strong> The parser extracts text and links. The text goes to the content dedup step, which computes a fingerprint and either stores the document or marks it as a duplicate. The links are resolved against the page’s base URL, normalized, and checked against the URL-seen filter. Only URLs that have never been seen enter the frontier, closing the loop.</p>
+<p>Every component is stateless except the frontier, the URL store and the caches, so fetchers and parsers scale independently.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="URL-Frontier-and-Politeness"><a href="#URL-Frontier-and-Politeness" class="headerlink" title="URL Frontier and Politeness"></a>URL Frontier and Politeness</h3><p>The frontier has two jobs that pull in different directions: fetch important pages first, and never hammer a host. The Mercator crawler treated both as pluggable frontier policies: priority-biased dequeueing, and politeness that limits requests to each server. A common way to combine them is two layers of queues.</p>
+<ul>
+<li><strong>Front queues (priority).</strong> A prioritizer assigns each URL a score, for example from link-based importance, how often it changes and how long since it was fetched, and places it in one of <em>F</em> priority queues. A selector pulls from higher-priority queues more often.</li>
+<li><strong>Back queues (politeness).</strong> Each back queue holds URLs for exactly one host. A heap orders back queues by <code>next_allowed_at</code>, the earliest time that host may be contacted again. A fetcher takes the host at the top of the heap, fetches one URL, then reinserts the host with <code>next_allowed_at = now + delay</code>.</li>
+</ul>
+<p>The delay is often a multiple of the last fetch’s duration, with a floor, so slow servers get fewer requests. An empty back queue is refilled from the front queues.</p>
+<p>The frontier won’t fit in one machine’s memory. Partition it by <strong>host hash</strong>, so each host lives on one node and politeness stays local. Keep queue heads in memory and spill tails to disk or a log, so a restart loses nothing.</p>
+<h3 id="Robots-txt-Crawl-Delay-and-DNS"><a href="#Robots-txt-Crawl-Delay-and-DNS" class="headerlink" title="Robots.txt, Crawl-Delay and DNS"></a>Robots.txt, Crawl-Delay and DNS</h3><p>RFC 9309 standardized the Robots Exclusion Protocol in 2022. The details that affect our design:</p>
+<ul>
+<li>The crawler fetches <code>/robots.txt</code> from the top of each host (per scheme, host and port) and obeys the group whose <code>user-agent</code> matches its product token, falling back to the <code>*</code> group. Multiple matching groups are merged.</li>
+<li>Within a group, the <strong>most specific (longest) matching rule wins</strong>, and if an <code>allow</code> and <code>disallow</code> rule are equally specific, <code>allow</code> should win. <code>*</code> and <code>$</code> wildcards must be supported.</li>
+<li>A 4xx response means robots.txt is <strong>unavailable</strong>, and the crawler may access anything. A 5xx or network error means it is <strong>unreachable</strong>, and the crawler must assume <strong>complete disallow</strong>.</li>
+<li>Crawlers should follow at least five redirects for robots.txt, must parse at least 500 KiB, and should not use a cached copy for more than 24 hours unless the file is unreachable.</li>
+</ul>
+<p><strong>Crawl-delay</strong> isn’t part of RFC 9309. The RFC allows crawlers to interpret other records, and many site owners use <code>crawl-delay</code>, so we honour it as a lower bound on the host’s delay, capped so a huge value can’t pin a frontier slot forever.</p>
+<p>We cache parsed robots rules per host in the <code>hosts</code> table with a 24-hour expiry and refetch lazily before the next request after expiry.</p>
+<p><strong>DNS</strong> is easy to overlook: public resolvers can become a bottleneck or rate-limit us. Run a local caching resolver tier, cache answers in the fetcher honouring their TTLs, and resolve hosts asynchronously while their URLs wait in the back queue.</p>
+<h3 id="Fetching-and-Parsing"><a href="#Fetching-and-Parsing" class="headerlink" title="Fetching and Parsing"></a>Fetching and Parsing</h3><p>Fetchers are I&#x2F;O-bound, so each runs many concurrent connections with asynchronous I&#x2F;O. Every request has a connect timeout, a total timeout and a maximum body size. Send a descriptive <code>User-Agent</code> with a contact URL, and record redirects as links instead of following long chains inline.</p>
+<p>Parsing must tolerate broken HTML. Extract <code>&lt;a href&gt;</code> links, respect <code>&lt;base href&gt;</code>, and read <code>&lt;link rel=&quot;canonical&quot;&gt;</code> and robots <code>&lt;meta&gt;</code> tags, because they change what we store and follow.</p>
+<h3 id="URL-Normalization-and-Deduplication"><a href="#URL-Normalization-and-Deduplication" class="headerlink" title="URL Normalization and Deduplication"></a>URL Normalization and Deduplication</h3><p>The same page has many spellings: <code>HTTP://Example.org:80/a/./b/../c?</code> and <code>http://example.org/a/c</code> are the same resource. Before checking “seen”, normalize:</p>
+<ol>
+<li>Lowercase the scheme and host, and remove the default port.</li>
+<li>Remove dot segments and decode percent-encoding of unreserved characters, as described in RFC 3986.</li>
+<li>Drop the fragment (<code>#section</code>), which is never sent to the server.</li>
+<li>Optionally remove known tracking parameters and sort query parameters. This is a policy choice; some sites depend on parameter order.</li>
+</ol>
+<p>Then hash the normalized URL to 64 bits and check the <strong>Bloom filter</strong>. A Bloom filter never says “not seen” for a URL it has seen, but it can say “seen” for a URL it hasn’t. With about 10 bits per URL and 7 hash functions, the false-positive rate is about 1%, so roughly one in a hundred new URLs is skipped. For a crawler that’s acceptable; important pages are linked from many places and will be rediscovered. For “possibly seen” answers on high-priority URLs, you can confirm against the <code>urls</code> store. Partition the filter by host hash alongside the frontier so lookups stay local.</p>
+<p><strong>Content deduplication</strong> catches different URLs serving the same page: mirrors, print views and session parameters. An exact hash such as SHA-256 of the normalized body catches identical copies. For near-duplicates that differ only in a timestamp or an ad, use a locality-sensitive fingerprint such as SimHash, where similar documents produce fingerprints that differ in only a few bits. Store fingerprints split into bands so a lookup only scans candidates that share a band, then compare the Hamming distance.</p>
+<h3 id="Recrawl-Scheduling-and-Crawler-Traps"><a href="#Recrawl-Scheduling-and-Crawler-Traps" class="headerlink" title="Recrawl Scheduling and Crawler Traps"></a>Recrawl Scheduling and Crawler Traps</h3><p>Pages change at very different rates: a news homepage changes many times a day, an archived article almost never. A fixed recrawl interval wastes fetches on the second and misses changes on the first. Instead:</p>
+<ul>
+<li><strong>Use conditional requests.</strong> Send <code>If-None-Match</code> with the stored ETag or <code>If-Modified-Since</code> with the stored date. A <code>304 Not Modified</code> costs almost no bandwidth.</li>
+<li><strong>Adapt the interval.</strong> If a page changed since the last fetch, shorten its interval (for example halve it); if not, lengthen it (for example double it), within bounds such as one hour to 60 days.</li>
+<li><strong>Use hints.</strong> Sitemaps with <code>lastmod</code> dates and links from frequently changing pages raise priority.</li>
+</ul>
+<p>The recrawl scheduler scans <code>urls</code> by <code>next_fetch_at</code> and feeds due URLs back into the front queues with their priority.</p>
+<p><strong>Crawler traps</strong> are URL spaces that never end: calendars with a “next month” link forever, session IDs added to every link, or relative links that create <code>/a/b/a/b/a/b/...</code>. Defences:</p>
+<ul>
+<li>Cap URL length and path depth.</li>
+<li>Detect repeating path segments.</li>
+<li>Strip known session parameters during normalization.</li>
+<li>Give each host a <strong>page budget per crawl cycle</strong>, scaled by its importance, so a trap can only waste that host’s budget.</li>
+<li>Watch for hosts whose new-URL count grows while content fingerprints keep repeating.</li>
+</ul>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x scale</strong> (10 billion pages per month, about 4,000 pages per second):</p>
+<ul>
+<li><strong>Frontier and Bloom filter</strong> grow with the URL space; add partitions by host hash and size filters per partition.</li>
+<li><strong>Bandwidth</strong> rises to about 3.2 Gbps; spread fetchers across regions close to the hosts they crawl.</li>
+<li><strong>Hot hosts</strong> with millions of pages are limited by politeness, not by our capacity; their important pages must win in the front queues.</li>
+<li><strong>DNS</strong> volume grows with host count; add caching resolver capacity before it becomes the bottleneck.</li>
+</ul>
+<p><strong>Failure modes and mitigations:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fetcher crashes holding a lease</td>
+<td>Lease expires; URLs return to their back queue</td>
+</tr>
+<tr>
+<td>Frontier node restarts</td>
+<td>Rebuild queue heads from the persisted log; the host-to-node mapping is deterministic</td>
+</tr>
+<tr>
+<td>Host returns 5xx or times out repeatedly</td>
+<td>Exponential backoff per host; pause the host after repeated errors</td>
+</tr>
+<tr>
+<td>robots.txt unreachable</td>
+<td>Treat the host as fully disallowed, as RFC 9309 requires</td>
+</tr>
+<tr>
+<td>Parser hits pathological HTML</td>
+<td>Per-document time and memory limits; skip and record the error</td>
+</tr>
+</tbody></table>
+<p><strong>Monitoring.</strong> Track pages fetched per second, success rate by status class, frontier size and oldest due URL, politeness violations (should be zero), robots.txt failures, DNS cache hit rate, duplicate rates and freshness (sampled pages that changed before we refetched them). Alert on politeness violations immediately, and on throughput or freshness drops over hours.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Frontier structure</td>
+<td>Priority front queues plus per-host back queues</td>
+<td>Single global priority queue</td>
+<td>Separates importance from politeness cleanly</td>
+</tr>
+<tr>
+<td>Frontier partitioning</td>
+<td>By host hash</td>
+<td>By URL hash</td>
+<td>Politeness becomes a local decision per node</td>
+</tr>
+<tr>
+<td>URL dedup</td>
+<td>Bloom filter, confirmed in the store for important URLs</td>
+<td>Exact lookup for every URL</td>
+<td>Memory-speed checks; about 1% missed URLs is acceptable</td>
+</tr>
+<tr>
+<td>Content dedup</td>
+<td>Exact hash plus SimHash</td>
+<td>Exact hash only</td>
+<td>Catches near-duplicates such as pages with changing ads</td>
+</tr>
+<tr>
+<td>Recrawl policy</td>
+<td>Adaptive interval with conditional GET</td>
+<td>Fixed interval</td>
+<td>Spends fetches where pages actually change</td>
+</tr>
+<tr>
+<td>Crawl-delay</td>
+<td>Honoured, with a cap</td>
+<td>Ignored, since it’s not in RFC 9309</td>
+<td>Respects site owners without letting one host block a slot</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a> · <a href="/handbook/concepts/dns-resolution/">DNS Resolution</a> · <a href="/handbook/concepts/consistent-hashing/">Consistent Hashing</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a> · <a href="/handbook/cheat-sheets/networking/">Networking cheat sheet</a> · <a href="/handbook/case-studies/search-autocomplete/">Design a Search Autocomplete System</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9309">RFC 9309 Robots Exclusion Protocol</a> · <a target="_blank" rel="noopener" href="https://www.cs.cornell.edu/courses/cs685/2002fa/mercator.pdf">Heydon and Najork, Mercator: A Scalable, Extensible Web Crawler (1999)</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc3986">RFC 3986 URI Generic Syntax</a> · <a target="_blank" rel="noopener" href="https://dl.acm.org/doi/10.1145/362686.362692">Bloom, Space&#x2F;Time Trade-offs in Hash Coding with Allowable Errors (1970)</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#URL-Frontier-and-Politeness"><span class="toc-text">URL Frontier and Politeness</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Robots-txt-Crawl-Delay-and-DNS"><span class="toc-text">Robots.txt, Crawl-Delay and DNS</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Fetching-and-Parsing"><span class="toc-text">Fetching and Parsing</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#URL-Normalization-and-Deduplication"><span class="toc-text">URL Normalization and Deduplication</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Recrawl-Scheduling-and-Crawler-Traps"><span class="toc-text">Recrawl Scheduling and Crawler Traps</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

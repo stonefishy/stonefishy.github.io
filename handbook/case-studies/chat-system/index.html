@@ -1,0 +1,372 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Chat System | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Design a chat system for one-to-one and group messaging, covering WebSocket gateways and a connection registry, per-conversation ordering and message IDs, message storage, delivery and read receipts,">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a Chat System">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/chat-system/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Design a chat system for one-to-one and group messaging, covering WebSocket gateways and a connection registry, per-conversation ordering and message IDs, message storage, delivery and read receipts,">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-chat-system.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-chat-system.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a Chat System</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design a chat app. Users send messages one-to-one and in groups, see when messages are delivered and read, and get a notification when they’re offline. It should work on phones and the web.” That’s the prompt. Unlike most request-response systems, chat keeps millions of long-lived connections open, and the server has to push to the right one. The hard parts are knowing where each user is connected, keeping messages in order, never losing one, and not melting when a message goes to a group of 50,000.</p>
+<p>We’ll cover requirements and estimates, the event API and data model, the architecture, and deep dives into ordering and IDs, storage, receipts and offline delivery, presence, and large-group fan-out.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Clients hold a WebSocket to a stateless-ish gateway tier; a connection registry maps each user’s devices to gateways so any server can reach them.</li>
+<li>Order messages per conversation with a sequence number assigned by a single writer, not by timestamps; clients use it to detect gaps and resync.</li>
+<li>Store history in a wide-column store partitioned by conversation and time bucket, because the access pattern is “append, then read the latest page”.</li>
+<li>Track receipts as one “read up to sequence N” cursor per member, not as a flag on every message.</li>
+<li>Fan out per member for small groups, but switch to per-conversation pub&#x2F;sub and pull-based unread counts for large groups.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Send and receive text messages in one-to-one chats and groups of up to 1,000 members; support broadcast-style channels with up to 100,000 members.</li>
+<li>Persist history and sync it across a user’s devices (phone, tablet, web).</li>
+<li>Show sent, delivered and read states.</li>
+<li>Notify offline users through mobile and web push.</li>
+<li>Show online and last-seen presence for contacts.</li>
+</ul>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Message delivery to an online recipient within about 500 ms at p99 in the same region.</li>
+<li>No message loss once the sender sees “sent”; duplicates are filtered on the client.</li>
+<li>Messages appear in the same order for every member of a conversation.</li>
+<li>High availability for sending; presence may be stale by tens of seconds.</li>
+</ul>
+<p><strong>Out of scope:</strong> voice and video calls, attachment processing (media uploads go to object storage through pre-signed URLs and the message carries a reference), message search, and end-to-end encryption, which we discuss as a scope note at the end of the deep dives.</p>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Messages sent</td>
+<td>50 million DAU × 40 messages&#x2F;day &#x3D; 2 billion&#x2F;day ÷ 86,400</td>
+<td>~23,000&#x2F;s, ~70,000&#x2F;s at 3x peak</td>
+</tr>
+<tr>
+<td>Deliveries</td>
+<td>Average 3 recipient devices per message</td>
+<td>~210,000 pushes&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Concurrent connections</td>
+<td>20% of DAU online at peak</td>
+<td>10 million WebSockets</td>
+</tr>
+<tr>
+<td>Gateway hosts</td>
+<td>Assume 100,000 connections per host; load-test yours</td>
+<td>100 hosts, ~150 with headroom</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>2 billion × 300 bytes (body + metadata)</td>
+<td>~600 GB&#x2F;day, ~220 TB&#x2F;year before replication</td>
+</tr>
+<tr>
+<td>Bandwidth in</td>
+<td>70,000&#x2F;s × ~300 bytes</td>
+<td>~21 MB&#x2F;s at peak, about 3x that outbound</td>
+</tr>
+</tbody></table>
+<p>Storage and connection count, not request rate, drive this design.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><p>Clients talk over a WebSocket (<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455</a>) with JSON events, and use HTTP for history and device registration.</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;send&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;clientMsgId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;0193f6c1-7a2e-7c41-9d1e-5b2f0a9c3e11&quot;</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;conversationId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;conv_8812&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;body&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Train is 10 minutes late&quot;</span><span class="punctuation">&#125;</span></span><br><span class="line"></span><br><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;accepted&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;clientMsgId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;0193f6c1-7a2e-7c41-9d1e-5b2f0a9c3e11&quot;</span><span class="punctuation">&#125;</span></span><br><span class="line"></span><br><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;message&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;conversationId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;conv_8812&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;seq&quot;</span><span class="punctuation">:</span> <span class="number">1042</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;messageId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;0193f6c1-7b90-7f02-a1c4-3e6d8b2f9a07&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;senderId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;u_17&quot;</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;body&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Train is 10 minutes late&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;sentAt&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-12-25T08:14:03.120Z&quot;</span><span class="punctuation">&#125;</span></span><br><span class="line"></span><br><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;read&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;conversationId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;conv_8812&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;upToSeq&quot;</span><span class="punctuation">:</span> <span class="number">1042</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">GET /v1/conversations/conv_8812/messages?afterSeq=1000&amp;limit=50</span><br><span class="line">GET /v1/sync?since=&lt;cursor&gt;</span><br><span class="line">POST /v1/devices        &#123;&quot;platform&quot;: &quot;ios&quot;, &quot;pushToken&quot;: &quot;...&quot;&#125;</span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Store</th>
+<th>Key</th>
+<th>Columns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Messages</td>
+<td>Cassandra</td>
+<td>Partition <code>(conversation_id, month)</code>, clustering <code>seq DESC</code></td>
+<td><code>message_id</code>, <code>sender_id</code>, <code>body</code>, <code>type</code>, <code>created_at</code></td>
+</tr>
+<tr>
+<td>Conversations and members</td>
+<td>PostgreSQL</td>
+<td><code>conversation_id</code>; <code>(conversation_id, user_id)</code></td>
+<td>type, title, role, <code>joined_at</code></td>
+</tr>
+<tr>
+<td>Inbox</td>
+<td>Cassandra</td>
+<td>Partition <code>user_id</code>, clustering <code>last_activity DESC</code></td>
+<td><code>conversation_id</code>, <code>last_seq</code>, preview</td>
+</tr>
+<tr>
+<td>Read state</td>
+<td>Cassandra</td>
+<td><code>(conversation_id, user_id)</code></td>
+<td><code>delivered_seq</code>, <code>read_seq</code></td>
+</tr>
+<tr>
+<td>Connection registry</td>
+<td>Redis</td>
+<td><code>conn:&#123;user_id&#125;</code></td>
+<td>set of <code>device_id → gateway_id</code>, short TTL</td>
+</tr>
+<tr>
+<td>Presence</td>
+<td>Redis</td>
+<td><code>presence:&#123;user_id&#125;</code></td>
+<td>status, <code>last_seen</code>, TTL 60 s</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-chat-system.svg" alt="Chat system architecture with WebSocket gateways and a connection registry and a chat service writing to Kafka and a message store with delivery to online devices and push for offline devices" style="width:720px;"/></div><span class="image-caption">Chat system architecture with WebSocket gateways and a connection registry and a chat service writing to Kafka and a message store with delivery to online devices and push for offline devices</span></div>
+
+<p><strong>Follow a message.</strong> The sender’s app sends a <code>send</code> event on its WebSocket. The gateway authenticates the connection once at handshake, so it only forwards the event to the chat service. The chat service checks membership and publishes the message to Kafka, keyed by <code>conversation_id</code>. Once Kafka acknowledges the write, the sender gets <code>accepted</code> (one tick): from now on the message won’t be lost.</p>
+<p>A message processor consumes the partition, assigns the conversation’s next <code>seq</code>, writes the message to the store, updates members’ inbox rows and hands the message to delivery. The sender’s devices receive the same <code>message</code> event with its final <code>seq</code>.</p>
+<p><strong>Follow a delivery.</strong> For each member, delivery looks up <code>conn:&#123;user_id&#125;</code> in the registry and sends the event to each gateway holding one of that user’s devices, batched per gateway. The gateway writes it to the socket; the device replies with a delivered receipt. Members with no live connection go to the push service, which calls APNs, FCM or Web Push (<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8030">RFC 8030</a>).</p>
+<p><strong>Follow a reconnect.</strong> A phone that was offline opens a WebSocket, registers in the registry, and calls <code>/v1/sync</code>. It gets the conversations whose <code>last_seq</code> is above its local cursor and fetches the missing ranges with <code>afterSeq</code>. Push notifications are only hints; sync is how messages actually arrive.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="Ordering-and-Message-IDs"><a href="#Ordering-and-Message-IDs" class="headerlink" title="Ordering and Message IDs"></a>Ordering and Message IDs</h3><p>Timestamps can’t order messages: phones have wrong clocks, and two servers receiving messages in the same millisecond can’t agree which came first. A single global sequencer would order everything but becomes a bottleneck at 70,000 messages per second.</p>
+<p>We only need order <strong>within a conversation</strong>, so we give each conversation its own sequence. Kafka keeps messages with the same key in order within a partition, and each partition has exactly one active consumer in the group, so the processor for that partition is the single writer for its conversations. It keeps the latest <code>seq</code> per conversation in memory, loads it from the store when it takes over a partition after a rebalance, and writes the message and the new <code>seq</code> together.</p>
+<p>Each message carries three identifiers, each with one job:</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Created by</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>clientMsgId</code></td>
+<td>Sending device, before the first attempt</td>
+<td>Idempotency: retries after a dropped connection are recognised and not stored twice</td>
+</tr>
+<tr>
+<td><code>messageId</code></td>
+<td>Server, time-ordered (UUIDv7 from <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9562">RFC 9562</a> or a Snowflake-style ID)</td>
+<td>Globally unique reference for edits, reactions and deletes</td>
+</tr>
+<tr>
+<td><code>seq</code></td>
+<td>Message processor</td>
+<td>Order inside the conversation; gaps tell a client to resync</td>
+</tr>
+</tbody></table>
+<p>Delivery is at least once, so clients deduplicate by <code>messageId</code> and sort by <code>seq</code>. If a client sees 1040 then 1042, it fetches 1041 rather than waiting.</p>
+<h3 id="Storing-Message-History"><a href="#Storing-Message-History" class="headerlink" title="Storing Message History"></a>Storing Message History</h3><p>The access pattern decides the store: writes are append-only and heavy (70,000&#x2F;s at peak), and reads are almost always “the latest 50 messages of this conversation” or “everything after <code>seq</code> N”.</p>
+<ul>
+<li><strong>Sharded PostgreSQL or MySQL</strong> works at smaller scale and gives transactions, but 220 TB a year of append-heavy data means many shards and constant rebalancing.</li>
+<li><strong>A wide-column store</strong> such as Cassandra is designed for this shape: a partition key routes all of a conversation’s messages to the same replicas, and the clustering key keeps them sorted on disk, so a page is one sequential read. Writes are cheap appends.</li>
+</ul>
+<p>We choose the wide-column store and model the table around the query, as the <a target="_blank" rel="noopener" href="https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/index.html">Cassandra data modeling guide</a> recommends. The month in the partition key keeps a busy group’s partition from growing without limit; reading across a month boundary means querying two partitions. Membership and conversation metadata stay in PostgreSQL, where you want transactions and constraints.</p>
+<h3 id="Receipts-Offline-Push-and-Presence"><a href="#Receipts-Offline-Push-and-Presence" class="headerlink" title="Receipts, Offline Push and Presence"></a>Receipts, Offline Push and Presence</h3><p><strong>Receipts.</strong> Storing “read by user X” on every message multiplies writes by group size. Instead, each member has one row with <code>delivered_seq</code> and <code>read_seq</code>. “Read up to 1042” is a single write, and it implies every earlier message. For one-to-one chats, the sender is told immediately; for groups, clients ask for “read by 14 of 20” on demand rather than receiving every member’s update.</p>
+<p><strong>Offline push.</strong> When the registry has no connection for a member, delivery hands the event to the push service, which stores device tokens and respects mute settings. Collapse notifications per conversation (one “5 new messages” rather than five pushes) and drop invalid tokens when the provider reports them.</p>
+<p><strong>Presence.</strong> Each connected device refreshes <code>presence:&#123;user_id&#125;</code> every 30 seconds with a 60-second TTL; expiry means offline. Publish changes only to contacts who are online and have the user visible, and debounce flapping connections for a few seconds. Never fan presence out to large groups: show “312 online” from an approximate count on request.</p>
+<h3 id="Fan-Out-for-Large-Groups"><a href="#Fan-Out-for-Large-Groups" class="headerlink" title="Fan-Out for Large Groups"></a>Fan-Out for Large Groups</h3><p>For a 20-member group, per-member delivery is fine: 20 registry lookups and a handful of gateway calls. For a 100,000-member channel, one message becomes 100,000 lookups, inbox writes and pushes, and a busy channel does this many times a minute.</p>
+<table>
+<thead>
+<tr>
+<th>Group size</th>
+<th>Delivery</th>
+<th>Unread counts</th>
+<th>Push</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Up to ~1,000 (assumption)</td>
+<td>Per member, batched per gateway</td>
+<td>Inbox row per member</td>
+<td>Per member, collapsed</td>
+</tr>
+<tr>
+<td>Large channels</td>
+<td>Gateways subscribe to the channel’s pub&#x2F;sub topic for connected members who have it open</td>
+<td>Computed on read: <code>last_seq - read_seq</code></td>
+<td>Digest or mentions only</td>
+</tr>
+</tbody></table>
+<p>Write the message once, and let readers pull. Gateways that hold a connection with the channel open subscribe to its topic, so the cost is per gateway, not per member. Everyone else sees the channel’s new <code>last_seq</code> when they next sync.</p>
+<h3 id="Scope-Note-End-to-End-Encryption"><a href="#Scope-Note-End-to-End-Encryption" class="headerlink" title="Scope Note: End-to-End Encryption"></a>Scope Note: End-to-End Encryption</h3><p>With end-to-end encryption, devices encrypt for each recipient device and the server only stores and routes ciphertext. One-to-one chats commonly use a double-ratchet protocol, and <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9420">RFC 9420 Messaging Layer Security</a> standardizes group key agreement. It changes the design: the server can’t search, moderate or render previews, push payloads carry no plaintext, every device needs its own keys, and multi-device sync and history for new devices become key-management problems. Our routing, ordering and storage stay the same, but treat encryption as a separate design.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x</strong> (100 million connections), the gateway fleet grows linearly; spread connections with a load balancer and drain gateways slowly during deploys so millions of clients don’t reconnect at once. Add Kafka partitions and processors; the registry and presence keys shard by user. Message storage grows to petabytes, so add tiered retention policies.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gateway crash</td>
+<td>Its connections drop</td>
+<td>Clients reconnect with jittered backoff and sync by <code>seq</code></td>
+</tr>
+<tr>
+<td>Stale registry entry</td>
+<td>Delivery to a dead gateway</td>
+<td>Short TTL plus heartbeats; on failure treat as offline and push</td>
+</tr>
+<tr>
+<td>Processor rebalance</td>
+<td>Brief pause for some conversations</td>
+<td>Reload last <code>seq</code> from the store; Kafka retains unprocessed messages</td>
+</tr>
+<tr>
+<td>Store degraded</td>
+<td>Processing slows</td>
+<td>Kafka buffers; senders still get <code>accepted</code></td>
+</tr>
+<tr>
+<td>Reconnect storm</td>
+<td>Gateways and auth overloaded</td>
+<td>Jittered reconnects, connection rate limits, autoscaling ahead of drains</td>
+</tr>
+</tbody></table>
+<p><strong>Monitor</strong> send-to-deliver latency (p99), <code>accepted</code> latency, Kafka consumer lag per partition, connections per gateway, reconnect rate, push success rate and the share of deliveries that fall back to push. Consumer lag is the earliest sign that messages are arriving late.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Transport</td>
+<td>WebSocket</td>
+<td>Long polling or SSE</td>
+<td>Two-way, low overhead per message on mobile</td>
+</tr>
+<tr>
+<td>Ordering</td>
+<td>Per-conversation <code>seq</code> from a single writer</td>
+<td>Timestamps or a global sequencer</td>
+<td>Correct order without a global bottleneck</td>
+</tr>
+<tr>
+<td>Durability point</td>
+<td>Kafka write before <code>accepted</code></td>
+<td>Store write before ack</td>
+<td>Lower send latency; Kafka is durable and replays</td>
+</tr>
+<tr>
+<td>History store</td>
+<td>Wide-column, partition by conversation and month</td>
+<td>Sharded SQL</td>
+<td>Append-heavy writes and range reads by conversation</td>
+</tr>
+<tr>
+<td>Receipts</td>
+<td>Per-member <code>read_seq</code> cursor</td>
+<td>Per-message flags</td>
+<td>One write per read action, regardless of group size</td>
+</tr>
+<tr>
+<td>Large groups</td>
+<td>Write once, pub&#x2F;sub per gateway, pull unread</td>
+<td>Per-member fan-out</td>
+<td>Cost grows with gateways, not members</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a> · <a href="/handbook/cheat-sheets/kafka/">Kafka cheat sheet</a> · <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> · <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/comparisons/sql-vs-nosql/">SQL vs NoSQL</a> · <a href="/handbook/case-studies/notification-system/">Design a Notification System</a> · <a href="/handbook/case-studies/news-feed/">Design a News Feed</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455 The WebSocket Protocol</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9420">RFC 9420 Messaging Layer Security</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8030">RFC 8030 Web Push</a> · <a target="_blank" rel="noopener" href="https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/index.html">Cassandra data modeling</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Ordering-and-Message-IDs"><span class="toc-text">Ordering and Message IDs</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Storing-Message-History"><span class="toc-text">Storing Message History</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Receipts-Offline-Push-and-Presence"><span class="toc-text">Receipts, Offline Push and Presence</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Fan-Out-for-Large-Groups"><span class="toc-text">Fan-Out for Large Groups</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Scope-Note-End-to-End-Encryption"><span class="toc-text">Scope Note: End-to-End Encryption</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

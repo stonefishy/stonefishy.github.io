@@ -1,0 +1,359 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a News Feed | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Design a social news feed, covering fan-out on write, on read and the hybrid for high-follower accounts, a per-user feed cache, a high-level ranking pipeline, cursor pagination, media delivery through">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a News Feed">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/news-feed/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Design a social news feed, covering fan-out on write, on read and the hybrid for high-follower accounts, a per-user feed cache, a high-level ranking pipeline, cursor pagination, media delivery through">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-news-feed.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-news-feed.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a News Feed</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design the home feed of a social app. Users follow other users and see their posts, newest or most relevant first. Some accounts have millions of followers. The feed should load fast.” That’s the prompt. Posting is cheap and reading is easy for one user; the difficulty is the multiplication in between. A post must reach every follower’s feed, and a feed must collect posts from everyone the reader follows, for hundreds of millions of people.</p>
+<p>We’ll cover requirements and estimates, the API and data model, the architecture, then deep dives into fan-out, the feed cache, ranking and pagination, and finish with consistency, scaling and trade-offs.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Fan out on write for ordinary accounts, so reading a feed is one cache lookup; fan out on read for accounts with very many followers, and merge both at read time.</li>
+<li>Keep a bounded list of post IDs per active user in Redis, not whole posts; hydrate post content from a separate post cache.</li>
+<li>Rank in stages: gather a few hundred candidates, score them with a lightweight model, apply filters and diversity rules, then cache the ranked page.</li>
+<li>Paginate with opaque cursors over a snapshot of the ranked list, never with offsets.</li>
+<li>Upload media straight to object storage and serve it through a CDN; posts only carry references.</li>
+<li>Promise read-your-own-writes for the author and eventual consistency, within seconds, for followers.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Publish a post with text and up to four images or a short video.</li>
+<li>Follow and unfollow accounts.</li>
+<li>Show a home feed of posts from followed accounts, ranked by relevance, with a chronological option.</li>
+<li>Scroll through older items without duplicates or gaps.</li>
+</ul>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Feed loads at p99 under 300 ms server-side.</li>
+<li>High availability for reading: a stale feed is better than an error.</li>
+<li>New posts appear in followers’ feeds within a few seconds in the common case.</li>
+<li>Handle accounts with tens of millions of followers.</li>
+</ul>
+<p><strong>Out of scope:</strong> comments, likes and their counters (we assume a separate service provides counts), ads, recommendations from accounts you don’t follow, and notifications.</p>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feed reads</td>
+<td>200 million DAU × 10 feed loads&#x2F;day &#x3D; 2 billion ÷ 86,400</td>
+<td>~23,000&#x2F;s, ~70,000&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Posts</td>
+<td>10% of DAU post once a day &#x3D; 20 million ÷ 86,400</td>
+<td>~230&#x2F;s, ~700&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Fan-out writes</td>
+<td>20 million posts × 200 average followers</td>
+<td>4 billion feed inserts&#x2F;day, ~46,000&#x2F;s</td>
+</tr>
+<tr>
+<td>Feed cache</td>
+<td>500 entries × 16 bytes (post ID + score) × 200 million users</td>
+<td>~1.6 TB of Redis before replication</td>
+</tr>
+<tr>
+<td>Post metadata</td>
+<td>20 million × 1 KB × 365</td>
+<td>~7 TB&#x2F;year</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>20% of posts × 500 KB image</td>
+<td>~2 TB&#x2F;day into object storage</td>
+</tr>
+</tbody></table>
+<p>Fan-out writes outnumber posts by 200 to 1, and the average hides the problem: one post from an account with 30 million followers is 30 million inserts on its own.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">POST /v1/media/uploads          -&gt; &#123;&quot;uploadUrl&quot;: &quot;&lt;pre-signed URL&gt;&quot;, &quot;mediaId&quot;: &quot;m_51&quot;&#125;</span><br><span class="line">POST /v1/posts                  &#123;&quot;text&quot;: &quot;Sunrise over the harbour&quot;, &quot;mediaIds&quot;: [&quot;m_51&quot;]&#125;</span><br><span class="line">GET  /v1/feed?limit=20</span><br><span class="line">GET  /v1/feed?limit=20&amp;cursor=eyJzbmFwIjoiZjlhMiIsInBvcyI6MjB9</span><br><span class="line">POST /v1/users/&#123;id&#125;/follow</span><br></pre></td></tr></table></figure>
+
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;items&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span><span class="attr">&quot;postId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;1870331558820311040&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;author&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span><span class="attr">&quot;id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;u_9&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;name&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Harbour Ferries&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">            <span class="attr">&quot;text&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Sunrise over the harbour&quot;</span><span class="punctuation">,</span></span><br><span class="line">            <span class="attr">&quot;media&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span><span class="attr">&quot;url&quot;</span><span class="punctuation">:</span> <span class="string">&quot;https://cdn.example.com/m/m_51_1080.jpg&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;width&quot;</span><span class="punctuation">:</span> <span class="number">1080</span><span class="punctuation">&#125;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">            <span class="attr">&quot;createdAt&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-12-25T06:41:00Z&quot;</span><span class="punctuation">&#125;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;nextCursor&quot;</span><span class="punctuation">:</span> <span class="string">&quot;eyJzbmFwIjoiZjlhMiIsInBvcyI6NDB9&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Store</th>
+<th>Key</th>
+<th>Columns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Posts</td>
+<td>Sharded SQL or wide-column store</td>
+<td><code>post_id</code> (Snowflake-style, time-sortable)</td>
+<td><code>author_id</code>, text, media refs, <code>created_at</code>, <code>deleted</code></td>
+</tr>
+<tr>
+<td>Posts by author</td>
+<td>Same store</td>
+<td><code>(author_id, post_id DESC)</code></td>
+<td>for profile pages and fan-out on read</td>
+</tr>
+<tr>
+<td>Follows</td>
+<td>Graph or sharded SQL</td>
+<td><code>(follower_id, followee_id)</code> and the reverse</td>
+<td><code>created_at</code></td>
+</tr>
+<tr>
+<td>Feed cache</td>
+<td>Redis sorted set</td>
+<td><code>feed:&#123;user_id&#125;</code></td>
+<td>member <code>post_id</code>, score <code>created_at</code>; trimmed to 500</td>
+</tr>
+<tr>
+<td>Post cache</td>
+<td>Redis</td>
+<td><code>post:&#123;post_id&#125;</code></td>
+<td>serialized post</td>
+</tr>
+<tr>
+<td>Feed snapshot</td>
+<td>Redis</td>
+<td><code>snap:&#123;snapshot_id&#125;</code></td>
+<td>ranked post IDs, TTL 30 minutes</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-news-feed.svg" alt="News feed architecture with a post service publishing to Kafka and fan-out workers writing to per-user feed caches and a feed service that merges and ranks feeds for readers" style="width:720px;"/></div><span class="image-caption">News feed architecture with a post service publishing to Kafka and fan-out workers writing to per-user feed caches and a feed service that merges and ranks feeds for readers</span></div>
+
+<p><strong>Follow a post.</strong> The author’s app requests a pre-signed URL and uploads the image directly to object storage; a background job creates resized versions. The app then calls <code>POST /v1/posts</code>. The post service stores the post, puts it in the post cache and publishes a <code>PostCreated</code> event to Kafka. It returns immediately; fan-out happens afterwards.</p>
+<p><strong>Follow the fan-out.</strong> Fan-out workers consume the event and check the author’s follower count. For an ordinary account they page through the follower list from the social graph and, for each follower who has a feed cache, run <code>ZADD feed:&#123;follower&#125; &lt;ts&gt; &lt;post_id&gt;</code> followed by a trim to 500 entries, pipelined in batches. For a high-follower account they do nothing more: those posts are pulled at read time.</p>
+<p><strong>Follow a read.</strong> The feed service reads the reader’s <code>feed:&#123;user_id&#125;</code> (precomputed IDs), adds recent posts from the high-follower accounts the reader follows, and adds the reader’s own recent posts. It sends this candidate set to ranking, hydrates the top results from the post cache, filters deleted posts and blocked authors, stores the ranked list as a snapshot and returns the first page with a cursor. Images load from the CDN, not from our servers.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="Fan-Out-on-Write-on-Read-and-the-Hybrid"><a href="#Fan-Out-on-Write-on-Read-and-the-Hybrid" class="headerlink" title="Fan-Out on Write, on Read and the Hybrid"></a>Fan-Out on Write, on Read and the Hybrid</h3><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Read cost</th>
+<th>Write cost</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fan-out on write (push)</td>
+<td>One cache read</td>
+<td>One insert per follower</td>
+<td>A 30-million-follower post is 30 million writes; work wasted on inactive followers</td>
+</tr>
+<tr>
+<td>Fan-out on read (pull)</td>
+<td>Query every followed account, merge</td>
+<td>One insert</td>
+<td>Slow reads for users following hundreds of accounts</td>
+</tr>
+<tr>
+<td>Hybrid</td>
+<td>Cache read plus a few pulls</td>
+<td>Inserts for ordinary accounts only</td>
+<td>Two code paths to keep consistent</td>
+</tr>
+</tbody></table>
+<p>The hybrid uses push where it’s cheap and pull where push explodes. We set a follower threshold, say 100,000 (an assumption to tune by measuring), above which an account is “pull”. A reader follows only a few such accounts, so merging their latest posts, from the <code>posts by author</code> index and its cache, costs a handful of reads. Silberstein and colleagues’ <a target="_blank" rel="noopener" href="https://doi.org/10.1145/1807167.1807257">Feeding Frenzy paper</a> formalizes this: decide per producer-consumer pair whether to materialize based on their posting and reading rates.</p>
+<p>Two refinements matter in practice:</p>
+<ul>
+<li><strong>Skip inactive followers.</strong> Only users active in the last 30 days (another assumption) have a feed cache. A returning user’s feed is rebuilt on first load by pulling from the accounts they follow; that one load is slow, which is acceptable.</li>
+<li><strong>Handle follow and unfollow.</strong> On follow, backfill the followee’s latest posts into the follower’s cache. On unfollow, don’t scan the cache; filter by the current follow set at read time and let old entries age out.</li>
+</ul>
+<h3 id="The-Feed-Cache"><a href="#The-Feed-Cache" class="headerlink" title="The Feed Cache"></a>The Feed Cache</h3><p>Each active user’s feed is a Redis sorted set of post IDs scored by creation time, trimmed to 500 entries. Storing IDs rather than posts keeps memory at roughly 1.6 TB and means an edit or delete only touches <code>post:&#123;post_id&#125;</code>, not millions of feeds. Hydration is a pipelined multi-get against the post cache, with the database as fallback.</p>
+<p>Shard feeds by <code>user_id</code> with consistent hashing. Because the feed cache can always be rebuilt from the follow graph and post store, it doesn’t need to be durable: losing a shard makes those users’ next load slower, not wrong. Use <code>allkeys-lru</code> so memory pressure evicts feeds of users who haven’t visited lately.</p>
+<h3 id="Ranking-at-a-High-Level"><a href="#Ranking-at-a-High-Level" class="headerlink" title="Ranking at a High Level"></a>Ranking at a High Level</h3><p>Chronological order is just sorting by score. Relevance ranking runs as a short pipeline on every load:</p>
+<ol>
+<li><strong>Candidate generation:</strong> about 500 IDs from the feed cache, pulled high-follower posts and the reader’s own posts.</li>
+<li><strong>Feature fetch:</strong> author affinity (how often the reader interacts with the author), post age, engagement so far and media type, read from a feature store kept up to date by stream processing.</li>
+<li><strong>Scoring:</strong> a lightweight model predicts the chance of engagement for each candidate within a tight latency budget (tens of milliseconds).</li>
+<li><strong>Filtering and diversity:</strong> remove seen, deleted and blocked content; avoid five posts in a row from one author.</li>
+</ol>
+<p>If ranking times out, fall back to chronological order from the same candidates. A feed that’s slightly less relevant is far better than an error.</p>
+<h3 id="Pagination-With-Cursors"><a href="#Pagination-With-Cursors" class="headerlink" title="Pagination With Cursors"></a>Pagination With Cursors</h3><p>Offsets (<code>?page=3</code>) break on a feed: new posts arrive at the top and ranking scores change, so page 3 repeats or skips items. Instead:</p>
+<ul>
+<li><strong>Ranked feed:</strong> on the first load, store the ranked ID list as <code>snap:&#123;snapshot_id&#125;</code> with a 30-minute TTL. The cursor encodes <code>&#123;snapshot_id, position&#125;</code>, so later pages come from the same list, with no duplicates. When the snapshot expires or the user pulls to refresh, rank again.</li>
+<li><strong>Chronological feed:</strong> the cursor encodes the last <code>(created_at, post_id)</code> seen, and the next page reads below it with <code>ZRANGE ... BYSCORE REV</code>. Time-sortable Snowflake-style IDs break ties.</li>
+</ul>
+<p>Base64-encode cursors and treat them as opaque, so you can change their contents without breaking clients.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>Consistency expectations.</strong> The author must see their own post immediately, so the feed service always merges the reader’s own recent posts, giving read-your-own-writes without waiting for fan-out. Followers see it eventually, normally within seconds, and the order across followers may differ briefly. Deletes must be reliable: hydration checks the <code>deleted</code> flag, so a deleted post disappears from every feed on the next load even while its ID lingers in caches. Counters such as likes are approximate.</p>
+<p><strong>At 10x</strong> (about 700,000 feed reads&#x2F;s at peak), fan-out workers and Redis scale horizontally; Kafka partitions by author keep a single author’s posts in order. The danger is load spikes: a major event makes many high-follower accounts post at once, so lowering the threshold automatically under backlog shifts work from write to read.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fan-out backlog</td>
+<td>Posts appear late</td>
+<td>Autoscale workers; prioritize recently active followers; alert on Kafka consumer lag</td>
+</tr>
+<tr>
+<td>Feed cache shard lost</td>
+<td>Slow first load for those users</td>
+<td>Rebuild on read from follows and posts</td>
+</tr>
+<tr>
+<td>Ranking slow or down</td>
+<td>Higher latency</td>
+<td>Timeout and chronological fallback</td>
+</tr>
+<tr>
+<td>Post store degraded</td>
+<td>Hydration misses</td>
+<td>Serve from post cache; drop items that can’t be hydrated</td>
+</tr>
+<tr>
+<td>CDN issue</td>
+<td>Images missing</td>
+<td>Multiple CDN origins; text still loads</td>
+</tr>
+</tbody></table>
+<p><strong>Monitor</strong> feed load latency (p99) and error rate, post-to-feed delay (time from <code>PostCreated</code> to the last fan-out insert, as a percentile), fan-out consumer lag, feed cache hit ratio, ranking timeouts and fallback rate, and CDN hit ratio for media.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fan-out</td>
+<td>Hybrid with a follower threshold</td>
+<td>Pure push or pure pull</td>
+<td>Fast reads without 30-million-write posts</td>
+</tr>
+<tr>
+<td>Feed cache contents</td>
+<td>Post IDs and scores</td>
+<td>Full posts</td>
+<td>Small memory; edits and deletes touch one key</td>
+</tr>
+<tr>
+<td>Who gets a cache</td>
+<td>Active users only</td>
+<td>Everyone</td>
+<td>Avoids writing to feeds nobody reads</td>
+</tr>
+<tr>
+<td>Ranking</td>
+<td>Staged pipeline with chronological fallback</td>
+<td>Chronological only</td>
+<td>Relevance without risking availability</td>
+</tr>
+<tr>
+<td>Pagination</td>
+<td>Snapshot cursors</td>
+<td>Offsets</td>
+<td>No duplicates or gaps while the feed changes</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Read-your-own-writes, eventual for others</td>
+<td>Synchronous fan-out</td>
+<td>Posting stays fast; seconds of delay are acceptable</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a> · <a href="/handbook/best-practices/caching/">Caching Best Practices</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a> · <a href="/handbook/concepts/consistency-models/">Consistency Models</a> · <a href="/handbook/concepts/consistent-hashing/">Consistent Hashing</a> · <a href="/handbook/recipes/kafka-consumer-lag/">Kafka Consumer Lag</a> · <a href="/handbook/case-studies/chat-system/">Design a Chat System</a></p>
+<p><a target="_blank" rel="noopener" href="https://doi.org/10.1145/1807167.1807257">Silberstein et al., Feeding Frenzy (SIGMOD 2010)</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/data-types/sorted-sets/">Redis sorted sets</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111 HTTP Caching</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Fan-Out-on-Write-on-Read-and-the-Hybrid"><span class="toc-text">Fan-Out on Write, on Read and the Hybrid</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Feed-Cache"><span class="toc-text">The Feed Cache</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Ranking-at-a-High-Level"><span class="toc-text">Ranking at a High Level</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Pagination-With-Cursors"><span class="toc-text">Pagination With Cursors</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

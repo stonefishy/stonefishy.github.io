@@ -1,0 +1,213 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQL vs NoSQL | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare relational databases with document, key-value, wide-column and graph stores on data model, transactions, scaling and queries, then model one pet adoption rule in PostgreSQL and DynamoDB.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SQL vs NoSQL">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/sql-vs-nosql/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare relational databases with document, key-value, wide-column and graph stores on data model, transactions, scaling and queries, then model one pet adoption rule in PostgreSQL and DynamoDB.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>SQL vs NoSQL</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>An animal shelter puts its dogs, cats and rabbits online. Each species has different attributes: a dog has a breed and “good with cats”, a rabbit has “litter trained”. Many people can apply for the same dog, but only <strong>one application may be approved per animal</strong>, even when two volunteers click <strong>Approve</strong> at the same moment.</p>
+<p>Should that live in a relational database or a NoSQL store? Both can do it. They differ in where the rule lives, which queries stay cheap later and how far each one scales before you have to redesign. Let’s look at what each family is, where they differ and how we’d build the shelter in both.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>SQL databases model data as related tables with a declared schema; NoSQL is an umbrella for document, key-value, wide-column and graph stores.</li>
+<li>Relational databases give you multi-row ACID transactions and ad hoc joins by default. NoSQL stores trade some of that for built-in horizontal scale and an access-pattern-first model.</li>
+<li>Many NoSQL stores now support transactions, and PostgreSQL stores JSON well, so the line is blurrier than the names suggest.</li>
+<li>Pick by access patterns and consistency needs, not by guesses about future scale.</li>
+</ul>
+<h2 id="What-Is-SQL"><a href="#What-Is-SQL" class="headerlink" title="What Is SQL?"></a>What Is SQL?</h2><p>A relational (SQL) database stores data in tables of rows and columns, links tables through keys and queries them with SQL. The model comes from E. F. Codd’s 1970 relational paper. The schema is declared up front, and the database enforces it with types, <code>NOT NULL</code>, foreign keys, unique and <code>CHECK</code> constraints. Transactions are ACID, so several rows change together or not at all. PostgreSQL, MySQL, SQL Server and Oracle are the common engines. They usually scale up on one primary node, add read replicas for reads and turn to partitioning or sharding when one node is no longer enough.</p>
+<h2 id="What-Is-NoSQL"><a href="#What-Is-NoSQL" class="headerlink" title="What Is NoSQL?"></a>What Is NoSQL?</h2><p>NoSQL is a family of non-relational databases that became popular in the late 2000s, when large web companies needed to spread data across many machines. There are four main shapes:</p>
+<ul>
+<li><strong>Document stores</strong> such as MongoDB keep JSON-like documents, each with its own fields.</li>
+<li><strong>Key-value stores</strong> such as Redis and Amazon DynamoDB look up a value by its key. DynamoDB adds a sort key, so related items can share a partition.</li>
+<li><strong>Wide-column stores</strong> such as Apache Cassandra group rows into partitions and spread partitions across nodes.</li>
+<li><strong>Graph databases</strong> such as Neo4j store nodes and relationships and traverse them directly.</li>
+</ul>
+<p>What they share is a model designed around <strong>how you’ll read the data</strong>, partitioning built in from the start and a flexible schema that the application, rather than the database, mostly enforces.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>SQL (relational)</th>
+<th>NoSQL (document, key-value, wide-column, graph)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data model</td>
+<td>Normalized tables linked by keys.</td>
+<td>Documents, items, partitions or graphs, usually shaped around read patterns.</td>
+</tr>
+<tr>
+<td>Schema</td>
+<td>Declared and enforced by the database; changes through migrations.</td>
+<td>Flexible per record; validation is optional and mostly in the application.</td>
+</tr>
+<tr>
+<td>Transactions</td>
+<td>Multi-row, multi-table ACID transactions by default.</td>
+<td>Single-item atomicity is standard; multi-item transactions exist in some stores, with limits (DynamoDB: up to 100 actions).</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Strong on the primary; replicas may lag.</td>
+<td>Varies: tunable per query in Cassandra, eventual or strongly consistent reads in DynamoDB.</td>
+</tr>
+<tr>
+<td>Scaling</td>
+<td>Vertical first, then replicas, partitioning or sharding.</td>
+<td>Horizontal partitioning built in; you choose the partition key carefully.</td>
+</tr>
+<tr>
+<td>Query flexibility</td>
+<td>Ad hoc joins, aggregates and new filters without redesign.</td>
+<td>Fast for planned access patterns; new patterns often need new indexes or duplicated data.</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Tune indexes, vacuum or buffers; plan failover.</td>
+<td>Managed services hide servers, but you watch hot partitions, capacity and item size (400 KB in DynamoDB).</td>
+</tr>
+</tbody></table>
+<p>The transaction row matters most for our shelter. For the guarantees behind it, see <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> and <a href="/handbook/concepts/cap-theorem/">CAP Theorem</a>.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>store species-specific animal profiles, and approve at most one application per animal</strong>.</p>
+<h3 id="PostgreSQL-Constraints-Plus-jsonb"><a href="#PostgreSQL-Constraints-Plus-jsonb" class="headerlink" title="PostgreSQL: Constraints Plus jsonb"></a>PostgreSQL: Constraints Plus jsonb</h3><p>We keep the shared fields as columns and put species-specific attributes in a <code>jsonb</code> column. A partial unique index enforces the adoption rule:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> animal (</span><br><span class="line">  id         <span class="type">bigint</span> GENERATED ALWAYS <span class="keyword">AS</span> <span class="keyword">IDENTITY</span> <span class="keyword">PRIMARY</span> KEY,</span><br><span class="line">  species    text   <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  name       text   <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  status     text   <span class="keyword">NOT</span> <span class="keyword">NULL</span> <span class="keyword">DEFAULT</span> <span class="string">&#x27;available&#x27;</span></span><br><span class="line">             <span class="keyword">CHECK</span> (status <span class="keyword">IN</span> (<span class="string">&#x27;available&#x27;</span>, <span class="string">&#x27;reserved&#x27;</span>, <span class="string">&#x27;adopted&#x27;</span>)),</span><br><span class="line">  attributes jsonb  <span class="keyword">NOT</span> <span class="keyword">NULL</span> <span class="keyword">DEFAULT</span> <span class="string">&#x27;&#123;&#125;&#x27;</span></span><br><span class="line">);</span><br><span class="line"></span><br><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> application (</span><br><span class="line">  id         <span class="type">bigint</span> GENERATED ALWAYS <span class="keyword">AS</span> <span class="keyword">IDENTITY</span> <span class="keyword">PRIMARY</span> KEY,</span><br><span class="line">  animal_id  <span class="type">bigint</span> <span class="keyword">NOT</span> <span class="keyword">NULL</span> <span class="keyword">REFERENCES</span> animal (id),</span><br><span class="line">  applicant  text   <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  status     text   <span class="keyword">NOT</span> <span class="keyword">NULL</span> <span class="keyword">DEFAULT</span> <span class="string">&#x27;pending&#x27;</span></span><br><span class="line">             <span class="keyword">CHECK</span> (status <span class="keyword">IN</span> (<span class="string">&#x27;pending&#x27;</span>, <span class="string">&#x27;approved&#x27;</span>, <span class="string">&#x27;declined&#x27;</span>))</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line"><span class="keyword">CREATE</span> <span class="keyword">UNIQUE</span> INDEX one_approved_application</span><br><span class="line">  <span class="keyword">ON</span> application (animal_id) <span class="keyword">WHERE</span> status <span class="operator">=</span> <span class="string">&#x27;approved&#x27;</span>;</span><br></pre></td></tr></table></figure>
+
+<p>Approving application 1 for Biscuit the beagle updates both tables in one transaction:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">BEGIN</span>;</span><br><span class="line"><span class="keyword">UPDATE</span> application <span class="keyword">SET</span> status <span class="operator">=</span> <span class="string">&#x27;approved&#x27;</span> <span class="keyword">WHERE</span> id <span class="operator">=</span> <span class="number">1</span>;</span><br><span class="line"><span class="keyword">UPDATE</span> animal <span class="keyword">SET</span> status <span class="operator">=</span> <span class="string">&#x27;reserved&#x27;</span> <span class="keyword">WHERE</span> id <span class="operator">=</span> <span class="number">1</span> <span class="keyword">AND</span> status <span class="operator">=</span> <span class="string">&#x27;available&#x27;</span>;</span><br><span class="line"><span class="keyword">COMMIT</span>;</span><br></pre></td></tr></table></figure>
+
+<p>If a second volunteer approves application 2 for the same dog, PostgreSQL 17 rejects it:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">ERROR:  duplicate key value violates unique constraint &quot;one_approved_application&quot;</span><br><span class="line">DETAIL:  Key (animal_id)=(1) already exists.</span><br></pre></td></tr></table></figure>
+
+<p>The flexible attributes stay queryable. This finds dogs that aren’t good with cats, and a GIN index on <code>attributes</code> can support it as the table grows:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> name, attributes<span class="operator">-</span><span class="operator">&gt;&gt;</span><span class="string">&#x27;breed&#x27;</span> <span class="keyword">AS</span> breed</span><br><span class="line"><span class="keyword">FROM</span> animal</span><br><span class="line"><span class="keyword">WHERE</span> species <span class="operator">=</span> <span class="string">&#x27;dog&#x27;</span> <span class="keyword">AND</span> attributes @<span class="operator">&gt;</span> <span class="string">&#x27;&#123;&quot;good_with_cats&quot;: false&#125;&#x27;</span>;</span><br></pre></td></tr></table></figure>
+
+<h3 id="DynamoDB-Design-Around-the-Write"><a href="#DynamoDB-Design-Around-the-Write" class="headerlink" title="DynamoDB: Design Around the Write"></a>DynamoDB: Design Around the Write</h3><p>In DynamoDB we put an animal and its applications in one item collection: partition key <code>ANIMAL#1</code>, with sort keys <code>PROFILE</code> and <code>APP#&lt;id&gt;</code>. The rule becomes a <strong>condition</strong> on the profile item, checked inside a transaction that also updates the application. This Python sketch uses boto3 (illustrative, not run here):</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> boto3</span><br><span class="line"></span><br><span class="line">ddb = boto3.client(<span class="string">&quot;dynamodb&quot;</span>)</span><br><span class="line"></span><br><span class="line">ddb.transact_write_items(TransactItems=[</span><br><span class="line">    &#123;<span class="string">&quot;Update&quot;</span>: &#123;</span><br><span class="line">        <span class="string">&quot;TableName&quot;</span>: <span class="string">&quot;shelter&quot;</span>,</span><br><span class="line">        <span class="string">&quot;Key&quot;</span>: &#123;<span class="string">&quot;pk&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;ANIMAL#1&quot;</span>&#125;, <span class="string">&quot;sk&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;PROFILE&quot;</span>&#125;&#125;,</span><br><span class="line">        <span class="string">&quot;UpdateExpression&quot;</span>: <span class="string">&quot;SET #s = :reserved, approvedApp = :app&quot;</span>,</span><br><span class="line">        <span class="string">&quot;ConditionExpression&quot;</span>: <span class="string">&quot;#s = :available&quot;</span>,</span><br><span class="line">        <span class="string">&quot;ExpressionAttributeNames&quot;</span>: &#123;<span class="string">&quot;#s&quot;</span>: <span class="string">&quot;status&quot;</span>&#125;,</span><br><span class="line">        <span class="string">&quot;ExpressionAttributeValues&quot;</span>: &#123;</span><br><span class="line">            <span class="string">&quot;:reserved&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;reserved&quot;</span>&#125;,</span><br><span class="line">            <span class="string">&quot;:available&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;available&quot;</span>&#125;,</span><br><span class="line">            <span class="string">&quot;:app&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;APP#1&quot;</span>&#125;,</span><br><span class="line">        &#125;,</span><br><span class="line">    &#125;&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;Update&quot;</span>: &#123;</span><br><span class="line">        <span class="string">&quot;TableName&quot;</span>: <span class="string">&quot;shelter&quot;</span>,</span><br><span class="line">        <span class="string">&quot;Key&quot;</span>: &#123;<span class="string">&quot;pk&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;ANIMAL#1&quot;</span>&#125;, <span class="string">&quot;sk&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;APP#1&quot;</span>&#125;&#125;,</span><br><span class="line">        <span class="string">&quot;UpdateExpression&quot;</span>: <span class="string">&quot;SET #s = :approved&quot;</span>,</span><br><span class="line">        <span class="string">&quot;ExpressionAttributeNames&quot;</span>: &#123;<span class="string">&quot;#s&quot;</span>: <span class="string">&quot;status&quot;</span>&#125;,</span><br><span class="line">        <span class="string">&quot;ExpressionAttributeValues&quot;</span>: &#123;<span class="string">&quot;:approved&quot;</span>: &#123;<span class="string">&quot;S&quot;</span>: <span class="string">&quot;approved&quot;</span>&#125;&#125;,</span><br><span class="line">    &#125;&#125;,</span><br><span class="line">])</span><br></pre></td></tr></table></figure>
+
+<p>If the dog is no longer <code>available</code>, the whole transaction is cancelled (<code>TransactionCanceledException</code>) and neither item changes. Species-specific attributes are just extra attributes on the profile item.</p>
+<p>Notice what we gave up. “All dogs not good with cats” isn’t a key lookup, so it needs a global secondary index designed for that question, or a scan. In PostgreSQL we’d just write the query. In return, every read and write for one animal hits one partition, and the table scales without us sizing a server.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Relations and ad hoc queries</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            SQL
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Known access at huge scale</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            NoSQL
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>SQL</strong> when your data is relational, your rules span several records and you can’t predict every question you’ll ask next year: back offices, billing, inventory and most line-of-business systems. PostgreSQL with <code>jsonb</code> also covers many “flexible schema” needs without leaving SQL.</p>
+<p>Choose <strong>NoSQL</strong> when you know the access patterns up front, need predictable latency at a scale or write rate that one primary can’t handle, or the data has a naturally non-tabular shape: sessions and carts in a key-value store, device events in a wide-column store, relationship traversals in a graph database.</p>
+<p>For the shelter, start with PostgreSQL: the data is small, the rules are relational and volunteers will want new reports. Reach for DynamoDB or another NoSQL store when a specific workload outgrows it, and keep the system of record where the constraints live.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> · <a href="/handbook/concepts/cap-theorem/">CAP Theorem</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/comparisons/mysql-vs-postgresql/">MySQL vs PostgreSQL</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a> · <a href="/handbook/cheat-sheets/databases/">Databases Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/datatype-json.html">PostgreSQL JSON types</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/indexes-partial.html">PostgreSQL partial indexes</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html">DynamoDB transactions</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html">DynamoDB quotas</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-SQL"><span class="toc-text">What Is SQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-NoSQL"><span class="toc-text">What Is NoSQL?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#PostgreSQL-Constraints-Plus-jsonb"><span class="toc-text">PostgreSQL: Constraints Plus jsonb</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#DynamoDB-Design-Around-the-Write"><span class="toc-text">DynamoDB: Design Around the Write</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

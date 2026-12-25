@@ -1,0 +1,200 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Session Cookies vs JWT | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare server-side sessions with self-contained JWTs on storage, revocation, scaling, XSS and CSRF exposure and mobile use, then revoke a coworking member&#39;s access with each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Session Cookies vs JWT">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/session-cookies-vs-jwt/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare server-side sessions with self-contained JWTs on storage, revocation, scaling, XSS and CSRF exposure and mobile use, then revoke a coworking member&#39;s access with each.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Session Cookies vs JWT</h1>
+    
+    <div class="meta">Security &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>A coworking space runs a member portal on the web and a mobile app for opening doors and booking desks. A member reports a stolen phone, and the front desk clicks <strong>Remove access</strong>. The requirement: <strong>the stolen phone must stop working on its very next request</strong>.</p>
+<p>Whether that’s a one-line delete or a design problem depends on how you represent a logged-in user. With a session cookie, the server holds the state. With a JWT, the token carries it. Let’s look at what each one is, where they differ and how we’d meet the requirement with both.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>A session cookie holds only a random ID; the user’s data and login state live on the server.</li>
+<li>A JWT is a signed token that carries claims, so any service with the key can verify it without a lookup.</li>
+<li>Sessions make revocation trivial and keep tokens away from JavaScript. JWTs make verification stateless but hard to revoke before they expire.</li>
+<li>Cookies and JWTs are not opposites: a JWT can travel in a cookie, and the backend-for-frontend pattern combines both.</li>
+</ul>
+<h2 id="What-Is-a-Session-Cookie"><a href="#What-Is-a-Session-Cookie" class="headerlink" title="What Is a Session Cookie?"></a>What Is a Session Cookie?</h2><p>A server-side session is the classic web login model. After you sign in, the server creates a session record (user ID, roles, expiry) in memory, a database or Redis, and sends the browser a cookie containing only a long random session ID. The browser returns the cookie automatically on every request to that site, and the server looks the ID up. The cookie can be marked <code>HttpOnly</code> so scripts can’t read it, <code>Secure</code> so it only travels over HTTPS and <code>SameSite</code> to limit cross-site sending. Logging out, or being removed, means deleting the record.</p>
+<h2 id="What-Is-a-JWT"><a href="#What-Is-a-JWT" class="headerlink" title="What Is a JWT?"></a>What Is a JWT?</h2><p>A JSON Web Token, standardized in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7519">RFC 7519</a> in 2015, is a compact string of three Base64url parts: a header, a JSON claims payload (<code>sub</code>, <code>exp</code>, <code>scope</code> and so on) and a signature. Any party holding the verification key can check the signature and expiry and trust the claims without calling back to the issuer. JWTs are the usual format for OAuth 2.0 access tokens and OpenID Connect ID tokens, and they’re sent in the <code>Authorization: Bearer</code> header. The catch: once issued, a JWT stays valid until <code>exp</code>, unless every verifier checks some extra shared state. For the structure in more depth, see <a href="/handbook/concepts/jwt/">JWT</a>.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Session cookies</th>
+<th>JWT</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Storage</td>
+<td>Server-side store; the client holds an opaque ID.</td>
+<td>Client holds the whole token; the server stores nothing per token.</td>
+</tr>
+<tr>
+<td>Revocation</td>
+<td>Delete the session record; effective on the next request.</td>
+<td>Wait for <code>exp</code>, or add a denylist or token-version check, which reintroduces state.</td>
+</tr>
+<tr>
+<td>Scaling</td>
+<td>Every node needs the shared session store (Redis, database) or sticky sessions.</td>
+<td>Any node or service verifies locally with a public key.</td>
+</tr>
+<tr>
+<td>XSS exposure</td>
+<td><code>HttpOnly</code> cookies can’t be read by injected scripts, though scripts can still send requests as the user.</td>
+<td>Tokens stored in <code>localStorage</code> can be stolen by any injected script and used elsewhere.</td>
+</tr>
+<tr>
+<td>CSRF exposure</td>
+<td>The browser sends cookies automatically, so you need <code>SameSite</code> and CSRF tokens for state-changing requests.</td>
+<td>Bearer headers aren’t sent automatically, so classic CSRF doesn’t apply; a JWT in a cookie brings it back.</td>
+</tr>
+<tr>
+<td>Size</td>
+<td>A short ID, well under the 4096-byte minimum browsers must support per cookie.</td>
+<td>Grows with claims; often several hundred bytes to a few KB on every request.</td>
+</tr>
+<tr>
+<td>Mobile and API use</td>
+<td>Works, but native apps and third-party clients handle cookie jars awkwardly.</td>
+<td>Natural fit for mobile apps, service-to-service calls and third-party API clients.</td>
+</tr>
+</tbody></table>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>when the front desk removes a member, every client they’re signed in on is rejected on its next request</strong>.</p>
+<h3 id="Session-Cookies-Delete-the-Records"><a href="#Session-Cookies-Delete-the-Records" class="headerlink" title="Session Cookies: Delete the Records"></a>Session Cookies: Delete the Records</h3><p>The portal sets the session cookie with the <code>__Host-</code> prefix, which requires <code>Secure</code>, <code>Path=/</code> and no <code>Domain</code> attribute:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="attribute">Set-Cookie</span><span class="punctuation">: </span>__Host-sid=8xK2...q9; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=28800</span><br></pre></td></tr></table></figure>
+
+<p>We store each session in Redis and keep a set of session IDs per member, so <strong>Remove access</strong> is a few deletes:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># Illustrative: session:&lt;id&gt; holds the session, member:4711:sessions lists the IDs</span></span><br><span class="line">redis-cli SMEMBERS member:4711:sessions</span><br><span class="line">redis-cli DEL session:8xK2...q9 session:Pw7a...m3 member:4711:sessions</span><br></pre></td></tr></table></figure>
+
+<p>The stolen phone’s next request carries a session ID that no longer exists, so the server answers <code>401</code> and the app shows the login screen. Done.</p>
+<h3 id="JWT-Short-Lifetimes-Plus-a-Check"><a href="#JWT-Short-Lifetimes-Plus-a-Check" class="headerlink" title="JWT: Short Lifetimes Plus a Check"></a>JWT: Short Lifetimes Plus a Check</h3><p>With JWTs, the phone holds a signed access token that stays valid until <code>exp</code>. To meet “next request”, we need state after all. A common approach is a per-member token version that we bump on removal and compare on every request. This Node.js middleware sketch uses the <code>jsonwebtoken</code> package (illustrative, not run here):</p>
+<figure class="highlight javascript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> jwt = <span class="built_in">require</span>(<span class="string">&#x27;jsonwebtoken&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">async</span> <span class="keyword">function</span> <span class="title function_">requireMember</span>(<span class="params">req, res, next</span>) &#123;</span><br><span class="line">  <span class="keyword">try</span> &#123;</span><br><span class="line">    <span class="keyword">const</span> token = req.<span class="title function_">get</span>(<span class="string">&#x27;authorization&#x27;</span>)?.<span class="title function_">replace</span>(<span class="regexp">/^Bearer /</span>, <span class="string">&#x27;&#x27;</span>);</span><br><span class="line">    <span class="keyword">const</span> claims = jwt.<span class="title function_">verify</span>(token, publicKey, &#123;</span><br><span class="line">      <span class="attr">algorithms</span>: [<span class="string">&#x27;ES256&#x27;</span>], <span class="attr">issuer</span>: <span class="string">&#x27;https://auth.cowork.example&#x27;</span>, <span class="attr">audience</span>: <span class="string">&#x27;member-api&#x27;</span>,</span><br><span class="line">    &#125;);</span><br><span class="line">    <span class="keyword">const</span> current = <span class="keyword">await</span> redis.<span class="title function_">get</span>(<span class="string">`member:<span class="subst">$&#123;claims.sub&#125;</span>:token_version`</span>);</span><br><span class="line">    <span class="keyword">if</span> (<span class="title class_">String</span>(claims.<span class="property">ver</span>) !== current) <span class="keyword">return</span> res.<span class="title function_">sendStatus</span>(<span class="number">401</span>);</span><br><span class="line">    req.<span class="property">member</span> = claims;</span><br><span class="line">    <span class="title function_">next</span>();</span><br><span class="line">  &#125; <span class="keyword">catch</span> &#123;</span><br><span class="line">    res.<span class="title function_">sendStatus</span>(<span class="number">401</span>);</span><br><span class="line">  &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Removing the member is <code>INCR member:4711:token_version</code> plus revoking their refresh tokens at the authorization server. Notice that every API now reads Redis on each request, which is the lookup JWTs were meant to avoid. If you can accept a delay, drop the check and rely on short access tokens (say five minutes) with refresh-token revocation; the phone then works until its current token expires.</p>
+<h3 id="Backend-for-Frontend-Both-at-Once"><a href="#Backend-for-Frontend-Both-at-Once" class="headerlink" title="Backend for Frontend: Both at Once"></a>Backend for Frontend: Both at Once</h3><p>For the web portal, <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc10017">RFC 10017, OAuth 2.0 for Browser-Based Applications</a>, describes a backend-for-frontend (BFF). The browser gets only an <code>HttpOnly</code> session cookie for the BFF. The BFF keeps the OAuth access and refresh tokens server-side and attaches the JWT when it calls the booking and door APIs. Removing the member deletes the BFF session and revokes the refresh token; the browser never sees a token that scripts could steal.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Browser app, instant logout</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Session cookies
+          </dd>
+        </div>
+      
+        <div>
+          <dt>APIs, services, mobile clients</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            JWT
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>session cookies</strong> for browser applications served from your own domain, especially when you need immediate logout or role changes. They’re simple, small and keep credentials out of JavaScript; just add <code>SameSite</code> and CSRF protection.</p>
+<p>Choose <strong>JWT</strong> for APIs consumed by mobile apps, third parties or many internal services, where local verification and standard OAuth flows matter more than instant revocation. Keep access tokens short-lived, validate <code>alg</code>, <code>iss</code>, <code>aud</code> and <code>exp</code>, and don’t store them in <code>localStorage</code> in a browser.</p>
+<p>For the coworking space, use a BFF with session cookies for the web portal and short-lived JWTs with revocable refresh tokens for the mobile app. Add a token-version check only on the door-opening API, where “next request” really matters.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/jwt/">JWT</a> · <a href="/handbook/concepts/oauth2-vs-oidc/">OAuth 2.0 vs OIDC</a> · <a href="/handbook/concepts/zero-trust/">Zero Trust</a> · <a href="/handbook/best-practices/api-security/">API Security</a> · <a href="/handbook/cheat-sheets/security/">Security Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7519">RFC 7519 (JWT)</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc10017">RFC 10017 (OAuth for browser apps)</a> · <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP Session Management Cheat Sheet</a> · <a target="_blank" rel="noopener" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie">MDN Set-Cookie</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Session-Cookie"><span class="toc-text">What Is a Session Cookie?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-JWT"><span class="toc-text">What Is a JWT?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Session-Cookies-Delete-the-Records"><span class="toc-text">Session Cookies: Delete the Records</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#JWT-Short-Lifetimes-Plus-a-Check"><span class="toc-text">JWT: Short Lifetimes Plus a Check</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Backend-for-Frontend-Both-at-Once"><span class="toc-text">Backend for Frontend: Both at Once</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

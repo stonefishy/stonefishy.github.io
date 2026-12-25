@@ -1,0 +1,201 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pgvector vs Dedicated Vector Databases | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare pgvector in PostgreSQL with dedicated vector databases such as Pinecone, Milvus, Qdrant and Weaviate on scale, recall tuning, filtering, consistency, operations and cost, using a property list">
+<meta property="og:type" content="website">
+<meta property="og:title" content="pgvector vs Dedicated Vector Databases">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/pgvector-vs-dedicated-vector-databases/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare pgvector in PostgreSQL with dedicated vector databases such as Pinecone, Milvus, Qdrant and Weaviate on scale, recall tuning, filtering, consistency, operations and cost, using a property list">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>pgvector vs Dedicated Vector Databases</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>A property portal wants a search box that understands “bright two-bedroom near a park with room for a home office”. The listings already live in PostgreSQL: address, city, price, bedrooms and a status that flips to <code>sold</code> the moment an offer is accepted. We add an embedding of each listing’s description and photo captions, and search by meaning, but only within the buyer’s city and budget, and never show a sold home.</p>
+<p>You can keep those embeddings in PostgreSQL with pgvector or send them to a dedicated vector database. Let’s look at what each one is, where they differ, and how the same filtered search looks in both.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><strong>pgvector</strong> adds vector types, distance operators and HNSW and IVFFlat indexes to PostgreSQL, so vectors share transactions, joins, backups and SQL filters with the rest of your data.</li>
+<li><strong>Dedicated vector databases</strong> such as Pinecone, Milvus, Qdrant and Weaviate are built around approximate nearest neighbour (ANN) search, with sharding, quantization, filtered search and hybrid retrieval as core features.</li>
+<li>Filtering is where the two feel most different: SQL <code>WHERE</code> clauses and iterative index scans in pgvector, payload or metadata filters evaluated inside the index in most dedicated engines.</li>
+<li>The real cost of a separate database is often the <strong>sync pipeline</strong>, not the license or bill.</li>
+</ul>
+<h2 id="What-Is-pgvector"><a href="#What-Is-pgvector" class="headerlink" title="What Is pgvector?"></a>What Is pgvector?</h2><p><a target="_blank" rel="noopener" href="https://github.com/pgvector/pgvector">pgvector</a> is an open-source PostgreSQL extension for storing and searching vectors. It adds the <code>vector</code>, <code>halfvec</code>, <code>bit</code> and <code>sparsevec</code> types, distance operators such as <code>&lt;-&gt;</code> (L2), <code>&lt;#&gt;</code> (negative inner product) and <code>&lt;=&gt;</code> (cosine), and two approximate index types: <strong>HNSW</strong>, a layered graph with better speed and recall but slower builds and more memory, and <strong>IVFFlat</strong>, which clusters vectors into lists and builds faster. Without an index, queries are exact. Because it is an extension, you get ACID transactions, point-in-time recovery, joins and replicas for free. pgvector 1.0.0 (December 2026) supports PostgreSQL 15 and later and turns on iterative index scans for HNSW by default, which helps filtered queries return enough rows.</p>
+<h2 id="What-Is-a-Dedicated-Vector-Database"><a href="#What-Is-a-Dedicated-Vector-Database" class="headerlink" title="What Is a Dedicated Vector Database?"></a>What Is a Dedicated Vector Database?</h2><p>A <a href="/handbook/concepts/vector-database/">dedicated vector database</a> is a system whose storage, indexing and query engine are designed around embeddings. Pinecone is a fully managed service; Milvus, Qdrant and Weaviate are open source with managed cloud offerings. They typically store each vector with a metadata payload, build ANN indexes such as HNSW or disk-based and quantized variants, shard and replicate collections across nodes, and offer filtered search, namespaces or tenants, and hybrid dense-plus-sparse retrieval through their own APIs. Your source of truth usually stays elsewhere, so you copy data into them.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>pgvector</th>
+<th>Dedicated vector database</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data model</td>
+<td>A column in a normal table; join to any other table</td>
+<td>A collection of vectors with a metadata payload</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Same transaction as the row; a sold listing disappears at commit</td>
+<td>Eventually consistent with your main database through a sync job</td>
+</tr>
+<tr>
+<td>Scale</td>
+<td>One primary plus read replicas; sharding through Citus or similar</td>
+<td>Built-in sharding and replication across nodes</td>
+</tr>
+<tr>
+<td>Recall and latency tuning</td>
+<td><code>m</code>, <code>ef_construction</code>, <code>hnsw.ef_search</code>, <code>ivfflat.probes</code>, <code>halfvec</code> and binary quantization</td>
+<td>Index type, quantization, segment and shard settings, often per collection</td>
+</tr>
+<tr>
+<td>Filtering</td>
+<td>Any SQL predicate; B-tree, partial indexes, partitions and iterative scans</td>
+<td>Payload filters inside the ANN search; needs payload indexes and supported operators</td>
+</tr>
+<tr>
+<td>Hybrid search</td>
+<td>Combine with PostgreSQL full-text search yourself</td>
+<td>Often built in (sparse vectors, BM25, rank fusion)</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Your existing PostgreSQL backups, monitoring and on-call</td>
+<td>A new system to run, or a managed service to integrate and secure</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>No extra service; index memory competes with OLTP workloads</td>
+<td>Separate bill or cluster; sized for vector workloads</td>
+</tr>
+</tbody></table>
+<p>The consistency row matters more than it looks. In a property portal, showing a home that sold ten minutes ago is a real bug, not a ranking issue.</p>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>return the 10 listings closest in meaning to the buyer’s query, in Lisbon, at most 450,000 EUR, with status <code>active</code>.</strong> Assume 1,536-dimension embeddings from your embedding model, shown as <code>$1</code>.</p>
+<h3 id="pgvector-One-Query-One-Transaction"><a href="#pgvector-One-Query-One-Transaction" class="headerlink" title="pgvector: One Query, One Transaction"></a>pgvector: One Query, One Transaction</h3><figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> EXTENSION IF <span class="keyword">NOT</span> <span class="keyword">EXISTS</span> vector;</span><br><span class="line"></span><br><span class="line"><span class="keyword">ALTER</span> <span class="keyword">TABLE</span> listing <span class="keyword">ADD</span> <span class="keyword">COLUMN</span> embedding vector(<span class="number">1536</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">CREATE</span> INDEX CONCURRENTLY listing_embedding_hnsw</span><br><span class="line">  <span class="keyword">ON</span> listing <span class="keyword">USING</span> hnsw (embedding vector_cosine_ops);</span><br><span class="line"><span class="keyword">CREATE</span> INDEX listing_city_price <span class="keyword">ON</span> listing (city, price) <span class="keyword">WHERE</span> status <span class="operator">=</span> <span class="string">&#x27;active&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">SELECT</span> id, title, price</span><br><span class="line"><span class="keyword">FROM</span> listing</span><br><span class="line"><span class="keyword">WHERE</span> city <span class="operator">=</span> <span class="string">&#x27;Lisbon&#x27;</span> <span class="keyword">AND</span> price <span class="operator">&lt;=</span> <span class="number">450000</span> <span class="keyword">AND</span> status <span class="operator">=</span> <span class="string">&#x27;active&#x27;</span></span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> embedding <span class="operator">&lt;=&gt;</span> $<span class="number">1</span></span><br><span class="line">LIMIT <span class="number">10</span>;</span><br></pre></td></tr></table></figure>
+
+<p>PostgreSQL can either use the B-tree to find the few hundred active Lisbon listings and compute exact distances, or walk the HNSW graph and discard rows that fail the filter. With iterative scans on, pgvector keeps scanning the graph until it finds enough matches or reaches <code>hnsw.max_scan_tuples</code>. Check which plan you get with <code>EXPLAIN (ANALYZE, BUFFERS)</code>, and raise <code>hnsw.ef_search</code> with <code>SET LOCAL</code> if recall is low. When the offer is accepted, <code>UPDATE listing SET status = &#39;sold&#39;</code> hides the home from the very next search.</p>
+<h3 id="Dedicated-Vector-Database-Index-the-Payload-Sync-the-Changes"><a href="#Dedicated-Vector-Database-Index-the-Payload-Sync-the-Changes" class="headerlink" title="Dedicated Vector Database: Index the Payload, Sync the Changes"></a>Dedicated Vector Database: Index the Payload, Sync the Changes</h3><p>Here is the same search as a Qdrant-style query. Other products use different syntax for the same idea (illustrative):</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">POST /collections/listings/points/query</span><br><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;query&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="number">0.012</span><span class="punctuation">,</span> <span class="number">-0.044</span><span class="punctuation">,</span> <span class="number">0.091</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;filter&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;must&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">      <span class="punctuation">&#123;</span> <span class="attr">&quot;key&quot;</span><span class="punctuation">:</span> <span class="string">&quot;city&quot;</span><span class="punctuation">,</span>   <span class="attr">&quot;match&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;value&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Lisbon&quot;</span> <span class="punctuation">&#125;</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="punctuation">&#123;</span> <span class="attr">&quot;key&quot;</span><span class="punctuation">:</span> <span class="string">&quot;status&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;match&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;value&quot;</span><span class="punctuation">:</span> <span class="string">&quot;active&quot;</span> <span class="punctuation">&#125;</span> <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="punctuation">&#123;</span> <span class="attr">&quot;key&quot;</span><span class="punctuation">:</span> <span class="string">&quot;price&quot;</span><span class="punctuation">,</span>  <span class="attr">&quot;range&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span> <span class="attr">&quot;lte&quot;</span><span class="punctuation">:</span> <span class="number">450000</span> <span class="punctuation">&#125;</span> <span class="punctuation">&#125;</span></span><br><span class="line">    <span class="punctuation">]</span></span><br><span class="line">  <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;limit&quot;</span><span class="punctuation">:</span> <span class="number">10</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;with_payload&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">true</span></span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>The vector database evaluates the filter during the graph search, which works well at large scale, but you must create payload indexes for <code>city</code>, <code>status</code> and <code>price</code>. The harder part is keeping the payload current. When a listing sells, an outbox table or CDC stream from PostgreSQL has to update the point, and the search can show the sold home until that update lands. Then the app fetches full listing details from PostgreSQL anyway.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Vectors next to your rows</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            pgvector
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Billions of vectors at scale</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Dedicated vector DB
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>pgvector</strong> when your data already lives in PostgreSQL, results must respect transactional state such as stock, permissions or status, and your vector count fits on a well-sized PostgreSQL instance with replicas. That covers most retrieval-augmented generation (RAG) and semantic search features in business applications. Use <code>halfvec</code> and binary quantization before you outgrow it.</p>
+<p>Choose a <strong>dedicated vector database</strong> when vectors are the main workload: hundreds of millions to billions of embeddings, very high query rates, many tenants with separate indexes, or built-in hybrid search you don’t want to assemble yourself. Budget for the sync pipeline and for reconciling deletes.</p>
+<p>For our property portal, start with pgvector. Measure recall against exact search, watch index memory next to your OLTP workload, and move the vectors to a dedicated database only when those measurements show PostgreSQL can’t keep up.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/vector-database/">Vector Database</a> · <a href="/handbook/concepts/embeddings/">Embeddings</a> · <a href="/handbook/concepts/database-indexes/">Database Indexes</a> · <a href="/handbook/glossary/ann-hnsw/">ANN and HNSW</a> · <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG vs Fine-Tuning</a> · <a href="/handbook/comparisons/mysql-vs-postgresql/">MySQL vs PostgreSQL</a></p>
+<p><a target="_blank" rel="noopener" href="https://github.com/pgvector/pgvector">pgvector README</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/indexes-types.html">PostgreSQL index types</a> · <a target="_blank" rel="noopener" href="https://qdrant.tech/documentation/concepts/filtering/">Qdrant filtering</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-pgvector"><span class="toc-text">What Is pgvector?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Dedicated-Vector-Database"><span class="toc-text">What Is a Dedicated Vector Database?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#pgvector-One-Query-One-Transaction"><span class="toc-text">pgvector: One Query, One Transaction</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Dedicated-Vector-Database-Index-the-Payload-Sync-the-Changes"><span class="toc-text">Dedicated Vector Database: Index the Payload, Sync the Changes</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,365 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Ride-Hailing Service | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn to design a ride-hailing backend that ingests frequent driver locations, finds nearby drivers with a geospatial index such as H3, assigns exactly one driver per trip and streams live updates to">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design a Ride-Hailing Service">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/case-studies/ride-hailing/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn to design a ride-hailing backend that ingests frequent driver locations, finds nearby drivers with a geospatial index such as H3, assigns exactly one driver per trip and streams live updates to">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/case-ride-hailing.svg">
+<meta property="article:published_time" content="2026-12-25T10:36:51.632Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/case-ride-hailing.svg">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/case-studies/">Case Studies</a>
+    <h1>Design a Ride-Hailing Service</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose case-studies">
+      <p>“Design the backend for a ride-hailing app. Riders request a ride from where they stand, nearby drivers get an offer, one accepts, and the rider watches the car approach on a map. Cover pricing and ETA at a high level.”</p>
+<p>The problem combines a very high write rate (every online driver reports a position every few seconds), fast spatial queries (“who is near this point?”) and a strict rule: a trip gets exactly one driver, and a driver serves one trip at a time. We’ll cover location ingestion, geospatial indexing with geohash, quadtrees and H3, matching, the trip state machine and real-time updates.</p>
+
+      
+      
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Driver locations are <strong>high-volume, short-lived data</strong>: keep only the latest position in memory, overwrite it on each ping, and stream history to a log for analytics.</li>
+<li>A <strong>geospatial index</strong> turns “drivers within 2 km” into “drivers in these few cells”. H3 hexagonal cells give uniform neighbor distances and a clean hierarchy.</li>
+<li><strong>Matching</strong> ranks candidates by estimated time to pickup, not straight-line distance, and offers the trip to one driver at a time with a timeout.</li>
+<li><strong>Exactly one driver per trip</strong> comes from conditional writes: a short lease on the driver and a compare-and-set on the trip row.</li>
+<li>The <strong>trip state machine</strong> in a durable database is the source of truth; WebSocket pushes are fast hints that clients can always reconcile.</li>
+</ul>
+<h2 id="Requirements"><a href="#Requirements" class="headerlink" title="Requirements"></a>Requirements</h2><h3 id="Functional"><a href="#Functional" class="headerlink" title="Functional"></a>Functional</h3><ul>
+<li>Drivers go online and offline and send their location every few seconds while online.</li>
+<li>A rider sees a price quote and an ETA, then requests a ride.</li>
+<li>The system finds nearby available drivers and offers the trip; one driver accepts.</li>
+<li>Rider and driver both see live trip status and the other party’s position until drop-off.</li>
+<li>Either side can cancel before pickup.</li>
+</ul>
+<p>Out of scope: payments (see the payment system case study), ratings, ride pooling, scheduled rides, driver onboarding and turn-by-turn navigation.</p>
+<h3 id="Non-Functional"><a href="#Non-Functional" class="headerlink" title="Non-Functional"></a>Non-Functional</h3><ul>
+<li>Matching should complete within a few seconds; location updates should be visible to the rider within about one ping interval.</li>
+<li>A trip is never assigned to two drivers, and a driver never holds two active trips.</li>
+<li>Location data can be slightly stale or occasionally lost; trip state cannot.</li>
+<li>Highly available per city: a failure in one region should not stop rides elsewhere.</li>
+</ul>
+<h2 id="Capacity-Estimates"><a href="#Capacity-Estimates" class="headerlink" title="Capacity Estimates"></a>Capacity Estimates</h2><p>All numbers are assumptions for the exercise.</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Assumption and arithmetic</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Online drivers at peak</td>
+<td>1 million</td>
+<td>1M open driver connections</td>
+</tr>
+<tr>
+<td>Location writes</td>
+<td>1M drivers ÷ 4 s ping interval</td>
+<td>250,000 writes&#x2F;s at peak</td>
+</tr>
+<tr>
+<td>Location ingress</td>
+<td>250k&#x2F;s × 100 bytes per ping</td>
+<td>About 25 MB&#x2F;s</td>
+</tr>
+<tr>
+<td>Trips</td>
+<td>10 million per day ÷ 86,400 s; × 3 for peak</td>
+<td>About 115&#x2F;s average, 350&#x2F;s peak</td>
+</tr>
+<tr>
+<td>Concurrent trips</td>
+<td>10M × 20 min ÷ 1,440 min per day &#x3D; 139k; × 3 for peak</td>
+<td>About 420k at peak</td>
+</tr>
+<tr>
+<td>Rider pushes</td>
+<td>420k riders watching a driver, one update per 4 s</td>
+<td>About 105,000 pushes&#x2F;s</td>
+</tr>
+<tr>
+<td>Live location store</td>
+<td>1M drivers × 200 bytes (position, status, cell)</td>
+<td>About 200 MB, fits in memory</td>
+</tr>
+<tr>
+<td>Location history</td>
+<td>100k&#x2F;s average × 100 bytes × 86,400 s</td>
+<td>About 860 GB per day</td>
+</tr>
+<tr>
+<td>Trip records</td>
+<td>10M × 2 KB</td>
+<td>About 20 GB per day</td>
+</tr>
+</tbody></table>
+<p>The location path is write-heavy and disposable; the trip path is low-volume but must be correct. So the two paths use different storage with different guarantees.</p>
+<h2 id="API-and-Data-Model"><a href="#API-and-Data-Model" class="headerlink" title="API and Data Model"></a>API and Data Model</h2><p>Drivers and riders keep a WebSocket open to a gateway. Driver pings are small messages with a sequence number so stale updates can be dropped:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;location&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;driverId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;d_812&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;lat&quot;</span><span class="punctuation">:</span> <span class="number">52.5201</span><span class="punctuation">,</span> <span class="attr">&quot;lng&quot;</span><span class="punctuation">:</span> <span class="number">13.4049</span><span class="punctuation">,</span></span><br><span class="line"> <span class="attr">&quot;heading&quot;</span><span class="punctuation">:</span> <span class="number">90</span><span class="punctuation">,</span> <span class="attr">&quot;speedKmh&quot;</span><span class="punctuation">:</span> <span class="number">31</span><span class="punctuation">,</span> <span class="attr">&quot;seq&quot;</span><span class="punctuation">:</span> <span class="number">40211</span><span class="punctuation">,</span> <span class="attr">&quot;ts&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-12-25T08:00:04Z&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Riders use HTTP for actions and receive state changes over the socket:</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line">POST /v1/quotes</span><br><span class="line">&#123;&quot;pickup&quot;: &#123;&quot;lat&quot;: 52.5201, &quot;lng&quot;: 13.4049&#125;, &quot;dropoff&quot;: &#123;&quot;lat&quot;: 52.5163, &quot;lng&quot;: 13.3777&#125;, &quot;product&quot;: &quot;standard&quot;&#125;</span><br><span class="line"></span><br><span class="line">200 OK</span><br><span class="line">&#123;&quot;quoteId&quot;: &quot;q_55a&quot;, &quot;fare&quot;: &#123;&quot;amount&quot;: &quot;14.20&quot;, &quot;currency&quot;: &quot;EUR&quot;&#125;, &quot;pickupEtaSec&quot;: 240, &quot;expiresAt&quot;: &quot;2026-12-25T08:02:00Z&quot;&#125;</span><br><span class="line"></span><br><span class="line">POST /v1/trips</span><br><span class="line"><span class="attribute">Idempotency-Key</span><span class="punctuation">: </span>8f0e-41c2</span><br><span class="line">&#123;&quot;quoteId&quot;: &quot;q_55a&quot;&#125;</span><br><span class="line"></span><br><span class="line">201 Created</span><br><span class="line">&#123;&quot;tripId&quot;: &quot;t_3001&quot;, &quot;status&quot;: &quot;MATCHING&quot;&#125;</span><br></pre></td></tr></table></figure>
+
+<p>The driver answers an offer over the socket:</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;offer_response&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;offerId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;o_77&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;tripId&quot;</span><span class="punctuation">:</span> <span class="string">&quot;t_3001&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;accept&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">true</span></span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>Live data lives in Redis, partitioned by city:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Value</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>driver:&#123;id&#125;</code></td>
+<td>Hash: <code>lat</code>, <code>lng</code>, <code>status</code>, <code>cell</code>, <code>seq</code>, <code>ts</code>; TTL 30 s</td>
+<td>Latest position; expires if the driver goes silent</td>
+</tr>
+<tr>
+<td><code>cell:&#123;h3&#125;</code></td>
+<td>Set of available driver IDs</td>
+<td>Spatial lookup</td>
+</tr>
+<tr>
+<td><code>lease:driver:&#123;id&#125;</code></td>
+<td>Trip ID; set with <code>NX</code> and a 15 s expiry</td>
+<td>Holds a driver while an offer is pending</td>
+</tr>
+</tbody></table>
+<p>Trips live in PostgreSQL, sharded by city or <code>trip_id</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Key</th>
+<th>Main columns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>trips</code></td>
+<td><code>trip_id</code></td>
+<td><code>rider_id</code>, <code>driver_id</code>, <code>status</code>, <code>version</code>, <code>pickup</code>, <code>dropoff</code>, <code>quote_id</code>, <code>fare</code>, timestamps</td>
+</tr>
+<tr>
+<td><code>trip_events</code></td>
+<td><code>(trip_id, seq)</code></td>
+<td><code>from_status</code>, <code>to_status</code>, <code>actor</code>, <code>at</code> (audit and outbox)</td>
+</tr>
+</tbody></table>
+<h2 id="High-Level-Design"><a href="#High-Level-Design" class="headerlink" title="High-Level Design"></a>High-Level Design</h2><div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/case-ride-hailing.svg" alt="Ride-hailing architecture with driver pings through a WebSocket gateway into an H3 geo index and a trip service that uses matching and pricing" style="width:720px;"/></div><span class="image-caption">Ride-hailing architecture with driver pings through a WebSocket gateway into an H3 geo index and a trip service that uses matching and pricing</span></div>
+
+<p><strong>Follow a write.</strong> A driver app sends a ping over its WebSocket. The gateway forwards it to the location service, which drops it if <code>seq</code> is older than the stored one, converts the coordinates to an H3 cell, and updates <code>driver:&#123;id&#125;</code>. If the driver has moved to a new cell, it also removes them from the old <code>cell:</code> set and adds them to the new one. The same ping is published to Kafka for history, ETA models and surge calculation.</p>
+<p><strong>Follow a ride request.</strong> The rider app calls the trip service with a quote. The trip service writes a <code>trips</code> row in <code>MATCHING</code> state and calls the matching service. Matching reads the cells around the pickup from the geo index, ranks the candidates by ETA, takes a lease on the best driver and sends an offer through the gateway. When the driver accepts, the trip service moves the trip to <code>DRIVER_ASSIGNED</code> with a conditional update, and the gateway pushes the change and then the driver’s position to the rider.</p>
+<p>Only the gateway holds connections; everything behind it keeps its state in Redis or PostgreSQL.</p>
+<h2 id="Deep-Dives"><a href="#Deep-Dives" class="headerlink" title="Deep Dives"></a>Deep Dives</h2><h3 id="Driver-Location-Updates"><a href="#Driver-Location-Updates" class="headerlink" title="Driver Location Updates"></a>Driver Location Updates</h3><p>At 250,000 writes per second, the rule is to store as little as possible on the hot path.</p>
+<ul>
+<li><strong>Overwrite, don’t append.</strong> Matching only needs the latest position: one Redis hash write per ping. History goes to Kafka and is batched into cheap storage.</li>
+<li><strong>Partition by geography.</strong> Each city or region gets its own Redis shard, so one busy city can’t slow another.</li>
+<li><strong>Drop stale data.</strong> Mobile networks reorder messages, so ignore pings with an older <code>seq</code>.</li>
+<li><strong>Let silence mean offline.</strong> A TTL on <code>driver:&#123;id&#125;</code> removes drivers whose app crashed; matching checks that a candidate’s hash still exists.</li>
+<li><strong>Throttle on the device.</strong> Send at once on a big move or status change, otherwise every few seconds.</li>
+</ul>
+<h3 id="Geospatial-Indexing"><a href="#Geospatial-Indexing" class="headerlink" title="Geospatial Indexing"></a>Geospatial Indexing</h3><p>The query is “available drivers near this point”. Scanning a million positions per request is out, so we need an index. Three common options:</p>
+<ul>
+<li><strong>Geohash</strong> encodes latitude and longitude into a base-32 string, where a longer shared prefix usually means closer points. It’s easy to store in any key-value store, and Redis’s <code>GEOADD</code> and <code>GEOSEARCH</code> keep points in a sorted set for exactly this kind of radius query. Its weaknesses are edges (two points a meter apart can fall in cells with different prefixes, so you must also query the neighboring cells) and rectangular cells whose shape changes with latitude.</li>
+<li><strong>Quadtree</strong> recursively splits a region into four until each leaf holds at most N points, so it adapts to density. But it’s an in-memory tree that must be rebalanced as drivers move, which is awkward at hundreds of thousands of updates per second.</li>
+<li><strong>H3</strong> is a hierarchical hexagonal grid. It has 16 resolutions (0 to 15); each step divides a cell’s area by about seven, and at resolution 9 an average hexagon covers about 0.1 km². Every hexagon’s neighbors are at the same distance from its centre, which makes “k rings around this cell” (<code>gridDisk</code>) a good approximation of a circle. Cell IDs are 64-bit integers, and a cell’s parent at a coarser resolution is computed with a few bit operations.</li>
+</ul>
+<p>We choose <strong>H3 at resolution 8 or 9</strong>, stored as <code>cell:&#123;h3&#125;</code> sets. To search, compute the pickup cell, read the sets for <code>gridDisk(cell, 1)</code> and widen to <code>k = 2</code> or <code>3</code> if there are too few candidates. A coarse parent cell doubles as the shard key, so nearby cells share a shard. Geohash in Redis works fine for a smaller system; what matters most is querying neighbors and keeping each cell’s set short.</p>
+<h3 id="Matching-Dispatch-and-Assigning-One-Driver"><a href="#Matching-Dispatch-and-Assigning-One-Driver" class="headerlink" title="Matching, Dispatch and Assigning One Driver"></a>Matching, Dispatch and Assigning One Driver</h3><p>Candidates from the index are ranked by <strong>ETA to pickup</strong>, because a driver 500 m away on the other side of a river can be further than one 1 km away on the same road. Computing road ETAs is expensive, so rank by straight-line distance first, then compute routed ETAs only for the top few.</p>
+<p>Two dispatch styles:</p>
+<ul>
+<li><strong>Greedy, one offer at a time.</strong> Offer to the best driver, wait up to a timeout (for example 15 seconds), then move on. Simple and easy to reason about.</li>
+<li><strong>Batch matching.</strong> Collect requests and free drivers for a second or two, then solve an assignment problem for the whole area. Better overall pickup times in dense areas, but more complex and adds a small delay.</li>
+</ul>
+<p>We start greedy. The hard part either way is correctness when two requests want the same driver, or a driver taps “accept” as the offer times out. We use two guards:</p>
+<ol>
+<li><strong>A lease on the driver.</strong> Before offering, matching runs <code>SET lease:driver:&#123;id&#125; &#123;tripId&#125; NX PX 15000</code>. Only one trip can hold the lease, and it expires on its own if matching crashes.</li>
+<li><strong>A compare-and-set on the trip.</strong> Acceptance is applied with a conditional update:</li>
+</ol>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">UPDATE</span> trips</span><br><span class="line"><span class="keyword">SET</span> driver_id <span class="operator">=</span> <span class="string">&#x27;d_812&#x27;</span>, status <span class="operator">=</span> <span class="string">&#x27;DRIVER_ASSIGNED&#x27;</span>, version <span class="operator">=</span> version <span class="operator">+</span> <span class="number">1</span></span><br><span class="line"><span class="keyword">WHERE</span> trip_id <span class="operator">=</span> <span class="string">&#x27;t_3001&#x27;</span> <span class="keyword">AND</span> status <span class="operator">=</span> <span class="string">&#x27;MATCHING&#x27;</span> <span class="keyword">AND</span> version <span class="operator">=</span> <span class="number">7</span>;</span><br></pre></td></tr></table></figure>
+
+<p>If zero rows change, the trip was cancelled or already assigned, and the driver sees “offer expired”. The lease keeps a driver from receiving two offers; the database condition is the final word on the trip. A database constraint (one active trip per driver, for example a partial unique index on <code>driver_id</code> where the status is active) closes the remaining gap if a lease expires early.</p>
+<h3 id="Trip-State-Machine"><a href="#Trip-State-Machine" class="headerlink" title="Trip State Machine"></a>Trip State Machine</h3><p>Making states explicit prevents a whole class of bugs, such as charging for a trip that never started.</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">REQUESTED → MATCHING → DRIVER_ASSIGNED → DRIVER_ARRIVED → IN_PROGRESS → COMPLETED</span><br><span class="line">MATCHING → NO_DRIVERS_FOUND</span><br><span class="line">REQUESTED | MATCHING | DRIVER_ASSIGNED | DRIVER_ARRIVED → CANCELLED</span><br></pre></td></tr></table></figure>
+
+<p>Every transition is a conditional update on <code>(status, version)</code> plus an insert into <code>trip_events</code> in the same transaction. A relay publishes those events to Kafka (the outbox pattern), so billing, notifications and analytics react to committed changes only. Rider retries use the <code>Idempotency-Key</code> on <code>POST /v1/trips</code>, so a flaky network can’t create two trips.</p>
+<h3 id="ETA-and-Pricing-at-a-High-Level"><a href="#ETA-and-Pricing-at-a-High-Level" class="headerlink" title="ETA and Pricing at a High Level"></a>ETA and Pricing at a High Level</h3><p><strong>ETA</strong> comes from a routing engine over a road graph, with edge speeds from historical data adjusted by recent driver pings. Matching can use an approximate ETA; the rider’s screen refreshes it as the driver moves.</p>
+<p><strong>Pricing</strong> is a base fare plus distance and time, multiplied by a demand factor computed per H3 cell from open requests versus available drivers over the last few minutes. The quote has an ID and an expiry, so the rider pays the price they saw.</p>
+<h3 id="Real-Time-Updates-to-Riders"><a href="#Real-Time-Updates-to-Riders" class="headerlink" title="Real-Time Updates to Riders"></a>Real-Time Updates to Riders</h3><p>Riders and drivers each keep one WebSocket to a gateway node, and a registry maps <code>user_id → gateway node</code>. When a trip changes state or the assigned driver moves, the service publishes to a channel keyed by <code>trip_id</code>, and the node holding the rider’s socket forwards it.</p>
+<p>Mobile sockets drop often. On reconnect, the client calls <code>GET /v1/trips/&#123;id&#125;</code> to read the current state, then resumes listening. Because the database is the source of truth, a missed push costs a few seconds of stale screen, never a wrong trip. Apps in the background get push notifications for key transitions such as “driver arrived”.</p>
+<h2 id="Scaling-and-Reliability"><a href="#Scaling-and-Reliability" class="headerlink" title="Scaling and Reliability"></a>Scaling and Reliability</h2><p><strong>At 10x scale</strong> (10 million online drivers, 2.5 million pings per second):</p>
+<ul>
+<li><strong>Location writes</strong> grow linearly; add Redis shards per region and Kafka partitions keyed by driver ID.</li>
+<li><strong>Gateways</strong> scale horizontally, but deploys must drain connections gradually to avoid reconnect storms.</li>
+<li><strong>Hot cells</strong> at airports and stadiums hold many drivers; cap the candidates read per cell.</li>
+<li><strong>Matching</strong> follows trips, not pings, so it scales gently; batch matching pays off in dense areas.</li>
+</ul>
+<p><strong>Failure modes and mitigations:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis shard lost</td>
+<td>Rebuilt within one ping interval as drivers keep sending; matching pauses briefly in that region</td>
+</tr>
+<tr>
+<td>Gateway node crashes</td>
+<td>Clients reconnect to another node and re-read trip state</td>
+</tr>
+<tr>
+<td>Matching crashes mid-offer</td>
+<td>Leases expire; the trip is still <code>MATCHING</code> and another instance resumes it</td>
+</tr>
+<tr>
+<td>Database primary fails</td>
+<td>Failover to a replica; trip writes pause for seconds; locations are unaffected</td>
+</tr>
+<tr>
+<td>Kafka lag</td>
+<td>History and surge data lag; dispatch keeps working on live Redis data</td>
+</tr>
+</tbody></table>
+<p><strong>Monitoring.</strong> Track time to match (p50 and p99), match rate, offer acceptance rate, location ping lag, WebSocket reconnect rate and conditional-update conflicts on <code>trips</code>. Alert on match time and match rate per city, where a regional outage shows first.</p>
+<h2 id="Trade-offs-and-Alternatives"><a href="#Trade-offs-and-Alternatives" class="headerlink" title="Trade-offs and Alternatives"></a>Trade-offs and Alternatives</h2><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Live location store</td>
+<td>Redis hash per driver, latest only</td>
+<td>Append every ping to a database</td>
+<td>250k writes&#x2F;s of disposable data; history goes to Kafka</td>
+</tr>
+<tr>
+<td>Spatial index</td>
+<td>H3 cells at resolution 8 or 9</td>
+<td>Geohash or quadtree</td>
+<td>Uniform neighbor distance and cheap hierarchy; geohash is fine at smaller scale</td>
+</tr>
+<tr>
+<td>Dispatch</td>
+<td>Greedy offer with timeout</td>
+<td>Batch assignment</td>
+<td>Simple first; batch later for dense areas</td>
+</tr>
+<tr>
+<td>One driver per trip</td>
+<td>Driver lease plus trip compare-and-set</td>
+<td>Distributed lock only</td>
+<td>The database condition stays correct even if a lease expires</td>
+</tr>
+<tr>
+<td>Rider updates</td>
+<td>WebSocket push plus state re-read</td>
+<td>Client polling</td>
+<td>Lower latency and load; re-read covers missed pushes</td>
+</tr>
+<tr>
+<td>Partitioning</td>
+<td>By city or region</td>
+<td>Global cluster</td>
+<td>Rides are local; failures stay contained</td>
+</tr>
+</tbody></table>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a> · <a href="/handbook/cheat-sheets/redis/">Redis cheat sheet</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/concepts/consistency-models/">Consistency Models</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a> · <a href="/handbook/case-studies/chat-system/">Design a Chat System</a> · <a href="/handbook/case-studies/payment-system/">Design a Payment System</a></p>
+<p><a target="_blank" rel="noopener" href="https://h3geo.org/docs/core-library/overview">H3 overview of the geospatial indexing system</a> · <a target="_blank" rel="noopener" href="https://h3geo.org/docs/core-library/restable">H3 cell statistics by resolution</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/geosearch/">Redis GEOSEARCH command</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/commands/set/">Redis SET command with NX and PX</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Requirements"><span class="toc-text">Requirements</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Functional"><span class="toc-text">Functional</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Non-Functional"><span class="toc-text">Non-Functional</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Capacity-Estimates"><span class="toc-text">Capacity Estimates</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#API-and-Data-Model"><span class="toc-text">API and Data Model</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#High-Level-Design"><span class="toc-text">High-Level Design</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Deep-Dives"><span class="toc-text">Deep Dives</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Driver-Location-Updates"><span class="toc-text">Driver Location Updates</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Geospatial-Indexing"><span class="toc-text">Geospatial Indexing</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Matching-Dispatch-and-Assigning-One-Driver"><span class="toc-text">Matching, Dispatch and Assigning One Driver</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Trip-State-Machine"><span class="toc-text">Trip State Machine</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#ETA-and-Pricing-at-a-High-Level"><span class="toc-text">ETA and Pricing at a High Level</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Real-Time-Updates-to-Riders"><span class="toc-text">Real-Time Updates to Riders</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Scaling-and-Reliability"><span class="toc-text">Scaling and Reliability</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Trade-offs-and-Alternatives"><span class="toc-text">Trade-offs and Alternatives</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

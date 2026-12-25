@@ -1,0 +1,259 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connection Pool Exhaustion | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Diagnose HikariCP connection timeouts by reading pool metrics, finding slow queries, long transactions and leaks, and sizing pools against max_connections.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Connection Pool Exhaustion">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/connection-pool-exhaustion/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Diagnose HikariCP connection timeouts by reading pool metrics, finding slow queries, long transactions and leaks, and sizing pools against max_connections.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.645Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>Connection Pool Exhaustion</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>The insurance claims API starts returning HTTP 500 during the Monday morning rush, when adjusters open hundreds of claims at once. The logs show:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">HikariPool-1 - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=37)</span><br></pre></td></tr></table></figure>
+
+<p>The database CPU is low and nothing has been deployed. So why can’t the application get a connection?</p>
+<p>This message means every connection in the pool was checked out for the whole <code>connectionTimeout</code> (30 seconds by default). The pool isn’t broken; something is holding the connections. Let’s find out what.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Read the pool stats
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Find who holds connections
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Check leaks and sizing
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Fix and alert
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>The error is a <em>symptom</em>. The question is why connections are held so long, not how to get more of them.</li>
+<li><code>active</code> equal to <code>total</code> with many <code>waiting</code> threads means the pool is saturated. Check how long each connection is held.</li>
+<li>Slow queries, long transactions and connections that are never closed are the usual causes.</li>
+<li>Every replica has its own pool. Replicas times <code>maximumPoolSize</code> must fit within the database’s <code>max_connections</code>.</li>
+<li>A bigger pool often makes things worse. Fix the holding time first.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command &#x2F; metric</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pool state</td>
+<td><code>hikaricp_connections_active</code>, <code>_idle</code>, <code>_pending</code></td>
+<td>Whether the pool is saturated</td>
+</tr>
+<tr>
+<td>Hold time</td>
+<td><code>hikaricp_connections_usage_seconds</code></td>
+<td>How long each borrow lasts</td>
+</tr>
+<tr>
+<td>Database sessions</td>
+<td><code>pg_stat_activity</code> grouped by <code>state</code></td>
+<td>What the connections are doing on the server</td>
+</tr>
+<tr>
+<td>Long transactions</td>
+<td><code>pg_stat_activity</code> ordered by <code>xact_start</code></td>
+<td>Who has held a transaction open the longest</td>
+</tr>
+<tr>
+<td>Leaks</td>
+<td><code>leakDetectionThreshold</code> warnings</td>
+<td>Code that borrows and never returns</td>
+</tr>
+</tbody></table>
+<h2 id="1-Read-the-Pool-Stats"><a href="#1-Read-the-Pool-Stats" class="headerlink" title="1. Read the Pool Stats"></a>1. Read the Pool Stats</h2><p>The timeout message itself carries a snapshot: <code>total</code>, <code>active</code>, <code>idle</code> and <code>waiting</code>. With Micrometer (for example Spring Boot Actuator), HikariCP publishes the same values as <code>hikaricp.connections.active</code>, <code>.idle</code> and <code>.pending</code>, plus timers for acquiring (<code>hikaricp.connections.acquire</code>) and using (<code>hikaricp.connections.usage</code>) a connection. In Prometheus these usually appear with underscores, for example <code>hikaricp_connections_pending</code>.</p>
+<p>Compare the graphs around the incident:</p>
+<ul>
+<li><strong>Usage time jumped</strong> while traffic stayed flat: queries or transactions got slower.</li>
+<li><strong>Usage time is normal</strong> but traffic doubled: the pool really is too small for the load, or requests now make more database calls.</li>
+<li><strong>Active stays at the maximum</strong> even after traffic drops: connections are leaking.</li>
+</ul>
+<h2 id="2-Find-Who-Holds-the-Connections"><a href="#2-Find-Who-Holds-the-Connections" class="headerlink" title="2. Find Who Holds the Connections"></a>2. Find Who Holds the Connections</h2><p>On PostgreSQL, look at the server side of the pool:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> state, <span class="built_in">count</span>(<span class="operator">*</span>)</span><br><span class="line"><span class="keyword">FROM</span> pg_stat_activity</span><br><span class="line"><span class="keyword">WHERE</span> datname <span class="operator">=</span> <span class="string">&#x27;claims&#x27;</span></span><br><span class="line"><span class="keyword">GROUP</span> <span class="keyword">BY</span> state;</span><br></pre></td></tr></table></figure>
+
+<p>Many <code>active</code> sessions point to slow queries. Many <code>idle in transaction</code> sessions mean the application opened a transaction and then did something else, such as calling a document-scanning service, while holding the connection. Find the oldest ones:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> pid, state, now() <span class="operator">-</span> xact_start <span class="keyword">AS</span> xact_age, <span class="keyword">left</span>(query, <span class="number">80</span>) <span class="keyword">AS</span> last_query</span><br><span class="line"><span class="keyword">FROM</span> pg_stat_activity</span><br><span class="line"><span class="keyword">WHERE</span> datname <span class="operator">=</span> <span class="string">&#x27;claims&#x27;</span> <span class="keyword">AND</span> xact_start <span class="keyword">IS</span> <span class="keyword">NOT</span> <span class="keyword">NULL</span></span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> xact_start</span><br><span class="line">LIMIT <span class="number">10</span>;</span><br></pre></td></tr></table></figure>
+
+<p>Also check for lock waits (<code>wait_event_type = &#39;Lock&#39;</code>). One long transaction holding a row lock can block dozens of requests that each hold a pooled connection while they wait.</p>
+<p>On the JVM side, a thread dump shows what the waiting and working threads are doing:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">jcmd 12345 Thread.<span class="built_in">print</span> | grep -B2 -A12 <span class="string">&quot;HikariPool.getConnection&quot;</span></span><br></pre></td></tr></table></figure>
+
+<h2 id="3-Check-for-Leaks"><a href="#3-Check-for-Leaks" class="headerlink" title="3. Check for Leaks"></a>3. Check for Leaks</h2><p>A leak is a connection borrowed and never closed, often in a code path that throws before <code>close()</code> or that bypasses try-with-resources. Turn on HikariCP’s leak detection in a test or canary environment:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">spring:</span></span><br><span class="line">  <span class="attr">datasource:</span></span><br><span class="line">    <span class="attr">hikari:</span></span><br><span class="line">      <span class="attr">leak-detection-threshold:</span> <span class="number">20000</span>   <span class="comment"># ms; minimum 2000, 0 disables</span></span><br></pre></td></tr></table></figure>
+
+<p>Spring Boot binds this to HikariCP’s <code>leakDetectionThreshold</code> property. When a connection is out of the pool longer than the threshold, HikariCP logs <code>Connection leak detection triggered for ... on thread ..., stack trace follows</code>, with the stack of the code that borrowed it. A slow but legitimate request also triggers it, so set the threshold above your longest expected transaction.</p>
+<h2 id="4-Check-the-Sizing-Across-Replicas"><a href="#4-Check-the-Sizing-Across-Replicas" class="headerlink" title="4. Check the Sizing Across Replicas"></a>4. Check the Sizing Across Replicas</h2><p>Now do the arithmetic. Every replica opens its own pool, up to <code>maximumPoolSize</code> connections (default 10). The claims API normally runs 6 replicas, and a batch service runs 4 replicas with 20 connections each. During the rush the autoscaler doubles the API:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">Normal:  6 x 10 + 4 x 20 = 140 connections</span><br><span class="line">Rush:   12 x 10 + 4 x 20 = 200 connections</span><br></pre></td></tr></table></figure>
+
+<p>PostgreSQL’s <code>max_connections</code> defaults to 100; suppose this server was raised to 150. Some slots are reserved for superusers and admin tools, so even the normal load is close to the limit, and the rush pushes it over. New connections then fail with <code>sorry, too many clients already</code>, and from the application’s side that looks like pool exhaustion.</p>
+<p>HikariCP’s <a target="_blank" rel="noopener" href="https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing">pool sizing guide</a> argues for small pools, because a database can only run so many queries in parallel. When you have many replicas, put <a target="_blank" rel="noopener" href="https://www.pgbouncer.org/config.html">PgBouncer</a> in front of PostgreSQL. In <code>pool_mode = transaction</code>, a server connection is returned to PgBouncer’s pool when each transaction finishes, so many client connections share few server connections. Session-level features such as <code>SET</code>, advisory locks and <code>LISTEN</code> don’t survive transaction pooling. Protocol-level prepared statements need <code>max_prepared_statements</code> set to a non-zero value.</p>
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Slow query</td>
+<td>Many <code>active</code> sessions on the same query; usage time up</td>
+<td>Add the missing index, fix the plan</td>
+</tr>
+<tr>
+<td>Long transaction</td>
+<td><code>idle in transaction</code>; old <code>xact_start</code></td>
+<td>Keep remote calls out of transactions; set <code>idle_in_transaction_session_timeout</code></td>
+</tr>
+<tr>
+<td>Lock contention</td>
+<td><code>wait_event_type = &#39;Lock&#39;</code></td>
+<td>Shorten the locking transaction, reorder updates</td>
+</tr>
+<tr>
+<td>Connection leak</td>
+<td>Leak detection stack traces; active never drops</td>
+<td>Use try-with-resources or framework-managed connections</td>
+</tr>
+<tr>
+<td>Too many pools</td>
+<td>Replicas x pool size &gt; <code>max_connections</code></td>
+<td>Smaller pools, PgBouncer, or fewer replicas</td>
+</tr>
+<tr>
+<td>Pool too small for real load</td>
+<td>Usage time normal, pending grows with traffic</td>
+<td>Raise <code>maximumPoolSize</code> carefully and recheck the total</td>
+</tr>
+</tbody></table>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><p>During the next peak, <code>pending</code> should stay at or near zero, acquire time should stay in milliseconds, and the timeout counter (<code>hikaricp.connections.timeout</code>) should stop increasing. On the database, <code>idle in transaction</code> sessions should be rare and short-lived.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Alert on <code>pending &gt; 0</code> for more than a minute and on any connection timeouts, not just on HTTP errors.</li>
+<li>Track connection usage time per endpoint so slow transactions show up before the pool fills.</li>
+<li>Set <code>idle_in_transaction_session_timeout</code> and a statement timeout on the database role used by the application.</li>
+<li>Keep <code>connectionTimeout</code> short enough that callers fail fast rather than piling up behind the pool.</li>
+<li>Write the connection budget down: replicas, pool sizes and <code>max_connections</code>, and recheck it whenever autoscaling limits change.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/recipes/slow-sql-query/">Slow SQL Query</a> · <a href="/handbook/concepts/isolation-levels/">Isolation Levels</a> · <a href="/handbook/concepts/mvcc/">MVCC</a> · <a href="/handbook/cheat-sheets/databases/">Databases Cheat Sheet</a> · <a href="/handbook/best-practices/resilience/">Resilience</a></p>
+<p><a target="_blank" rel="noopener" href="https://github.com/brettwooldridge/HikariCP#gear-configuration-knobs-baby">HikariCP: Configuration</a> · <a target="_blank" rel="noopener" href="https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing">HikariCP: About pool sizing</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/runtime-config-connection.html">PostgreSQL: Connection settings</a> · <a target="_blank" rel="noopener" href="https://www.pgbouncer.org/config.html">PgBouncer: Configuration</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Read-the-Pool-Stats"><span class="toc-text">1. Read the Pool Stats</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Find-Who-Holds-the-Connections"><span class="toc-text">2. Find Who Holds the Connections</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Check-for-Leaks"><span class="toc-text">3. Check for Leaks</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Check-the-Sizing-Across-Replicas"><span class="toc-text">4. Check the Sizing Across Replicas</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

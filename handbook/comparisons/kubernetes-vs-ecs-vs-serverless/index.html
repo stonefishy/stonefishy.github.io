@@ -1,0 +1,216 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kubernetes vs ECS vs Serverless | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Compare Kubernetes on EKS, Amazon ECS on Fargate and AWS Lambda on control, portability, operational effort, scaling, cost and team skills, then deploy one game leaderboard API on each.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kubernetes vs ECS vs Serverless">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/comparisons/kubernetes-vs-ecs-vs-serverless/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Compare Kubernetes on EKS, Amazon ECS on Fargate and AWS Lambda on control, portability, operational effort, scaling, cost and team skills, then deploy one game leaderboard API on each.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.636Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/comparisons/">Comparisons</a>
+    <h1>Kubernetes vs ECS vs Serverless</h1>
+    
+    <div class="meta">Cloud &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose comparisons">
+      <p>A small game studio is launching a mobile puzzle game. Its leaderboard API accepts scores and returns the top players. Traffic is quiet most of the week and jumps when a new level ships or a streamer plays the game. The requirement: <strong>run the leaderboard API on AWS, scale it automatically with load and keep the platform work small enough for a team of four</strong>.</p>
+<p>All three of Kubernetes, ECS and Lambda can run it. They differ in how much of the platform you control, and therefore how much of it you operate. Let’s look at what each one is, where they differ and what deploying the API looks like on each.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Kubernetes (EKS on AWS) gives you the most control and portability, and the most to learn and operate.</li>
+<li>Amazon ECS is AWS’s own container orchestrator: simpler, deeply integrated with AWS and free apart from the compute you run; Fargate removes the servers too.</li>
+<li>Lambda runs functions per request with no cluster at all, scales to zero and bills per use, within fixed execution limits.</li>
+<li>Other clouds have close equivalents: AKS and GKE for Kubernetes, Azure Container Apps and Cloud Run for managed containers, Azure Functions and Cloud Run functions for serverless.</li>
+</ul>
+<h2 id="What-Is-Kubernetes-EKS"><a href="#What-Is-Kubernetes-EKS" class="headerlink" title="What Is Kubernetes (EKS)?"></a>What Is Kubernetes (EKS)?</h2><p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/overview/">Kubernetes</a> is an open-source container orchestrator that Google released in 2014 and donated to the Cloud Native Computing Foundation. You declare the desired state (Deployments, Services, autoscalers) and controllers keep the cluster matching it. Amazon EKS runs the control plane for you and charges <a target="_blank" rel="noopener" href="https://aws.amazon.com/eks/pricing/">$0.10 per cluster per hour</a> under standard version support; you still choose and pay for nodes (EC2, Fargate or EKS Auto Mode), and you own add-ons, upgrades and the cluster’s security model. The payoff is a huge ecosystem (Helm, operators, service meshes, GitOps) and manifests that run on any conformant cluster.</p>
+<h2 id="What-Is-Amazon-ECS"><a href="#What-Is-Amazon-ECS" class="headerlink" title="What Is Amazon ECS?"></a>What Is Amazon ECS?</h2><p><a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/Welcome.html">Amazon ECS</a> is AWS’s managed container orchestrator, announced in 2014. You describe containers in a task definition and run them as services behind a load balancer. There’s <a target="_blank" rel="noopener" href="https://aws.amazon.com/ecs/pricing/">no extra charge for ECS orchestration</a>; you pay for the EC2 instances or Fargate tasks underneath. With Fargate, each task gets its own isolated compute and you never manage hosts. ECS uses IAM roles, CloudWatch, ALB and Auto Scaling directly, with far fewer concepts than Kubernetes, but its APIs exist only on AWS.</p>
+<h2 id="What-Is-Serverless-Lambda"><a href="#What-Is-Serverless-Lambda" class="headerlink" title="What Is Serverless (Lambda)?"></a>What Is Serverless (Lambda)?</h2><p><a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/lambda/latest/dg/welcome.html">AWS Lambda</a>, introduced in 2014, runs a function for each event, such as an HTTP request through API Gateway, and scales execution environments automatically, down to zero. You pay per request and per GB-second of execution. The trade-off is fixed limits: up to 10,240 MB of memory, a maximum timeout of <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">30 minutes</a> and 6 MB synchronous payloads, plus cold starts when new environments start.</p>
+<h2 id="Key-Differences"><a href="#Key-Differences" class="headerlink" title="Key Differences"></a>Key Differences</h2><table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Kubernetes (EKS)</th>
+<th>Amazon ECS (Fargate)</th>
+<th>Serverless (Lambda)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Control</td>
+<td>Full: scheduling, networking, sidecars, custom controllers.</td>
+<td>Task and service level; AWS owns the scheduler.</td>
+<td>Function code, memory, timeout and concurrency only.</td>
+</tr>
+<tr>
+<td>Portability</td>
+<td>High: the same manifests run on AKS, GKE or on-premises.</td>
+<td>Container images port; task definitions and services don’t.</td>
+<td>Handler logic ports; triggers and wiring are AWS-specific.</td>
+</tr>
+<tr>
+<td>Operational effort</td>
+<td>Highest: version upgrades (EKS standard support lasts 14 months), add-ons, node and policy management.</td>
+<td>Low: no control plane; with Fargate, no hosts.</td>
+<td>Lowest: no servers or images to run (unless you deploy images).</td>
+</tr>
+<tr>
+<td>Scaling</td>
+<td>HPA for pods plus a node autoscaler such as Karpenter or Auto Mode.</td>
+<td>Service Auto Scaling on CPU, memory, request count or custom metrics.</td>
+<td>Automatic per request, up to account concurrency quotas.</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Cluster fee plus nodes; cheapest at high, steady utilization.</td>
+<td>Per task vCPU and memory, busy or idle.</td>
+<td>Per request and duration; nothing when idle, expensive at constant high load.</td>
+</tr>
+<tr>
+<td>Ecosystem</td>
+<td>Largest: Helm, operators, Argo CD, service mesh, CNCF tools.</td>
+<td>AWS-native: CloudFormation, CDK, Service Connect.</td>
+<td>AWS-native: SAM, event sources, Powertools.</td>
+</tr>
+<tr>
+<td>Team skills</td>
+<td>Needs real Kubernetes expertise, ideally a platform team.</td>
+<td>Comfortable for most AWS developers.</td>
+<td>Comfortable for developers; needs event-driven design discipline.</td>
+</tr>
+</tbody></table>
+<h2 id="A-Practical-Scenario"><a href="#A-Practical-Scenario" class="headerlink" title="A Practical Scenario"></a>A Practical Scenario</h2><p>The requirement: <strong>run <code>leaderboard-api</code> with at least 2 copies, scale up to 20 on load, behind HTTPS</strong>.</p>
+<h3 id="Kubernetes-Deployment-Plus-HPA"><a href="#Kubernetes-Deployment-Plus-HPA" class="headerlink" title="Kubernetes: Deployment Plus HPA"></a>Kubernetes: Deployment Plus HPA</h3><p>On EKS, a Deployment runs the container and a HorizontalPodAutoscaler scales it on CPU. An Ingress or Gateway (not shown) provides HTTPS through the AWS Load Balancer Controller:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">apiVersion:</span> <span class="string">apps/v1</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">Deployment</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">leaderboard-api</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">replicas:</span> <span class="number">2</span></span><br><span class="line">  <span class="attr">selector:</span></span><br><span class="line">    <span class="attr">matchLabels:</span> &#123; <span class="attr">app:</span> <span class="string">leaderboard-api</span> &#125;</span><br><span class="line">  <span class="attr">template:</span></span><br><span class="line">    <span class="attr">metadata:</span></span><br><span class="line">      <span class="attr">labels:</span> &#123; <span class="attr">app:</span> <span class="string">leaderboard-api</span> &#125;</span><br><span class="line">    <span class="attr">spec:</span></span><br><span class="line">      <span class="attr">containers:</span></span><br><span class="line">        <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">api</span></span><br><span class="line">          <span class="attr">image:</span> <span class="number">123456789012.</span><span class="string">dkr.ecr.eu-west-1.amazonaws.com/leaderboard-api:1.4.0</span></span><br><span class="line">          <span class="attr">ports:</span> [&#123; <span class="attr">containerPort:</span> <span class="number">8080</span> &#125;]</span><br><span class="line">          <span class="attr">resources:</span></span><br><span class="line">            <span class="attr">requests:</span> &#123; <span class="attr">cpu:</span> <span class="string">250m</span>, <span class="attr">memory:</span> <span class="string">512Mi</span> &#125;</span><br><span class="line"><span class="meta">---</span></span><br><span class="line"><span class="attr">apiVersion:</span> <span class="string">autoscaling/v2</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">HorizontalPodAutoscaler</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">leaderboard-api</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">scaleTargetRef:</span> &#123; <span class="attr">apiVersion:</span> <span class="string">apps/v1</span>, <span class="attr">kind:</span> <span class="string">Deployment</span>, <span class="attr">name:</span> <span class="string">leaderboard-api</span> &#125;</span><br><span class="line">  <span class="attr">minReplicas:</span> <span class="number">2</span></span><br><span class="line">  <span class="attr">maxReplicas:</span> <span class="number">20</span></span><br><span class="line">  <span class="attr">metrics:</span></span><br><span class="line">    <span class="bullet">-</span> <span class="attr">type:</span> <span class="string">Resource</span></span><br><span class="line">      <span class="attr">resource:</span> &#123; <span class="attr">name:</span> <span class="string">cpu</span>, <span class="attr">target:</span> &#123; <span class="attr">type:</span> <span class="string">Utilization</span>, <span class="attr">averageUtilization:</span> <span class="number">60</span> &#125; &#125;</span><br></pre></td></tr></table></figure>
+
+<p>Short and portable, but it assumes a cluster that someone already upgrades, secures and fills with nodes.</p>
+<h3 id="ECS-A-Service-With-Target-Tracking"><a href="#ECS-A-Service-With-Target-Tracking" class="headerlink" title="ECS: A Service With Target Tracking"></a>ECS: A Service With Target Tracking</h3><p>On ECS, the same image runs as a Fargate service behind an Application Load Balancer. After creating the service, we register it with Application Auto Scaling:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">aws application-autoscaling register-scalable-target \</span><br><span class="line">  --service-namespace ecs \</span><br><span class="line">  --resource-id service/games/leaderboard-api \</span><br><span class="line">  --scalable-dimension ecs:service:DesiredCount \</span><br><span class="line">  --min-capacity 2 --max-capacity 20</span><br><span class="line"></span><br><span class="line">aws application-autoscaling put-scaling-policy \</span><br><span class="line">  --service-namespace ecs \</span><br><span class="line">  --resource-id service/games/leaderboard-api \</span><br><span class="line">  --scalable-dimension ecs:service:DesiredCount \</span><br><span class="line">  --policy-name cpu60 --policy-type TargetTrackingScaling \</span><br><span class="line">  --target-tracking-scaling-policy-configuration \</span><br><span class="line">  <span class="string">&#x27;&#123;&quot;TargetValue&quot;:60.0,&quot;PredefinedMetricSpecification&quot;:&#123;&quot;PredefinedMetricType&quot;:&quot;ECSServiceAverageCPUUtilization&quot;&#125;&#125;&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>There’s no cluster to upgrade. Two tasks run around the clock, so we pay for them even on quiet nights.</p>
+<h3 id="Lambda-A-Function-Behind-an-HTTP-API"><a href="#Lambda-A-Function-Behind-an-HTTP-API" class="headerlink" title="Lambda: A Function Behind an HTTP API"></a>Lambda: A Function Behind an HTTP API</h3><p>With Lambda, there are no copies to count. This AWS SAM template exposes the handler through an API Gateway HTTP API and caps concurrency so a viral spike can’t overwhelm the database:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">Transform:</span> <span class="string">AWS::Serverless-2016-10-31</span></span><br><span class="line"><span class="attr">Resources:</span></span><br><span class="line">  <span class="attr">LeaderboardFunction:</span></span><br><span class="line">    <span class="attr">Type:</span> <span class="string">AWS::Serverless::Function</span></span><br><span class="line">    <span class="attr">Properties:</span></span><br><span class="line">      <span class="attr">Runtime:</span> <span class="string">python3.13</span></span><br><span class="line">      <span class="attr">Handler:</span> <span class="string">app.handler</span></span><br><span class="line">      <span class="attr">CodeUri:</span> <span class="string">src/</span></span><br><span class="line">      <span class="attr">MemorySize:</span> <span class="number">1024</span></span><br><span class="line">      <span class="attr">Timeout:</span> <span class="number">10</span></span><br><span class="line">      <span class="attr">ReservedConcurrentExecutions:</span> <span class="number">100</span></span><br><span class="line">      <span class="attr">Events:</span></span><br><span class="line">        <span class="attr">Scores:</span></span><br><span class="line">          <span class="attr">Type:</span> <span class="string">HttpApi</span></span><br><span class="line">          <span class="attr">Properties:</span> &#123; <span class="attr">Path:</span> <span class="string">/scores</span>, <span class="attr">Method:</span> <span class="string">ANY</span> &#125;</span><br></pre></td></tr></table></figure>
+
+<p>At night the API costs nothing. Watch the database side: 100 concurrent environments can mean 100 database connections, so pair Lambda with DynamoDB or RDS Proxy.</p>
+<h2 id="Which-One-Should-You-Choose"><a href="#Which-One-Should-You-Choose" class="headerlink" title="Which One Should You Choose?"></a>Which One Should You Choose?</h2>
+      
+      
+
+  <figure class="book-diagram">
+    <figcaption>Which requirement matters most?</figcaption>
+    <dl class="decision-tree">
+      
+        <div>
+          <dt>Portability, platform team</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Kubernetes
+          </dd>
+        </div>
+      
+        <div>
+          <dt>AWS-only, small team</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            ECS
+          </dd>
+        </div>
+      
+        <div>
+          <dt>Spiky or event-driven load</dt>
+          <dd>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+            Serverless
+          </dd>
+        </div>
+      
+    </dl>
+  </figure>
+
+
+      <p>Choose <strong>Kubernetes</strong> when you need portability across clouds or on-premises, run many services that benefit from its ecosystem, or have a platform team to own clusters. Choose <strong>ECS</strong> when you’re committed to AWS, want long-running containers with little platform work and your team knows AWS better than Kubernetes. Choose <strong>serverless</strong> for spiky or event-driven workloads with short requests, where scaling to zero matters.</p>
+<p>For the studio’s leaderboard, start on Lambda: traffic is bursty, requests are short and four people shouldn’t run a cluster. If steady traffic later makes per-request pricing expensive, move the same code into a container on ECS with Fargate. Consider EKS only when the studio runs many services and can staff its operation.</p>
+<p><strong>Related:</strong> <a href="/handbook/comparisons/vms-vs-containers-vs-serverless/">VMs vs Containers vs Serverless</a> · <a href="/handbook/concepts/kubernetes-reconciliation-loop/">Kubernetes Reconciliation Loop</a> · <a href="/handbook/comparisons/aws-vs-azure-vs-gcp/">AWS vs Azure vs GCP</a> · <a href="/handbook/best-practices/kubernetes-production-readiness/">Kubernetes Production Readiness</a> · <a href="/handbook/best-practices/aws-cost-optimization/">AWS Cost Optimization</a> · <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://aws.amazon.com/eks/pricing/">Amazon EKS pricing</a> · <a target="_blank" rel="noopener" href="https://aws.amazon.com/ecs/pricing/">Amazon ECS pricing</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">AWS Lambda quotas</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Kubernetes HPA</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Kubernetes-EKS"><span class="toc-text">What Is Kubernetes (EKS)?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Amazon-ECS"><span class="toc-text">What Is Amazon ECS?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Serverless-Lambda"><span class="toc-text">What Is Serverless (Lambda)?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Differences"><span class="toc-text">Key Differences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#A-Practical-Scenario"><span class="toc-text">A Practical Scenario</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Kubernetes-Deployment-Plus-HPA"><span class="toc-text">Kubernetes: Deployment Plus HPA</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#ECS-A-Service-With-Target-Tracking"><span class="toc-text">ECS: A Service With Target Tracking</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Lambda-A-Function-Behind-an-HTTP-API"><span class="toc-text">Lambda: A Function Behind an HTTP API</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Which-One-Should-You-Choose"><span class="toc-text">Which One Should You Choose?</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

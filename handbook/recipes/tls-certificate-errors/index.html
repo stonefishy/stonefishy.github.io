@@ -1,0 +1,260 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TLS Certificate Errors | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Diagnose expired, mismatched, incomplete and untrusted TLS certificates with openssl, curl and keytool, then automate renewal.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TLS Certificate Errors">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/tls-certificate-errors/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Diagnose expired, mismatched, incomplete and untrusted TLS certificates with openssl, curl and keytool, then automate renewal.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.646Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>TLS Certificate Errors</h1>
+    
+    <div class="meta">Security &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>Every build in the CI pipeline fails at the same step. The Gradle job that downloads dependencies from the internal artifact repository prints <code>PKIX path building failed: unable to find valid certification path to requested target</code>, while a <code>curl</code> on a developer laptop says <code>SSL certificate problem: unable to get local issuer certificate</code>. The repository at <code>artifacts.build.example</code> hasn’t changed. What has?</p>
+<p>Certificate errors look alike but come from a small set of causes. Let’s identify which one we have, using the exact certificate the server presents.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Reproduce with curl
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Inspect the chain
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Match the error class
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Fix and monitor
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Reproduce with <code>curl -v</code> and <code>openssl s_client</code> from the <strong>failing</strong> machine; a browser may hide chain problems by fetching missing intermediates itself.</li>
+<li>Most failures fall into five classes: expired, wrong hostname, incomplete chain, untrusted issuer, or a client clock that’s wrong.</li>
+<li>Always send SNI (<code>-servername</code>), or you may be looking at a different certificate than the client sees.</li>
+<li>Java uses its own truststore, not the operating system’s, so <code>curl</code> can succeed where the JVM fails.</li>
+<li>Public certificate lifetimes are getting shorter, so manual renewal is no longer a realistic plan.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client view</td>
+<td><code>curl -v https://artifacts.build.example/</code></td>
+<td>The exact verification error</td>
+</tr>
+<tr>
+<td>Served chain</td>
+<td><code>openssl s_client -connect artifacts.build.example:443 -servername artifacts.build.example -showcerts</code></td>
+<td>Every certificate the server sends, plus the verify result</td>
+</tr>
+<tr>
+<td>Leaf details</td>
+<td><code>openssl x509 -noout -dates -subject -issuer -ext subjectAltName</code></td>
+<td>Validity dates and the names it covers</td>
+</tr>
+<tr>
+<td>Client clock</td>
+<td><code>date -u</code></td>
+<td>Whether “expired” or “not yet valid” is really a clock problem</td>
+</tr>
+<tr>
+<td>Java trust</td>
+<td><code>keytool -list -cacerts</code></td>
+<td>Whether the JVM trusts the issuing CA</td>
+</tr>
+</tbody></table>
+<h2 id="1-Reproduce-with-curl"><a href="#1-Reproduce-with-curl" class="headerlink" title="1. Reproduce with curl"></a>1. Reproduce with curl</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">curl -v https://artifacts.build.example/ -o /dev/null</span><br></pre></td></tr></table></figure>
+
+<p>The interesting lines are the TLS handshake and the final error. Typical messages map to causes like this:</p>
+<ul>
+<li><code>certificate has expired</code>: expiry or clock skew.</li>
+<li><code>no alternative certificate subject name matches target host name</code>: hostname mismatch.</li>
+<li><code>unable to get local issuer certificate</code>: incomplete chain or untrusted issuer.</li>
+<li><code>self-signed certificate in certificate chain</code>: often a corporate proxy re-signing traffic.</li>
+</ul>
+<h2 id="2-Inspect-the-Served-Chain"><a href="#2-Inspect-the-Served-Chain" class="headerlink" title="2. Inspect the Served Chain"></a>2. Inspect the Served Chain</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">openssl s_client -connect artifacts.build.example:443 \</span><br><span class="line">  -servername artifacts.build.example -showcerts &lt;/dev/null</span><br></pre></td></tr></table></figure>
+
+<p>Look at the <code>Certificate chain</code> section. Each entry shows <code>s:</code> (subject) and <code>i:</code> (issuer). A healthy chain has the leaf first, then intermediates, each issued by the next. At the end, <code>Verify return code: 0 (ok)</code> means OpenSSL trusts it. Common non-zero codes are <code>10 (certificate has expired)</code>, <code>20 (unable to get local issuer certificate)</code> and <code>21 (unable to verify the first certificate)</code>, which usually means the server sends only its leaf.</p>
+<p>Save the leaf and read its details:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">openssl s_client -connect artifacts.build.example:443 \</span><br><span class="line">  -servername artifacts.build.example &lt;/dev/null 2&gt;/dev/null \</span><br><span class="line">  | openssl x509 -noout -dates -subject -issuer -ext subjectAltName</span><br></pre></td></tr></table></figure>
+
+<p>Check <code>notBefore</code>&#x2F;<code>notAfter</code> against the current UTC time and check that the hostname appears in the Subject Alternative Name list. Clients match against the SAN, not the subject’s common name.</p>
+<p>Now repeat without <code>-servername</code>. If you get a different certificate, the server picks certificates by SNI, and any client or health check that doesn’t send SNI gets the default one.</p>
+<h2 id="3-Match-the-Error-Class"><a href="#3-Match-the-Error-Class" class="headerlink" title="3. Match the Error Class"></a>3. Match the Error Class</h2><p><strong>Expired.</strong> <code>notAfter</code> is in the past. Renew and reload the server; many servers keep the old certificate in memory until reloaded.</p>
+<p><strong>Hostname mismatch.</strong> The SAN lists <code>repo.build.example</code> but clients call <code>artifacts.build.example</code>. Reissue the certificate with every name clients use, or point clients at a covered name.</p>
+<p><strong>Incomplete chain.</strong> The server sends only the leaf. Browsers often cope; <code>curl</code>, Java and Go clients don’t. Configure the server with the full chain file (leaf plus intermediates), not the leaf alone.</p>
+<p><strong>Untrusted CA or corporate proxy.</strong> The chain ends at an issuer the client doesn’t trust: an internal CA, or a TLS-inspecting proxy that re-signs traffic. If the issuer in <code>s_client</code> is your proxy vendor rather than the real CA, that’s the cause. Add the organisation’s root to the client’s trust store rather than disabling verification.</p>
+<p><strong>Clock skew.</strong> A build agent restored from an old snapshot thinks it’s last year, so a fresh certificate is “not yet valid”. Fix time synchronisation; don’t touch the certificate.</p>
+<h2 id="4-Fix-Java-Trust"><a href="#4-Fix-Java-Trust" class="headerlink" title="4. Fix Java Trust"></a>4. Fix Java Trust</h2><p>The JVM reads its own <code>cacerts</code> file. Check whether the issuing root is there:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">keytool -list -cacerts -storepass changeit | grep -i build-root</span><br></pre></td></tr></table></figure>
+
+<p><code>changeit</code> is the well-known default password of the JDK’s bundled <code>cacerts</code>. Rather than editing the JDK’s file, which a JDK upgrade replaces, create a separate truststore and point the JVM at it:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">keytool -importcert -<span class="built_in">alias</span> build-root -file build-root.pem \</span><br><span class="line">  -keystore ci-truststore.p12 -storetype PKCS12 -storepass <span class="string">&quot;<span class="variable">$TRUSTSTORE_PASS</span>&quot;</span> -noprompt</span><br><span class="line">java -Djavax.net.ssl.trustStore=ci-truststore.p12 \</span><br><span class="line">     -Djavax.net.ssl.trustStorePassword=<span class="string">&quot;<span class="variable">$TRUSTSTORE_PASS</span>&quot;</span> -jar app.jar</span><br></pre></td></tr></table></figure>
+
+<p>Note that a custom truststore <em>replaces</em> the default one for that JVM, so it must contain every CA the application needs, not just the new root.</p>
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Expired certificate</td>
+<td><code>notAfter</code> in the past; verify code 10</td>
+<td>Renew, then reload the server</td>
+</tr>
+<tr>
+<td>Hostname mismatch</td>
+<td>Name missing from <code>subjectAltName</code></td>
+<td>Reissue with all client-facing names</td>
+</tr>
+<tr>
+<td>Incomplete chain</td>
+<td>Only one certificate in <code>-showcerts</code>; code 21</td>
+<td>Serve the full chain file</td>
+</tr>
+<tr>
+<td>Untrusted CA &#x2F; proxy</td>
+<td>Issuer is an internal CA or proxy; code 20</td>
+<td>Add the root to the client truststore</td>
+</tr>
+<tr>
+<td>Clock skew</td>
+<td><code>date -u</code> is wrong; “not yet valid”</td>
+<td>Fix NTP on the client</td>
+</tr>
+<tr>
+<td>Wrong certificate via SNI</td>
+<td>Result changes without <code>-servername</code></td>
+<td>Send SNI; fix the default certificate</td>
+</tr>
+</tbody></table>
+<p>Never “fix” these with <code>curl -k</code> or a trust-all <code>TrustManager</code> in production code. That removes the protection TLS exists to provide.</p>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><p>Run the <code>s_client</code> command again and expect <code>Verify return code: 0 (ok)</code>, the new <code>notAfter</code>, and the right SAN. Then rerun the failing Gradle job from a real build agent, not from your laptop.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Automate issuance and renewal with ACME or your internal PKI, and reload servers automatically after renewal.</li>
+<li>Plan for short lifetimes: Let’s Encrypt has <a target="_blank" rel="noopener" href="https://letsencrypt.org/2025/12/02/from-90-to-45">announced a move from 90-day to 45-day certificates</a> by 2028, in line with the CA&#x2F;Browser Forum requirements. A fixed 60-day renewal cron will stop working.</li>
+<li>Monitor expiry from outside, for example with <code>openssl x509 -checkend 1209600</code>, which fails when the certificate expires within 14 days.</li>
+<li>Add a CI check that the served chain verifies with a strict client such as <code>curl</code> or Java.</li>
+<li>Keep every host’s clock synchronised and alert on drift.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/concepts/tls-handshake/">TLS Handshake</a> · <a href="/handbook/glossary/mtls/">mTLS</a> · <a href="/handbook/cheat-sheets/security/">Security Cheat Sheet</a> · <a href="/handbook/best-practices/api-security/">API Security</a> · <a href="/handbook/recipes/dns-resolution-failures/">DNS Resolution Failures</a></p>
+<p><a target="_blank" rel="noopener" href="https://docs.openssl.org/3.0/man1/openssl-s_client/">OpenSSL: s_client</a> · <a target="_blank" rel="noopener" href="https://docs.openssl.org/3.0/man1/openssl-x509/">OpenSSL: x509</a> · <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/keytool.html">JDK: keytool</a> · <a target="_blank" rel="noopener" href="https://letsencrypt.org/2025/12/02/from-90-to-45">Let’s Encrypt: 45-day certificates</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Reproduce-with-curl"><span class="toc-text">1. Reproduce with curl</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Inspect-the-Served-Chain"><span class="toc-text">2. Inspect the Served Chain</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Match-the-Error-Class"><span class="toc-text">3. Match the Error Class</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Fix-Java-Trust"><span class="toc-text">4. Fix Java Trust</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

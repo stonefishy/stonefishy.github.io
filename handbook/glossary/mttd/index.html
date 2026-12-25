@@ -1,0 +1,115 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MTTD | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how MTTD measures the delay between an incident starting and your team knowing about it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MTTD">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/glossary/mttd/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how MTTD measures the delay between an incident starting and your team knowing about it.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.643Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/glossary/">Glossary</a>
+    <h1>MTTD</h1>
+    <p class="subtitle">Mean Time to Detect</p>
+    <div class="meta">Reliability &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose glossary">
+      <p><strong>Mean Time to Detect (MTTD)</strong> is the average time between the start of an incident and the moment your team knows about it, whether through an alert, a dashboard or a customer report.</p>
+<p>Detection is the first part of every outage. Nobody can mitigate a problem they haven’t noticed, so a long detection time pushes up <a href="/handbook/glossary/mttr/">MTTR</a> and burns more of your error budget. Security teams use the same term for the time it takes to spot a breach or an intruder.</p>
+<p>The start time is the hard part. You often learn when an incident really began only afterwards, by reading back through metrics and logs. Record both timestamps in the incident review, define them the same way every time, and keep detection separate from MTTA (mean time to acknowledge), which runs from the alert to a person picking it up.</p>
+<p>To lower MTTD, alert on symptoms users feel, such as a fast <a href="/handbook/glossary/slo/">SLO</a> burn rate, rather than on every possible cause. Add synthetic probes for paths with little traffic, where real errors are too rare to trigger an alert. Watch the trade-off: alerts that are too sensitive cut MTTD but cause noise and alert fatigue, and tired on-call engineers react more slowly.</p>
+
+      
+      
+      <h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>A DNS hosting provider pushes a bad configuration at 09:00 that breaks resolution for some zones in one region. A burn-rate alert fires at 09:07, so detection took seven minutes.</p>
+<p>Over the month there are three incidents, detected after 7, 3 and 26 minutes, so MTTD &#x3D; (7 + 3 + 26) &#x2F; 3 &#x3D; 12 minutes. The 26-minute one happened in a quiet region with no synthetic check, and adding one becomes an action item from the review.</p>
+<h2 id="Related"><a href="#Related" class="headerlink" title="Related"></a>Related</h2><ul>
+<li><a href="/handbook/glossary/mttr/">MTTR</a></li>
+<li><a href="/handbook/glossary/slo/">SLO</a></li>
+<li><a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a></li>
+<li><a target="_blank" rel="noopener" href="https://www.atlassian.com/incident-management/kpis/common-metrics">Atlassian: MTBF, MTTR, MTTA and MTTF</a></li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Related"><span class="toc-text">Related</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

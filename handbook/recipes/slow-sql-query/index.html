@@ -1,0 +1,262 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slow SQL Query | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Find the queries that cost the most, read EXPLAIN ANALYZE output, and fix missing indexes, stale statistics, lock waits and N+1 patterns in PostgreSQL, with MySQL equivalents.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Slow SQL Query">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/slow-sql-query/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Find the queries that cost the most, read EXPLAIN ANALYZE output, and fix missing indexes, stale statistics, lock waits and N+1 patterns in PostgreSQL, with MySQL equivalents.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.645Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>Slow SQL Query</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>Recruiters on a job board complain that the “New applications” tab takes seconds to load, and the API’s p95 latency alert for <code>GET /jobs/{id}/applications</code> has fired. The database is PostgreSQL, the <code>job_applications</code> table has a couple of million rows, and nothing was deployed today. Where do we start?</p>
+<p>Don’t guess which query is slow. Let’s measure, read the plan, and only then change something.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Find the costly query
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Read the real plan
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Check stats and locks
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Fix and re-measure
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Rank queries by <strong>total</strong> time first. A 5 ms query called 50,000 times a minute can cost more than one 3-second report.</li>
+<li><code>EXPLAIN (ANALYZE, BUFFERS)</code> runs the query and shows actual rows, time and pages read. Plain <code>EXPLAIN</code> only shows estimates.</li>
+<li>Large gaps between estimated and actual rows usually mean stale or missing statistics.</li>
+<li>A query that is slow only sometimes is often waiting on a lock, not doing work.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Costliest statements</td>
+<td><code>pg_stat_statements</code> ordered by <code>total_exec_time</code></td>
+<td>Which queries to look at first</td>
+</tr>
+<tr>
+<td>Running right now</td>
+<td><code>pg_stat_activity</code></td>
+<td>Long-running queries and what they’re waiting on</td>
+</tr>
+<tr>
+<td>Blockers</td>
+<td><code>pg_blocking_pids(pid)</code></td>
+<td>Which session holds the lock</td>
+</tr>
+<tr>
+<td>Actual plan</td>
+<td><code>EXPLAIN (ANALYZE, BUFFERS)</code></td>
+<td>Scans, row counts, time and I&#x2F;O per step</td>
+</tr>
+<tr>
+<td>Statistics age</td>
+<td><code>pg_stat_user_tables.last_autoanalyze</code></td>
+<td>Whether the planner’s numbers are stale</td>
+</tr>
+<tr>
+<td>Index usage</td>
+<td><code>pg_stat_user_indexes.idx_scan</code></td>
+<td>Unused indexes, and tables with none used</td>
+</tr>
+</tbody></table>
+<h2 id="1-Find-the-Queries-That-Cost-the-Most"><a href="#1-Find-the-Queries-That-Cost-the-Most" class="headerlink" title="1. Find the Queries That Cost the Most"></a>1. Find the Queries That Cost the Most</h2><p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/pgstatstatements.html"><code>pg_stat_statements</code></a> must be listed in <code>shared_preload_libraries</code> (a restart is needed) and created with <code>CREATE EXTENSION pg_stat_statements;</code>. Then:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> calls,</span><br><span class="line">       round(total_exec_time) <span class="keyword">AS</span> total_ms,</span><br><span class="line">       round(mean_exec_time::<span class="type">numeric</span>, <span class="number">2</span>) <span class="keyword">AS</span> mean_ms,</span><br><span class="line">       <span class="keyword">rows</span>,</span><br><span class="line">       <span class="keyword">left</span>(query, <span class="number">80</span>) <span class="keyword">AS</span> query</span><br><span class="line"><span class="keyword">FROM</span> pg_stat_statements</span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> total_exec_time <span class="keyword">DESC</span></span><br><span class="line">LIMIT <span class="number">10</span>;</span><br></pre></td></tr></table></figure>
+
+<p>Look for a statement with a high total, and also for a cheap statement with a surprisingly high <code>calls</code> count. That second pattern is the N+1 problem: the API loads 50 applications, then runs one query per application to fetch the candidate.</p>
+<p><strong>MySQL:</strong> enable the slow query log (<code>slow_query_log = ON</code>, with a low <code>long_query_time</code>) and summarize it with <code>mysqldumpslow</code>, or query <code>performance_schema.events_statements_summary_by_digest</code>.</p>
+<h2 id="2-Read-the-Actual-Plan"><a href="#2-Read-the-Actual-Plan" class="headerlink" title="2. Read the Actual Plan"></a>2. Read the Actual Plan</h2><p>Run the suspect query with real parameter values:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">EXPLAIN (ANALYZE, BUFFERS)</span><br><span class="line"><span class="keyword">SELECT</span> id, candidate_id, submitted_at</span><br><span class="line"><span class="keyword">FROM</span> job_applications</span><br><span class="line"><span class="keyword">WHERE</span> job_id <span class="operator">=</span> <span class="number">4211</span> <span class="keyword">AND</span> status <span class="operator">=</span> <span class="string">&#x27;new&#x27;</span></span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> submitted_at <span class="keyword">DESC</span></span><br><span class="line">LIMIT <span class="number">50</span>;</span><br></pre></td></tr></table></figure>
+
+<p>This is real output from PostgreSQL 17 on a 2-million-row test table (trimmed):</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">Limit  (actual time=82.580..97.404 rows=50 loops=1)</span><br><span class="line">  Buffers: shared hit=12144 read=3990</span><br><span class="line">  -&gt;  Gather Merge  (actual time=82.577..97.393 rows=50 loops=1)</span><br><span class="line">        -&gt;  Sort  (actual time=68.436..68.440 rows=23 loops=3)</span><br><span class="line">              Sort Key: submitted_at DESC</span><br><span class="line">              -&gt;  Parallel Seq Scan on job_applications  (cost=0.00..28560.00 rows=28 width=20) (actual time=1.077..68.009 rows=26 loops=3)</span><br><span class="line">                    Filter: ((job_id = 4211) AND (status = &#x27;new&#x27;::text))</span><br><span class="line">                    Rows Removed by Filter: 666640</span><br><span class="line">Execution Time: 97.470 ms</span><br></pre></td></tr></table></figure>
+
+<p>Read it from the innermost node outwards. A <code>Seq Scan</code> with a large <code>Rows Removed by Filter</code> means PostgreSQL read the whole table to keep a few dozen rows. <code>Buffers</code> shows about 16,000 pages touched, and <code>read=</code> is the part that came from outside PostgreSQL’s shared buffers. On a busier, larger table this is the query that takes seconds. Note that <code>ANALYZE</code> really executes the statement, so wrap an <code>UPDATE</code> or <code>DELETE</code> in a transaction you roll back.</p>
+<p><strong>MySQL:</strong> <code>EXPLAIN ANALYZE</code> (MySQL 8.0.18 and later) prints a similar tree with actual times; <code>EXPLAIN</code> alone shows <code>type: ALL</code> for a full table scan.</p>
+<h2 id="3-Check-Statistics-and-Indexes"><a href="#3-Check-Statistics-and-Indexes" class="headerlink" title="3. Check Statistics and Indexes"></a>3. Check Statistics and Indexes</h2><p>Compare estimated <code>rows=</code> with actual <code>rows=</code> on each node. Here the estimate (28) and actual (26 per worker) agree, so the planner isn’t confused; there’s simply no suitable index. When the numbers differ by orders of magnitude, the planner may pick a nested loop where a hash join would be better. Check when the table was last analyzed:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> relname, n_live_tup, n_mod_since_analyze, last_analyze, last_autoanalyze</span><br><span class="line"><span class="keyword">FROM</span> pg_stat_user_tables</span><br><span class="line"><span class="keyword">WHERE</span> relname <span class="operator">=</span> <span class="string">&#x27;job_applications&#x27;</span>;</span><br><span class="line"></span><br><span class="line">ANALYZE job_applications;</span><br></pre></td></tr></table></figure>
+
+<p>A bulk import followed immediately by queries is a common way to get stale statistics.</p>
+<p>Unused indexes slow down every write without helping reads. List them with <code>idx_scan = 0</code> in <code>pg_stat_user_indexes</code>, but check replicas and monthly jobs before dropping anything.</p>
+<h2 id="4-Look-for-Lock-Waits"><a href="#4-Look-for-Lock-Waits" class="headerlink" title="4. Look for Lock Waits"></a>4. Look for Lock Waits</h2><p>If the same query is sometimes 5 ms and sometimes 30 seconds, check whether it’s waiting:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> pid, state, wait_event_type, wait_event,</span><br><span class="line">       pg_blocking_pids(pid) <span class="keyword">AS</span> blocked_by,</span><br><span class="line">       now() <span class="operator">-</span> query_start <span class="keyword">AS</span> running_for,</span><br><span class="line">       <span class="keyword">left</span>(query, <span class="number">60</span>) <span class="keyword">AS</span> query</span><br><span class="line"><span class="keyword">FROM</span> pg_stat_activity</span><br><span class="line"><span class="keyword">WHERE</span> state <span class="operator">&lt;&gt;</span> <span class="string">&#x27;idle&#x27;</span></span><br><span class="line"><span class="keyword">ORDER</span> <span class="keyword">BY</span> running_for <span class="keyword">DESC</span>;</span><br></pre></td></tr></table></figure>
+
+<p><code>wait_event_type = &#39;Lock&#39;</code> with a non-empty <code>blocked_by</code> means another session holds the lock. Look at that session: it’s often <code>idle in transaction</code> (an application that opened a transaction and never committed) or a migration taking an <code>ACCESS EXCLUSIVE</code> lock. <code>pg_locks</code> shows the individual locks if you need more detail.</p>
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Missing index</td>
+<td><code>Seq Scan</code> with large <code>Rows Removed by Filter</code></td>
+<td>Add a composite index matching the filter and sort</td>
+</tr>
+<tr>
+<td>Stale statistics</td>
+<td>Estimated vs actual rows far apart; old <code>last_autoanalyze</code></td>
+<td><code>ANALYZE</code>; tune autovacuum for the table</td>
+</tr>
+<tr>
+<td>N+1 queries</td>
+<td>Cheap query with a very high <code>calls</code> count</td>
+<td>Fetch related rows in one query with a join or <code>IN</code></td>
+</tr>
+<tr>
+<td>Lock contention</td>
+<td><code>wait_event_type = &#39;Lock&#39;</code>, non-empty <code>pg_blocking_pids</code></td>
+<td>Shorten transactions; set <code>lock_timeout</code> for migrations</td>
+</tr>
+<tr>
+<td>Function on an indexed column</td>
+<td><code>WHERE lower(email) = ...</code> scans despite an index</td>
+<td>Use an expression index or change the predicate</td>
+</tr>
+<tr>
+<td>Fetching too much</td>
+<td>Huge <code>rows</code> or wide <code>width</code></td>
+<td>Select only needed columns; paginate with a keyset</td>
+</tr>
+</tbody></table>
+<p>For our query, an index that matches the equality filters first and the sort last fixes it:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> INDEX CONCURRENTLY job_applications_job_status_submitted_idx</span><br><span class="line">    <span class="keyword">ON</span> job_applications (job_id, status, submitted_at <span class="keyword">DESC</span>);</span><br></pre></td></tr></table></figure>
+
+<p><code>CONCURRENTLY</code> avoids blocking writes while the index builds, but it can’t run inside a transaction block.</p>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><p>Run the same <code>EXPLAIN (ANALYZE, BUFFERS)</code> again. On the test table, the plan became:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">Limit  (actual time=0.076..0.256 rows=50 loops=1)</span><br><span class="line">  Buffers: shared hit=33 read=20</span><br><span class="line">  -&gt;  Index Scan using job_applications_job_status_submitted_idx on job_applications  (actual time=0.073..0.247 rows=50 loops=1)</span><br><span class="line">        Index Cond: ((job_id = 4211) AND (status = &#x27;new&#x27;::text))</span><br><span class="line">Execution Time: 0.381 ms</span><br></pre></td></tr></table></figure>
+
+<p>No sort node, and 53 pages instead of about 16,000. Then call <code>pg_stat_statements_reset()</code> (or note the time) and confirm that <code>mean_exec_time</code> and the API’s p95 both drop in production.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Keep <code>pg_stat_statements</code> enabled everywhere and review the top ten by total time regularly.</li>
+<li>Set <code>log_min_duration_statement</code> so slow statements are logged with their duration.</li>
+<li>Run <code>EXPLAIN</code> on new queries against production-sized data in code review, not only against an empty test database.</li>
+<li>Watch for N+1 patterns in ORM code with query counting in integration tests.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/concepts/database-indexes/">Database Indexes</a> · <a href="/handbook/concepts/mvcc/">MVCC</a> · <a href="/handbook/concepts/isolation-levels/">Isolation Levels</a> · <a href="/handbook/cheat-sheets/sql/">SQL Cheat Sheet</a> · <a href="/handbook/recipes/connection-pool-exhaustion/">Connection Pool Exhaustion</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/using-explain.html">PostgreSQL: Using EXPLAIN</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/pgstatstatements.html">PostgreSQL: pg_stat_statements</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/monitoring-stats.html">PostgreSQL: Cumulative Statistics</a> · <a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/slow-query-log.html">MySQL: The Slow Query Log</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Find-the-Queries-That-Cost-the-Most"><span class="toc-text">1. Find the Queries That Cost the Most</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Read-the-Actual-Plan"><span class="toc-text">2. Read the Actual Plan</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Check-Statistics-and-Indexes"><span class="toc-text">3. Check Statistics and Indexes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Look-for-Lock-Waits"><span class="toc-text">4. Look for Lock Waits</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

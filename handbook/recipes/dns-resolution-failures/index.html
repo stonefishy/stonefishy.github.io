@@ -1,0 +1,262 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DNS Resolution Failures | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Tell NXDOMAIN, SERVFAIL and timeouts apart, then trace a failing lookup through resolv.conf, CoreDNS and upstream resolvers.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DNS Resolution Failures">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/recipes/dns-resolution-failures/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Tell NXDOMAIN, SERVFAIL and timeouts apart, then trace a failing lookup through resolv.conf, CoreDNS and upstream resolvers.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T10:36:51.645Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/recipes/">Troubleshooting</a>
+    <h1>DNS Resolution Failures</h1>
+    
+    <div class="meta">Networking &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose recipes">
+      <p>The payroll run starts at 02:00 and the job logs fill with <code>java.net.UnknownHostException: api.bankpartner.example</code>. A few minutes later a second pod reports <code>UnknownHostException: tax-rates</code>, while a third succeeds on retry. Nothing was deployed overnight. Is DNS broken, or just one name?</p>
+<p>“DNS failure” covers several different answers. Let’s find out which one we’re getting, then follow the lookup hop by hop.</p>
+
+      
+      
+  <figure class="book-diagram">
+    <figcaption>How it works</figcaption>
+    <ol class="book-flow">
+      
+        <li>
+          
+          <span>01</span>Read the DNS status
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>02</span>Query each resolver
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>03</span>Check search and ndots
+        </li>
+      
+        <li>
+          
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h19m-6-6 6 6-6 6"/></svg>
+          
+          <span>04</span>Inspect CoreDNS
+        </li>
+      
+    </ol>
+  </figure>
+
+
+
+      <h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><strong>NXDOMAIN</strong> means an authoritative answer: the name doesn’t exist. <strong>SERVFAIL</strong> means a resolver couldn’t get an answer. A <strong>timeout</strong> means no answer arrived at all.</li>
+<li>Always test from the same place the application runs, using the same <code>/etc/resolv.conf</code>.</li>
+<li>In Kubernetes, <code>ndots:5</code> makes short external names go through every search domain first, multiplying queries.</li>
+<li>Intermittent timeouts of about five seconds usually point at dropped UDP packets, not at missing records.</li>
+<li>Negative answers are cached too, so a fixed record can keep failing until the cache expires.</li>
+</ul>
+<h2 id="Quick-Triage"><a href="#Quick-Triage" class="headerlink" title="Quick Triage"></a>Quick Triage</h2><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Status code</td>
+<td><code>dig api.bankpartner.example</code></td>
+<td><code>NOERROR</code>, <code>NXDOMAIN</code>, <code>SERVFAIL</code> or timeout</td>
+</tr>
+<tr>
+<td>Resolver config</td>
+<td><code>cat /etc/resolv.conf</code></td>
+<td>Nameserver, search list and <code>ndots</code></td>
+</tr>
+<tr>
+<td>Bypass the search list</td>
+<td><code>dig api.bankpartner.example.</code></td>
+<td>Whether the absolute name resolves</td>
+</tr>
+<tr>
+<td>Another resolver</td>
+<td><code>dig @1.1.1.1 api.bankpartner.example</code></td>
+<td>Whether the problem is local or upstream</td>
+</tr>
+<tr>
+<td>CoreDNS health</td>
+<td><code>kubectl -n kube-system get pods -l k8s-app=kube-dns</code></td>
+<td>Whether cluster DNS is running</td>
+</tr>
+</tbody></table>
+<h2 id="1-Read-the-Status-Code"><a href="#1-Read-the-Status-Code" class="headerlink" title="1. Read the Status Code"></a>1. Read the Status Code</h2><p>Start with <code>dig</code>: Java’s <code>UnknownHostException</code> looks the same for every cause.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">dig api.bankpartner.example</span><br></pre></td></tr></table></figure>
+
+<p>Look at the <code>status:</code> field in the header and the query time at the bottom. (If the image lacks <code>dig</code>, <code>nslookup</code> works too but shows less detail.)</p>
+<ul>
+<li><code>NXDOMAIN</code>: check the spelling, the zone, and whether the record was deleted or never published.</li>
+<li><code>NOERROR</code> with no answer section: the name exists but has no record of that type, for example an AAAA lookup for an IPv4-only host.</li>
+<li><code>SERVFAIL</code>: the resolver tried and failed. Common causes are an unreachable upstream, a broken delegation, or a DNSSEC validation failure. Retry with <code>dig +cd</code> (checking disabled); if that works, DNSSEC is the suspect. Newer resolvers may also return an <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8914">Extended DNS Error</a> with a reason, which <code>dig</code> prints as <code>EDE</code>.</li>
+<li><code>connection timed out; no servers could be reached</code>: a network problem between you and the resolver.</li>
+</ul>
+<h2 id="2-Compare-Resolvers"><a href="#2-Compare-Resolvers" class="headerlink" title="2. Compare Resolvers"></a>2. Compare Resolvers</h2><p>Query the resolver from <code>/etc/resolv.conf</code>, then a different one:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cat</span> /etc/resolv.conf</span><br><span class="line">dig @10.96.0.10 api.bankpartner.example</span><br><span class="line">dig @1.1.1.1 api.bankpartner.example</span><br></pre></td></tr></table></figure>
+
+<p>If a public resolver answers and yours doesn’t, the fault is on your side: CoreDNS, its upstream, or a firewall. If both fail, the problem is with the domain itself.</p>
+<p>Be careful with <strong>split-horizon</strong> names. <code>ledger.corp.internal</code> lives in a private zone, so a public resolver <em>should</em> return NXDOMAIN for it. Private zones (for example in a cloud VPC) only answer for clients attached to that network. A pod in a new cluster or VPC that isn’t associated with the zone, or a CoreDNS without a forwarding rule for <code>corp.internal</code>, gets NXDOMAIN even though the record exists.</p>
+<h2 id="3-Check-the-Search-Path-and-ndots"><a href="#3-Check-the-Search-Path-and-ndots" class="headerlink" title="3. Check the Search Path and ndots"></a>3. Check the Search Path and ndots</h2><p>Inside a pod, <code>/etc/resolv.conf</code> usually looks like this (illustrative):</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">search payroll.svc.cluster.local svc.cluster.local cluster.local</span><br><span class="line">nameserver 10.96.0.10</span><br><span class="line">options ndots:5</span><br></pre></td></tr></table></figure>
+
+<p><code>ndots:5</code> means any name with fewer than five dots is tried with each search domain <em>before</em> being tried as-is. <code>api.bankpartner.example</code> has two dots, so the resolver first asks for <code>api.bankpartner.example.payroll.svc.cluster.local</code>, then the next suffix, and so on. Each attempt usually goes out for both A and AAAA records, so one lookup becomes eight or more queries, most of them NXDOMAIN. Under load this amplification can overload CoreDNS or its upstream.</p>
+<p>Short names depend on the search list in the other direction: <code>tax-rates</code> only resolves from the <code>payroll</code> namespace. From another namespace you need <code>tax-rates.payroll</code>.</p>
+<p>Two fixes for external names:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># Option 1: lower ndots for this workload</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">dnsConfig:</span></span><br><span class="line">    <span class="attr">options:</span></span><br><span class="line">      <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">ndots</span></span><br><span class="line">        <span class="attr">value:</span> <span class="string">&quot;2&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>Option 2 is to configure the client with a fully qualified name ending in a dot, <code>api.bankpartner.example.</code>, which skips the search list. Check that your HTTP client and TLS hostname verification accept it first.</p>
+<h2 id="4-Inspect-CoreDNS"><a href="#4-Inspect-CoreDNS" class="headerlink" title="4. Inspect CoreDNS"></a>4. Inspect CoreDNS</h2><p>Follow the Kubernetes <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">DNS debugging guide</a>:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">kubectl -n kube-system get pods -l k8s-app=kube-dns</span><br><span class="line">kubectl -n kube-system logs -l k8s-app=kube-dns --<span class="built_in">tail</span>=100</span><br><span class="line">kubectl -n kube-system get configmap coredns -o yaml</span><br></pre></td></tr></table></figure>
+
+<p>Look for restarts, upstream <code>i/o timeout</code> errors from the <code>forward</code> plugin, and CPU throttling. Temporarily adding the <code>log</code> plugin to the Corefile shows every query and quickly reveals search-path amplification.</p>
+<h2 id="5-Look-for-Dropped-UDP-Packets"><a href="#5-Look-for-Dropped-UDP-Packets" class="headerlink" title="5. Look for Dropped UDP Packets"></a>5. Look for Dropped UDP Packets</h2><p>If lookups <em>sometimes</em> take about five seconds and then succeed, the first packet was probably lost and the resolver retried after its timeout (five seconds by default, per <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man5/resolv.conf.5.html">resolv.conf(5)</a>). On Kubernetes nodes, DNS traffic passes through NAT and connection tracking. A full conntrack table or races between the parallel A and AAAA queries can drop packets.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># On the node</span></span><br><span class="line">conntrack -S</span><br><span class="line">sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max</span><br></pre></td></tr></table></figure>
+
+<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/administer-cluster/nodelocaldns/">NodeLocal DNSCache</a> runs a cache on each node and avoids most of that connection tracking. The glibc <code>single-request-reopen</code> option is another targeted workaround for the A&#x2F;AAAA case.</p>
+<h2 id="Common-Causes-and-Fixes"><a href="#Common-Causes-and-Fixes" class="headerlink" title="Common Causes and Fixes"></a>Common Causes and Fixes</h2><table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>How to confirm</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Record missing or misspelled</td>
+<td><code>NXDOMAIN</code> from every resolver</td>
+<td>Fix the record or the configured hostname</td>
+</tr>
+<tr>
+<td>Private zone not reachable</td>
+<td>Works from one network, NXDOMAIN from another</td>
+<td>Associate the zone, or add a CoreDNS forward block</td>
+</tr>
+<tr>
+<td>Upstream or DNSSEC failure</td>
+<td><code>SERVFAIL</code>; <code>dig +cd</code> succeeds</td>
+<td>Fix upstream reachability or the zone’s DNSSEC</td>
+</tr>
+<tr>
+<td>Search-path amplification</td>
+<td>Many NXDOMAIN queries per lookup in CoreDNS logs</td>
+<td>Lower <code>ndots</code> or use FQDNs with a trailing dot</td>
+</tr>
+<tr>
+<td>Dropped UDP</td>
+<td>Intermittent ~5 s delays; conntrack near max</td>
+<td>NodeLocal DNSCache, raise conntrack limits</td>
+</tr>
+<tr>
+<td>Stale cache</td>
+<td>New record works on <code>dig @authoritative</code> only</td>
+<td>Wait out the TTL, flush caches, restart long-lived clients</td>
+</tr>
+</tbody></table>
+<p>Caches exist at many layers: CoreDNS’s <a target="_blank" rel="noopener" href="https://coredns.io/plugins/cache/">cache plugin</a>, node resolvers, and the application. The JVM, for example, caches lookups according to its <code>networkaddress.cache.ttl</code> security property. Lower a record’s TTL well before a planned migration, not during it.</p>
+<h2 id="Verify-the-Fix"><a href="#Verify-the-Fix" class="headerlink" title="Verify the Fix"></a>Verify the Fix</h2><p>Run the original lookup from inside an affected pod several times in a loop and check that every answer is <code>NOERROR</code> with a low query time. Then confirm the application error stops and CoreDNS query and error rates return to normal.</p>
+<h2 id="Prevent-It-Next-Time"><a href="#Prevent-It-Next-Time" class="headerlink" title="Prevent It Next Time"></a>Prevent It Next Time</h2><ul>
+<li>Scrape CoreDNS metrics and alert on SERVFAIL rate, request latency and restarts.</li>
+<li>Run a synthetic lookup of one internal and one external name from inside the cluster.</li>
+<li>Set <code>ndots</code> deliberately for workloads that mostly call external hosts.</li>
+<li>Scale CoreDNS with the cluster, and consider NodeLocal DNSCache for busy nodes.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/concepts/dns-resolution/">DNS Resolution</a> · <a href="/handbook/cheat-sheets/networking/">Networking Cheat Sheet</a> · <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes Cheat Sheet</a> · <a href="/handbook/recipes/tls-certificate-errors/">TLS Certificate Errors</a> · <a href="/handbook/recipes/load-balancer-502-504/">Load Balancer 502&#x2F;504</a></p>
+<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/">Kubernetes: Debugging DNS resolution</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man5/resolv.conf.5.html">Linux: resolv.conf(5)</a> · <a target="_blank" rel="noopener" href="https://coredns.io/plugins/cache/">CoreDNS: cache plugin</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Triage"><span class="toc-text">Quick Triage</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Read-the-Status-Code"><span class="toc-text">1. Read the Status Code</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Compare-Resolvers"><span class="toc-text">2. Compare Resolvers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Check-the-Search-Path-and-ndots"><span class="toc-text">3. Check the Search Path and ndots</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Inspect-CoreDNS"><span class="toc-text">4. Inspect CoreDNS</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Look-for-Dropped-UDP-Packets"><span class="toc-text">5. Look for Dropped UDP Packets</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Common-Causes-and-Fixes"><span class="toc-text">Common Causes and Fixes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Verify-the-Fix"><span class="toc-text">Verify the Fix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Prevent-It-Next-Time"><span class="toc-text">Prevent It Next Time</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>
