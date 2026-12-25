@@ -1,0 +1,204 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resilience Patterns in Practice | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for services that keep working when dependencies fail, covering timeouts, retries, circuit breakers, bulkheads, graceful degradation, load shedding, redundancy and failure testing.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Resilience Patterns in Practice">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/resilience/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for services that keep working when dependencies fail, covering timeouts, retries, circuit breakers, bulkheads, graceful degradation, load shedding, redundancy and failure testing.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.407Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Resilience Patterns in Practice</h1>
+    
+    <div class="meta">Reliability &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>Resilience is a system’s ability to keep serving users, perhaps in a reduced form, when parts of it fail. In a distributed system something is always failing: a dependency is slow, a node restarts, a network link drops packets. The question isn’t whether failures happen but whether one slow dependency can take everything else down with it. This guide covers the patterns that contain failures and how to check that they work.</p>
+<p>Our example is a travel booking site. A search calls five airline partner APIs and a hotel inventory service; booking calls the chosen airline and a payment provider. One airline’s API sometimes takes 30 seconds to answer.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Put a timeout on every remote call</td>
+<td>Derive it from an end-to-end deadline.</td>
+<td>A call without a timeout can wait forever.</td>
+</tr>
+<tr>
+<td>2. Retry only what’s safe and transient</td>
+<td>Idempotent operations, backoff with jitter, a retry budget.</td>
+<td>Blind retries multiply load during outages.</td>
+</tr>
+<tr>
+<td>3. Stop calling dependencies that are failing</td>
+<td>Circuit breaker: fail fast, probe for recovery.</td>
+<td>Waiting on a dead service wastes threads and time.</td>
+</tr>
+<tr>
+<td>4. Isolate dependencies with bulkheads</td>
+<td>Separate pools and limits per dependency.</td>
+<td>One slow partner shouldn’t exhaust every thread.</td>
+</tr>
+<tr>
+<td>5. Degrade gracefully</td>
+<td>Partial results, cached data, reduced features.</td>
+<td>Something useful beats an error page.</td>
+</tr>
+<tr>
+<td>6. Shed load before you fall over</td>
+<td>Limit concurrency, reject early, prioritize.</td>
+<td>An overloaded service slows down for everyone.</td>
+</tr>
+<tr>
+<td>7. Remove single points of failure</td>
+<td>Redundant instances across zones, health checks, failover.</td>
+<td>One instance or one zone shouldn’t be the whole service.</td>
+</tr>
+<tr>
+<td>8. Test failure deliberately</td>
+<td>Fault injection, load tests and game days.</td>
+<td>Untested fallbacks fail when you need them.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Put-a-Timeout-on-Every-Remote-Call"><a href="#1-Put-a-Timeout-on-Every-Remote-Call" class="headerlink" title="1. Put a Timeout on Every Remote Call"></a>1. Put a Timeout on Every Remote Call</h2><p>A call without a timeout waits as long as the other side does, holding a thread, a connection and the user. Many HTTP clients have no timeout, or a very long one, by default.</p>
+<p>✅ <strong>Good:</strong> the search page has a 3-second budget. Each airline call gets a 2-second timeout, and the remaining deadline is passed down so inner calls never outlive the request that started them. Set connection and read timeouts separately.</p>
+<p>❌ <strong>Bad:</strong> the default client settings, so the slow airline holds a worker for 30 seconds while the user has long since given up and refreshed, starting another 30-second call.</p>
+<p>Base timeouts on measured latency, such as a little above the dependency’s p99, not on a round number someone picked.</p>
+<h2 id="2-Retry-Only-What’s-Safe-and-Transient"><a href="#2-Retry-Only-What’s-Safe-and-Transient" class="headerlink" title="2. Retry Only What’s Safe and Transient"></a>2. Retry Only What’s Safe and Transient</h2><p>Retries help with brief glitches: a dropped connection, a <code>503</code> during a deployment. They hurt when the dependency is overloaded, because every client retrying at once makes the overload worse.</p>
+<p>✅ <strong>Good:</strong> retry idempotent calls, such as a flight search, at most twice, with exponential backoff and full jitter:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> random, time</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">call_with_retry</span>(<span class="params">fn, attempts=<span class="number">3</span>, base=<span class="number">0.1</span>, cap=<span class="number">2.0</span></span>):</span><br><span class="line">    <span class="keyword">for</span> attempt <span class="keyword">in</span> <span class="built_in">range</span>(attempts):</span><br><span class="line">        <span class="keyword">try</span>:</span><br><span class="line">            <span class="keyword">return</span> fn()</span><br><span class="line">        <span class="keyword">except</span> TransientError:</span><br><span class="line">            <span class="keyword">if</span> attempt == attempts - <span class="number">1</span>:</span><br><span class="line">                <span class="keyword">raise</span></span><br><span class="line">            time.sleep(random.uniform(<span class="number">0</span>, <span class="built_in">min</span>(cap, base * <span class="number">2</span> ** attempt)))</span><br></pre></td></tr></table></figure>
+
+<p>Retry <code>503</code>, <code>429</code> (respecting <code>Retry-After</code>) and connection resets. Don’t retry <code>400</code> or <code>401</code>. Retry in one layer only, and cap retries as a share of total traffic.</p>
+<p>❌ <strong>Bad:</strong> retrying the payment <code>POST</code> without an idempotency key, or the browser, API gateway and booking service each retrying three times, turning one failure into 27 calls.</p>
+<p>The <a target="_blank" rel="noopener" href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Amazon Builders’ Library article on timeouts, retries and backoff</a> explains why jitter matters.</p>
+<h2 id="3-Stop-Calling-Dependencies-That-Are-Failing"><a href="#3-Stop-Calling-Dependencies-That-Are-Failing" class="headerlink" title="3. Stop Calling Dependencies That Are Failing"></a>3. Stop Calling Dependencies That Are Failing</h2><p>When an airline API is down, every call to it fails slowly. A circuit breaker notices the failure rate and fails fast for a while, then lets a few test calls through to see whether it has recovered.</p>
+<p>✅ <strong>Good:</strong> a breaker per airline, configured from real traffic. With Resilience4j in Spring Boot:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">resilience4j:</span></span><br><span class="line">  <span class="attr">circuitbreaker:</span></span><br><span class="line">    <span class="attr">instances:</span></span><br><span class="line">      <span class="attr">airlineSkyways:</span></span><br><span class="line">        <span class="attr">slidingWindowSize:</span> <span class="number">50</span></span><br><span class="line">        <span class="attr">failureRateThreshold:</span> <span class="number">50</span></span><br><span class="line">        <span class="attr">slowCallDurationThreshold:</span> <span class="string">2s</span></span><br><span class="line">        <span class="attr">slowCallRateThreshold:</span> <span class="number">50</span></span><br><span class="line">        <span class="attr">waitDurationInOpenState:</span> <span class="string">30s</span></span><br><span class="line">        <span class="attr">permittedNumberOfCallsInHalfOpenState:</span> <span class="number">5</span></span><br></pre></td></tr></table></figure>
+
+<p>Counting slow calls as failures matters here: the problem airline is slow, not erroring.</p>
+<p>❌ <strong>Bad:</strong> one breaker for all airlines, so one bad partner hides results from all of them, or no breaker, so search keeps queueing calls to a partner that’s been down for an hour.</p>
+<p>See the <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker">circuit breaker pattern</a> for the closed, open and half-open states.</p>
+<h2 id="4-Isolate-Dependencies-With-Bulkheads"><a href="#4-Isolate-Dependencies-With-Bulkheads" class="headerlink" title="4. Isolate Dependencies With Bulkheads"></a>4. Isolate Dependencies With Bulkheads</h2><p>On a ship, bulkheads stop one flooded compartment from sinking the whole vessel. In a service, they stop one slow dependency from using up every thread or connection.</p>
+<p>✅ <strong>Good:</strong> a separate connection pool and concurrency limit for each airline and for the payment provider. If Skyways is slow, its 20 slots fill up and further Skyways calls fail fast, while the other airlines and checkout keep their own capacity.</p>
+<p>❌ <strong>Bad:</strong> one shared pool of 200 worker threads. The slow airline holds all 200 within a minute, and checkout, which doesn’t even call that airline, starts timing out too.</p>
+<p>Apply the same idea at larger scale: separate instance pools for search and booking, so a search traffic spike can’t starve payments.</p>
+<h2 id="5-Degrade-Gracefully"><a href="#5-Degrade-Gracefully" class="headerlink" title="5. Degrade Gracefully"></a>5. Degrade Gracefully</h2><p>Decide in advance what the user sees when a dependency is unavailable. A partial answer is usually better than an error.</p>
+<p>✅ <strong>Good:</strong> search returns results from the four airlines that answered within the deadline, with a note that “some airlines didn’t respond”. Hotel recommendations fall back to a cached list. Price alerts are paused while the pricing service is down, and checkout keeps working.</p>
+<p>❌ <strong>Bad:</strong> search waits for all five airlines and returns an error if any one fails, so the slowest partner decides your availability.</p>
+<p>Some operations must not degrade silently. If the payment provider is down, say so clearly and don’t confirm the booking.</p>
+<h2 id="6-Shed-Load-Before-You-Fall-Over"><a href="#6-Shed-Load-Before-You-Fall-Over" class="headerlink" title="6. Shed Load Before You Fall Over"></a>6. Shed Load Before You Fall Over</h2><p>Past a certain load, a service gets slower for every request, until all of them time out. It’s better to reject some requests quickly and serve the rest well.</p>
+<p>✅ <strong>Good:</strong> cap concurrent requests per instance, reject the excess immediately with <code>503</code> and <code>Retry-After</code>, and prioritize: booking and payment requests are admitted before searches, and searches before price-alert checks. Queues have a maximum length and drop requests that have waited longer than the client will.</p>
+<p>❌ <strong>Bad:</strong> an unbounded queue in front of the search service. Under a flash sale it grows to 50,000 requests, each processed long after the user left.</p>
+<p>Autoscaling helps, but it takes minutes. Load shedding protects the service in the meantime.</p>
+<h2 id="7-Remove-Single-Points-of-Failure"><a href="#7-Remove-Single-Points-of-Failure" class="headerlink" title="7. Remove Single Points of Failure"></a>7. Remove Single Points of Failure</h2><p>Every component that exists once is a scheduled outage. Look for them in compute, data, networking and configuration.</p>
+<p>✅ <strong>Good:</strong> at least two instances of each service across availability zones behind a load balancer with health checks, a database with a standby in another zone and automatic failover, and DNS and secrets from managed, redundant services. Readiness checks take an instance out of rotation when it can’t serve.</p>
+<p>❌ <strong>Bad:</strong> a single scheduler instance that sends every booking confirmation, or all instances in one zone because “the other zone was more expensive that month”.</p>
+<p>Redundancy only helps if failover works, so rule 8 applies. For recovery targets across regions, see <a href="/handbook/glossary/rpo/">RPO</a> and <a href="/handbook/glossary/rto/">RTO</a>.</p>
+<h2 id="8-Test-Failure-Deliberately"><a href="#8-Test-Failure-Deliberately" class="headerlink" title="8. Test Failure Deliberately"></a>8. Test Failure Deliberately</h2><p>A fallback that has never run is a guess. Inject the failures you designed for, and check that the system behaves as intended.</p>
+<p>✅ <strong>Good:</strong> in a staging environment under realistic load, add 5 seconds of latency to one airline, kill a database primary and drop the payment provider’s DNS. Check that the breaker opens, search returns partial results, failover completes within the target and alerts fire. Then hold a game day in production with a small, controlled blast radius.</p>
+<p>❌ <strong>Bad:</strong> discovering during a real outage that the circuit breaker was configured on a different client from the one actually used.</p>
+<p>Write down what you expect before each experiment. A surprise is a finding, not a failure.</p>
+<p>The <a href="/handbook/cheat-sheets/microservice-patterns/">Microservice Patterns</a> and <a href="/handbook/cheat-sheets/system-design/">System Design</a> cheat sheets summarize these patterns, and <a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a> covers knowing when they’re needed.</p>
+<p><a target="_blank" rel="noopener" href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries and backoff with jitter</a> · <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker">Azure circuit breaker pattern</a> · <a target="_blank" rel="noopener" href="https://resilience4j.readme.io/">Resilience4j</a> · <a target="_blank" rel="noopener" href="https://principlesofchaos.org/">Principles of Chaos Engineering</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Set connection and read timeouts on every remote call from an end-to-end budget.</li>
+<li>Retry only idempotent, transient failures, in one layer, with backoff and jitter.</li>
+<li>Add a circuit breaker per dependency that counts slow calls as failures.</li>
+<li>Give each dependency its own pool and concurrency limit.</li>
+<li>Define the degraded experience for each dependency outage.</li>
+<li>Cap concurrency and queue length, reject early and prioritize critical work.</li>
+<li>Run redundant instances across zones with health checks and tested failover.</li>
+<li>Inject latency and failures regularly and verify fallbacks and alerts.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Put-a-Timeout-on-Every-Remote-Call"><span class="toc-text">1. Put a Timeout on Every Remote Call</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Retry-Only-What%E2%80%99s-Safe-and-Transient"><span class="toc-text">2. Retry Only What’s Safe and Transient</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Stop-Calling-Dependencies-That-Are-Failing"><span class="toc-text">3. Stop Calling Dependencies That Are Failing</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Isolate-Dependencies-With-Bulkheads"><span class="toc-text">4. Isolate Dependencies With Bulkheads</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Degrade-Gracefully"><span class="toc-text">5. Degrade Gracefully</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Shed-Load-Before-You-Fall-Over"><span class="toc-text">6. Shed Load Before You Fall Over</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Remove-Single-Points-of-Failure"><span class="toc-text">7. Remove Single Points of Failure</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Test-Failure-Deliberately"><span class="toc-text">8. Test Failure Deliberately</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

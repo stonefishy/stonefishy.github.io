@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn what the ACID and BASE guarantees promise, and how a bank transfer can use an ACID transaction while its report stays eventually consistent.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/acid-outbox-report.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2026-02-19T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/acid-outbox-report.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>ACID vs BASE</h1>
     
-    <div class="meta">Databases &middot; Updated Feb 19, 2026</div>
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>Suppose you transfer $20 from your checking account to a savings account in a banking app. As soon as you get the confirmation, you’d expect to see $20 less in one account and $20 more in the other.</p>
 <p>Now open the monthly transfer report. If it takes a few seconds for the transfer to show up there, would you be as concerned? Probably not. Those two reactions map to two sets of guarantees, ACID and BASE. Let’s see what each one promises and how one application can use both.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>ACID makes a transaction all-or-nothing, keeps constraints true, isolates it from concurrent work and makes it survive crashes.</li>
+<li>BASE trades that immediacy for availability: copies may be stale for a while and converge over time.</li>
+<li>Use ACID when several rows must change together, a constraint must always hold, or a user acts on the result right away.</li>
+<li>Use BASE-style read models for derived data such as reports, search indexes and dashboards, and show when they were last refreshed.</li>
+<li>Most applications use both: write the change and its event in one ACID commit (an outbox), and let idempotent consumers update the views.</li>
+</ul>
 <h2 id="What-Are-ACID-and-BASE"><a href="#What-Are-ACID-and-BASE" class="headerlink" title="What Are ACID and BASE?"></a>What Are ACID and BASE?</h2><p><strong>ACID</strong> describes the guarantees of a database transaction. Theo Härder and Andreas Reuter coined the acronym in 1983:</p>
 <table>
 <thead>
@@ -161,13 +168,13 @@
 <li><strong>“Eventually” without a number.</strong> Eventual consistency doesn’t say how long it takes. If the report must catch up within five seconds, measure the lag and alert on it.</li>
 </ul>
 <p>The same split shows up in <a href="/handbook/concepts/cqrs/">CQRS</a>, where the command side is transactional and the read side catches up from events.</p>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>ACID guarantees that a transaction is all-or-nothing, respects constraints, is isolated from concurrent work and survives crashes. BASE trades that immediacy for availability and lets copies converge over time.</p>
-<p>Most real applications use both. Keep the money movement in one ACID transaction, write the event in the same commit, and let derived views like the report catch up idempotently. Then show the report’s last refresh time and check the ledger, not the report, before approving a withdrawal.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Keep the money movement in one ACID transaction, write the event in the same commit, and let derived views like the report catch up idempotently. Then show the report’s last refresh time and check the ledger, not the report, before approving a withdrawal.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/isolation-levels/">Database Isolation Levels</a> · <a href="/handbook/concepts/cap-theorem/">CAP Theorem</a> · <a href="/handbook/concepts/consistency-models/">Consistency Models</a> · <a href="/handbook/concepts/distributed-transactions/">Distributed Transactions</a> · <a href="/handbook/cheat-sheets/databases/">Databases</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a></p>
 <p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/tutorial-transactions.html">PostgreSQL transactions</a> · <a target="_blank" rel="noopener" href="https://doi.org/10.1145/1394127.1394128">BASE: An Acid Alternative</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-ACID-and-BASE"><span class="toc-text">What Are ACID and BASE?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-ACID-and-BASE"><span class="toc-text">What Are ACID and BASE?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

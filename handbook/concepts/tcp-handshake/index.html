@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn how SYN, SYN-ACK and ACK open a TCP connection, how sequence and acknowledgment numbers line up, and how to observe the handshake from your own code.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/tcp-handshake-sequence-numbers.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2025-11-09T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.414Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/tcp-handshake-sequence-numbers.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>TCP Three-Way Handshake</h1>
     
-    <div class="meta">Networking &middot; Updated Nov 9, 2025</div>
+    <div class="meta">Networking &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>When your browser opens a new TCP connection to a web server, your computer sends a <code>SYN</code> and the server replies with a <code>SYN, ACK</code>. At that point we’ve already sent a message and received a response. Why do we still need a third message?</p>
 <p>That question gets to the heart of how TCP sets up a connection. Let’s see what the three-way handshake is, follow the sequence numbers through a web request, and then watch the handshake finish before the server application has done anything at all.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>TCP opens a connection with three segments: <code>SYN</code>, <code>SYN, ACK</code> and <code>ACK</code>.</li>
+<li>Three messages are needed to confirm both initial sequence numbers and to reject old duplicate connection attempts.</li>
+<li>A <code>SYN</code> consumes one sequence number, so each acknowledgment is the other side’s ISN plus one.</li>
+<li>The operating system completes the handshake before the application calls <code>accept()</code>; an <code>ACK</code> means the peer’s stack got the bytes, not that the application processed them.</li>
+<li>For troubleshooting: a timeout means the <code>SYN</code> got no answer, a refusal means it got a <code>RST</code>, and every new connection costs a round trip before any data.</li>
+</ul>
 <h2 id="What-Is-the-TCP-Three-Way-Handshake"><a href="#What-Is-the-TCP-Three-Way-Handshake" class="headerlink" title="What Is the TCP Three-Way Handshake?"></a>What Is the TCP Three-Way Handshake?</h2><p>The three-way handshake is how two hosts open a TCP connection. It’s defined in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.5">RFC 9293</a>, which in 2022 replaced the original TCP specification, RFC 793 from 1981. The three segments are:</p>
 <ol>
 <li><strong>SYN</strong>: the client asks to open a connection and announces its initial sequence number (ISN).</li>
@@ -170,17 +177,17 @@
 <p>Watch out for these pitfalls:</p>
 <ul>
 <li><strong>Opening a new connection per request.</strong> Each one pays the handshake round trip. Use HTTP keep-alive and connection pools.</li>
-<li><strong>Confusing TCP and TLS.</strong> For HTTPS over TCP, the TLS handshake runs after the TCP handshake and adds at least one more round trip.</li>
+<li><strong>Confusing TCP and TLS.</strong> For HTTPS over TCP, the TLS handshake runs after the TCP handshake and adds more round trips: one for a full TLS 1.3 handshake (<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8446.html#section-2">RFC 8446</a>) and two for a full TLS 1.2 handshake (<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc5246.html#section-7.3">RFC 5246</a>).</li>
 <li><strong>Looking for this handshake in HTTP&#x2F;3.</strong> HTTP&#x2F;3 runs over QUIC on UDP, which combines transport and TLS setup. You won’t find <code>SYN</code> packets for those connections.</li>
 <li><strong>Ignoring SYN floods.</strong> An attacker can send many <code>SYN</code>s without completing the handshake to fill the server’s queue. Operating systems mitigate this with SYN cookies, and load balancers often absorb it before it reaches you.</li>
 </ul>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>The three-way handshake exchanges and confirms both initial sequence numbers, rejects stale connection attempts, and leaves both sides ready to send data. The OS handles it entirely, before your server code calls <code>accept()</code>.</p>
-<p>Next time a client reports a timeout, check whether the <code>SYN</code> got any answer at all. If it got a <code>RST</code>, look for the missing listener instead of the firewall.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Next time a client reports a timeout, check whether the <code>SYN</code> got any answer at all. If it got a <code>RST</code>, look for the missing listener instead of the firewall.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/tls-handshake/">TLS Handshake</a> · <a href="/handbook/concepts/dns-resolution/">DNS Resolution</a> · <a href="/handbook/cheat-sheets/networking/">Networking</a> · <a href="/handbook/comparisons/rest-vs-graphql-vs-grpc/">REST vs GraphQL vs gRPC</a> · <a href="/handbook/best-practices/resilience/">Resilience Patterns in Practice</a></p>
 <p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.5">RFC 9293: Establishing a connection</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-the-TCP-Three-Way-Handshake"><span class="toc-text">What Is the TCP Three-Way Handshake?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-the-TCP-Three-Way-Handshake"><span class="toc-text">What Is the TCP Three-Way Handshake?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

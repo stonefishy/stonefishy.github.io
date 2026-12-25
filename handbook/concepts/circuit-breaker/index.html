@@ -1,0 +1,223 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Circuit Breaker | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how a circuit breaker&#39;s closed, open and half-open states, thresholds and sliding windows stop a failing dependency from dragging down the services that call it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Circuit Breaker">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/circuit-breaker/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how a circuit breaker&#39;s closed, open and half-open states, thresholds and sliding windows stop a failing dependency from dragging down the services that call it.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Circuit Breaker</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>You’ve probably seen it happen: one downstream service slows to a crawl, and a few minutes later every service that calls it is out of threads, its own health checks time out, and the outage has spread far beyond the original fault.</p>
+<p>A circuit breaker is the pattern that stops this chain reaction. In this entry we’ll follow a multiplayer game backend that calls an <strong>achievements service</strong> every time a player finishes a match, and see how a breaker keeps matches ending smoothly while that service is down.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>A circuit breaker wraps calls to one dependency and <strong>stops calling it</strong> once recent calls fail or run slowly too often.</li>
+<li>It has three states: <strong>Closed</strong> (calls pass), <strong>Open</strong> (calls fail fast) and <strong>Half-open</strong> (a few trial calls decide whether to close again).</li>
+<li>Decisions use a <strong>sliding window</strong> of recent outcomes and a <strong>minimum number of calls</strong>, so one bad request doesn’t trip it.</li>
+<li>A breaker needs a <strong>timeout</strong> to detect slowness and a <strong>fallback</strong> so callers get something useful when it’s open.</li>
+<li>Use <strong>one breaker per dependency</strong> (or per endpoint), and combine it with retries carefully so they don’t defeat it.</li>
+</ul>
+<h2 id="What-Is-a-Circuit-Breaker"><a href="#What-Is-a-Circuit-Breaker" class="headerlink" title="What Is a Circuit Breaker?"></a>What Is a Circuit Breaker?</h2><p>A circuit breaker is a proxy around a remote call that tracks recent failures and, once they cross a threshold, rejects further calls immediately for a while instead of letting them reach the struggling dependency. After a cool-down it lets a few calls through to test whether the dependency has recovered.</p>
+<p>The name comes from the electrical device that cuts the current when a circuit overloads. Michael Nygard popularized the software pattern in his book <em>Release It!</em>, and Martin Fowler’s <a target="_blank" rel="noopener" href="https://martinfowler.com/bliki/CircuitBreaker.html">CircuitBreaker article</a> describes the classic implementation.</p>
+<p>The problem it solves is <strong>cascading failure</strong>. When a dependency hangs, every caller waits on it, holding threads, connections and memory. A breaker turns a slow failure into a fast one, which protects the caller and gives the dependency room to recover.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Timeouts alone aren’t enough. Suppose the achievements call has a 300 ms timeout and the service is completely down. Every match result still waits 300 ms before giving up, and if many matches end every second, you tie up request threads just to learn the same bad news again and again.</p>
+<p>Retries make it worse. If each caller retries three times, a struggling service receives up to four times its normal traffic at exactly the moment it can least handle it.</p>
+<p>A breaker remembers what recent calls already told it. Once it knows the achievements service is down, it stops asking for a while. Match results return almost instantly with a fallback, and the achievements service isn’t flooded while it restarts.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="The achievements API breaker moves from Closed to Open when half the calls fail, waits, then probes in Half-open and returns to Closed when the probes succeed.">
+  
+    <rect x="10" y="20" width="90" height="34" rx="7"/><rect x="220" y="20" width="90" height="34" rx="7"/>
+    <rect x="115" y="100" width="90" height="34" rx="7"/>
+    <text x="55" y="42">Closed</text><text x="265" y="42">Open</text><text x="160" y="122">Half-open</text>
+    <path d="M100 37h120l-6-5m6 5-6 5"/><text x="160" y="30">50% fail</text>
+    <path d="M265 54v63h-60l6-5m-6 5 6 5"/><text x="293" y="92">wait</text>
+    <path d="M115 117H55V54l-5 6m5-6 5 6"/><text x="85" y="110">ok</text>
+    <text x="160" y="76">achievements API</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the three states for our achievements breaker.</p>
+<p><strong>Closed</strong> is the normal state. Calls pass through, and the breaker records each outcome — success, failure or slow call — in a sliding window. When the failure rate or the slow-call rate in that window reaches its threshold, the breaker trips to <strong>Open</strong>.</p>
+<p><strong>Open</strong> rejects every call immediately without touching the network. In <a target="_blank" rel="noopener" href="https://resilience4j.readme.io/docs/circuitbreaker">Resilience4j</a> this is a <code>CallNotPermittedException</code>. The caller catches it and uses its fallback. After a configured wait, the breaker moves to <strong>Half-open</strong>.</p>
+<p><strong>Half-open</strong> permits a small, fixed number of trial calls. If they stay below the thresholds, the breaker returns to Closed. If they don’t, it goes back to Open and the wait starts again. Libraries differ in the details: some reopen on the first failed probe, while Resilience4j evaluates the rates across all permitted probes.</p>
+<h3 id="Thresholds-and-sliding-windows"><a href="#Thresholds-and-sliding-windows" class="headerlink" title="Thresholds and sliding windows"></a>Thresholds and sliding windows</h3><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it controls</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Failure rate threshold</td>
+<td>Percentage of failed calls that trips the breaker (Resilience4j default: 50%).</td>
+</tr>
+<tr>
+<td>Slow-call duration and rate</td>
+<td>A call slower than the duration counts as slow; too many slow calls also trip it.</td>
+</tr>
+<tr>
+<td>Sliding window</td>
+<td>The last <em>N</em> calls (count-based) or the last <em>N</em> seconds (time-based).</td>
+</tr>
+<tr>
+<td>Minimum number of calls</td>
+<td>No rate is computed until this many calls are recorded, so 3 failures out of 3 at startup don’t trip it.</td>
+</tr>
+<tr>
+<td>Wait duration in Open</td>
+<td>How long to fail fast before probing.</td>
+</tr>
+<tr>
+<td>Permitted calls in Half-open</td>
+<td>How many trial calls decide the outcome.</td>
+</tr>
+</tbody></table>
+<p>The slow-call threshold matters because a dependency rarely fails cleanly. It usually gets slow first. Counting slow calls lets the breaker open before the service is fully unresponsive.</p>
+<h3 id="Fallbacks-timeouts-and-retries"><a href="#Fallbacks-timeouts-and-retries" class="headerlink" title="Fallbacks, timeouts and retries"></a>Fallbacks, timeouts and retries</h3><p>A breaker doesn’t decide what the user sees; your fallback does. For achievements, the fallback queues the unlock so a background job can grant it later. For other calls it might return a cached value, a default, or an honest error.</p>
+<p>Order matters when you combine patterns. A common arrangement — and the default <a target="_blank" rel="noopener" href="https://resilience4j.readme.io/docs/getting-started-3">aspect order</a> in Resilience4j’s Spring Boot integration — is <strong>retry outside, breaker inside, timeout further in</strong>. Each attempt has a time limit, the breaker records each attempt, and the retry stops once the breaker reports Open. Keep retry counts low, back off between attempts, and only retry operations that are safe to repeat (see <a href="/handbook/concepts/idempotency/">Idempotency</a>).</p>
+<h3 id="One-breaker-per-dependency"><a href="#One-breaker-per-dependency" class="headerlink" title="One breaker per dependency"></a>One breaker per dependency</h3><p>Give each downstream dependency its own breaker, and split by endpoint if one endpoint can fail while others work. If the achievements service and the matchmaking service shared one breaker, an achievements outage would also block matchmaking. A breaker also isn’t a concurrency limit; pair it with a bulkhead if you need to cap in-flight calls.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Here’s a minimal breaker in Python 3.8 or later. It uses a count-based window and an injectable clock so we can move time forward without sleeping. Save it as <code>breaker.py</code> and run <code>python breaker.py</code>.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> time</span><br><span class="line"><span class="keyword">from</span> collections <span class="keyword">import</span> deque</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">CircuitOpenError</span>(<span class="title class_ inherited__">Exception</span>):</span><br><span class="line">    <span class="keyword">pass</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">CircuitBreaker</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self, window=<span class="number">5</span>, min_calls=<span class="number">4</span>, failure_rate=<span class="number">0.5</span>,</span></span><br><span class="line"><span class="params">                 open_seconds=<span class="number">10.0</span>, half_open_calls=<span class="number">2</span>, clock=time.monotonic</span>):</span><br><span class="line">        self.window = deque(maxlen=window)   <span class="comment"># True = failed call</span></span><br><span class="line">        self.min_calls = min_calls</span><br><span class="line">        self.failure_rate = failure_rate</span><br><span class="line">        self.open_seconds = open_seconds</span><br><span class="line">        self.half_open_calls = half_open_calls</span><br><span class="line">        self.clock = clock</span><br><span class="line">        self.state = <span class="string">&quot;CLOSED&quot;</span></span><br><span class="line">        self.opened_at = <span class="number">0.0</span></span><br><span class="line">        self.trial_results = []</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">call</span>(<span class="params">self, fn, *args</span>):</span><br><span class="line">        <span class="keyword">if</span> self.state == <span class="string">&quot;OPEN&quot;</span>:</span><br><span class="line">            <span class="keyword">if</span> self.clock() - self.opened_at &lt; self.open_seconds:</span><br><span class="line">                <span class="keyword">raise</span> CircuitOpenError(<span class="string">&quot;achievements service is open-circuited&quot;</span>)</span><br><span class="line">            self.state, self.trial_results = <span class="string">&quot;HALF_OPEN&quot;</span>, []</span><br><span class="line">        <span class="keyword">try</span>:</span><br><span class="line">            result = fn(*args)</span><br><span class="line">        <span class="keyword">except</span> Exception:</span><br><span class="line">            self._record(failed=<span class="literal">True</span>)</span><br><span class="line">            <span class="keyword">raise</span></span><br><span class="line">        self._record(failed=<span class="literal">False</span>)</span><br><span class="line">        <span class="keyword">return</span> result</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">_record</span>(<span class="params">self, failed</span>):</span><br><span class="line">        <span class="keyword">if</span> self.state == <span class="string">&quot;HALF_OPEN&quot;</span>:</span><br><span class="line">            self.trial_results.append(failed)</span><br><span class="line">            <span class="keyword">if</span> failed:</span><br><span class="line">                self._trip()</span><br><span class="line">            <span class="keyword">elif</span> <span class="built_in">len</span>(self.trial_results) &gt;= self.half_open_calls:</span><br><span class="line">                self.state = <span class="string">&quot;CLOSED&quot;</span></span><br><span class="line">                self.window.clear()</span><br><span class="line">            <span class="keyword">return</span></span><br><span class="line">        self.window.append(failed)</span><br><span class="line">        <span class="keyword">if</span> <span class="built_in">len</span>(self.window) &gt;= self.min_calls:</span><br><span class="line">            rate = <span class="built_in">sum</span>(self.window) / <span class="built_in">len</span>(self.window)</span><br><span class="line">            <span class="keyword">if</span> rate &gt;= self.failure_rate:</span><br><span class="line">                self._trip()</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">_trip</span>(<span class="params">self</span>):</span><br><span class="line">        self.state = <span class="string">&quot;OPEN&quot;</span></span><br><span class="line">        self.opened_at = self.clock()</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">now = [<span class="number">0.0</span>]</span><br><span class="line">service_up = [<span class="literal">True</span>]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">unlock_achievement</span>(<span class="params">player</span>):</span><br><span class="line">    <span class="keyword">if</span> <span class="keyword">not</span> service_up[<span class="number">0</span>]:</span><br><span class="line">        <span class="keyword">raise</span> TimeoutError(<span class="string">&quot;no response within 300 ms&quot;</span>)</span><br><span class="line">    <span class="keyword">return</span> <span class="string">f&quot;badge unlocked for <span class="subst">&#123;player&#125;</span>&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">unlock_with_fallback</span>(<span class="params">breaker, player</span>):</span><br><span class="line">    <span class="keyword">try</span>:</span><br><span class="line">        <span class="keyword">return</span> breaker.call(unlock_achievement, player)</span><br><span class="line">    <span class="keyword">except</span> CircuitOpenError:</span><br><span class="line">        <span class="keyword">return</span> <span class="string">&quot;queued for later (fast fallback)&quot;</span></span><br><span class="line">    <span class="keyword">except</span> TimeoutError:</span><br><span class="line">        <span class="keyword">return</span> <span class="string">&quot;queued for later (after timeout)&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line">breaker = CircuitBreaker(clock=<span class="keyword">lambda</span>: now[<span class="number">0</span>])</span><br><span class="line"><span class="built_in">print</span>(<span class="string">f&quot;t=0  <span class="subst">&#123;unlock_with_fallback(breaker, <span class="string">&#x27;p1&#x27;</span>)&#125;</span> [<span class="subst">&#123;breaker.state&#125;</span>]&quot;</span>)</span><br><span class="line"></span><br><span class="line">service_up[<span class="number">0</span>] = <span class="literal">False</span></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">2</span>, <span class="number">6</span>):</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;t=0  <span class="subst">&#123;unlock_with_fallback(breaker, <span class="string">f&#x27;p<span class="subst">&#123;i&#125;</span>&#x27;</span>)&#125;</span> [<span class="subst">&#123;breaker.state&#125;</span>]&quot;</span>)</span><br><span class="line"></span><br><span class="line">now[<span class="number">0</span>] = <span class="number">5</span></span><br><span class="line"><span class="built_in">print</span>(<span class="string">f&quot;t=5  <span class="subst">&#123;unlock_with_fallback(breaker, <span class="string">&#x27;p6&#x27;</span>)&#125;</span> [<span class="subst">&#123;breaker.state&#125;</span>]&quot;</span>)</span><br><span class="line"></span><br><span class="line">service_up[<span class="number">0</span>] = <span class="literal">True</span></span><br><span class="line">now[<span class="number">0</span>] = <span class="number">11</span></span><br><span class="line"><span class="keyword">for</span> i <span class="keyword">in</span> (<span class="number">7</span>, <span class="number">8</span>):</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;t=11 <span class="subst">&#123;unlock_with_fallback(breaker, <span class="string">f&#x27;p<span class="subst">&#123;i&#125;</span>&#x27;</span>)&#125;</span> [<span class="subst">&#123;breaker.state&#125;</span>]&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">t=0  badge unlocked for p1 [CLOSED]</span><br><span class="line">t=0  queued for later (after timeout) [CLOSED]</span><br><span class="line">t=0  queued for later (after timeout) [CLOSED]</span><br><span class="line">t=0  queued for later (after timeout) [OPEN]</span><br><span class="line">t=0  queued for later (fast fallback) [OPEN]</span><br><span class="line">t=5  queued for later (fast fallback) [OPEN]</span><br><span class="line">t=11 badge unlocked for p7 [HALF_OPEN]</span><br><span class="line">t=11 badge unlocked for p8 [CLOSED]</span><br></pre></td></tr></table></figure>
+
+<p>The fourth call brings the window to the minimum of four calls with three failures (75%), so the breaker trips. From then on, players <code>p5</code> and <code>p6</code> get the fallback without waiting for a timeout. At <code>t=11</code> the wait has passed, two probes succeed, and the breaker closes.</p>
+<p>This sketch isn’t thread-safe and has no slow-call tracking. In production, use a tested library such as Resilience4j for Java or Polly for .NET, which add thread safety, time-based windows and metrics.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Use a breaker around any remote dependency whose failure shouldn’t take your service down with it:</p>
+<ul>
+<li>Calls to other services, third-party APIs, or a data store you can do without for a while.</li>
+<li>Calls on a hot path where waiting for timeouts would exhaust threads or connections.</li>
+<li>Dependencies for which you have a meaningful fallback.</li>
+</ul>
+<p>It fits poorly in a few cases:</p>
+<ul>
+<li><strong>In-process calls or local CPU work.</strong> There’s no remote failure to isolate.</li>
+<li><strong>Low-volume operations with no acceptable fallback.</strong> A plain timeout and a clear error may be simpler.</li>
+<li><strong>Writes that must not be lost</strong>, unless the fallback durably queues them as our achievements example does.</li>
+</ul>
+<p>Pitfalls to watch for:</p>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>No timeout on the wrapped call</td>
+<td>The breaker never sees a hung call as a failure.</td>
+</tr>
+<tr>
+<td>Counting client errors (400, 404) as failures</td>
+<td>Bad input from one caller opens the breaker for everyone.</td>
+</tr>
+<tr>
+<td>One breaker for many dependencies</td>
+<td>An outage in one blocks all of them.</td>
+</tr>
+<tr>
+<td>Aggressive retries around the breaker</td>
+<td>Extra load and longer latency before it opens.</td>
+</tr>
+<tr>
+<td>No metrics or alerts on state changes</td>
+<td>The breaker hides an outage instead of reporting it.</td>
+</tr>
+</tbody></table>
+<p>Expose breaker state as a metric and alert on it. An open breaker means a degraded feature, and someone should know about it.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A circuit breaker watches recent calls to one dependency and, once failures or slow calls cross a threshold, fails fast for a while instead of waiting on a service that can’t answer. Half-open probes let it recover automatically.</p>
+<p>For our game backend, that means a down achievements service costs players a delayed badge, not a frozen match screen. Pair each breaker with a timeout, a fallback, careful retries and an alert.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a> · <a href="/handbook/best-practices/resilience/">Resilience Best Practices</a> · <a href="/handbook/cheat-sheets/microservice-patterns/">Microservice Patterns</a> · <a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a></p>
+<p><a target="_blank" rel="noopener" href="https://martinfowler.com/bliki/CircuitBreaker.html">Martin Fowler: CircuitBreaker</a> · <a target="_blank" rel="noopener" href="https://resilience4j.readme.io/docs/circuitbreaker">Resilience4j CircuitBreaker documentation</a> · <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker">Microsoft: Circuit Breaker pattern</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Circuit-Breaker"><span class="toc-text">What Is a Circuit Breaker?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Thresholds-and-sliding-windows"><span class="toc-text">Thresholds and sliding windows</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Fallbacks-timeouts-and-retries"><span class="toc-text">Fallbacks, timeouts and retries</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#One-breaker-per-dependency"><span class="toc-text">One breaker per dependency</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

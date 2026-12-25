@@ -5,15 +5,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Code Review Checklist | Andrewsy&#39;s Space</title>
-  <meta name="description" content="Eight review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, rollout safety and comment severity.">
+  <meta name="description" content="Ten review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, dependencies, generated code, rollout safety and comment severity.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Code Review Checklist">
 <meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/code-review-checklist/index.html">
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
-<meta property="og:description" content="Eight review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, rollout safety and comment severity.">
+<meta property="og:description" content="Ten review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, dependencies, generated code, rollout safety and comment severity.">
 <meta property="og:locale" content="en_US">
-<meta property="article:published_time" content="2026-12-25T04:38:46.128Z">
-<meta property="article:modified_time" content="2025-05-16T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
   <link rel="icon" href="/fish.svg">
@@ -68,11 +68,70 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
     <h1>Code Review Checklist</h1>
     
-    <div class="meta">Programming &middot; Updated May 16, 2025</div>
+    <div class="meta">Programming &middot; Updated Dec 25, 2026</div>
     
     <div class="prose best-practices">
       <p>A code review is a second developer checking that a change does what it claims, doesn’t break anything else and leaves the code easier to work with. Style matters less than behavior: a linter can catch formatting, but it can’t tell you that two requests can race. This guide covers what to look at in a pull request and how to write feedback the author can act on.</p>
 <p>We’ll use one pull request throughout, titled “Prevent duplicate invitations”. It’s for a team workspace app where administrators invite colleagues by email.</p>
+<h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Start with the intent</td>
+<td>Read the description and issue before the diff.</td>
+<td>You can’t judge correctness without knowing the goal.</td>
+</tr>
+<tr>
+<td>2. Keep changes small</td>
+<td>Ask for a split when a pull request is too big.</td>
+<td>Large diffs get skimmed.</td>
+</tr>
+<tr>
+<td>3. Trace a failure path</td>
+<td>Follow a race, timeout or retry through every side effect.</td>
+<td>Tests usually cover only the happy path.</td>
+</tr>
+<tr>
+<td>4. Enforce invariants where they can’t be bypassed</td>
+<td>Database constraints for must-hold rules.</td>
+<td>Application checks can be raced or skipped.</td>
+</tr>
+<tr>
+<td>5. Require a test that fails without the change</td>
+<td>Run the new test against the old code.</td>
+<td>Otherwise it doesn’t prove the fix.</td>
+</tr>
+<tr>
+<td>6. Check security and data exposure</td>
+<td>Authorization, trusted input, logged data.</td>
+<td>Each endpoint change can drop a check or leak data.</td>
+</tr>
+<tr>
+<td>7. Question new dependencies and build changes</td>
+<td>Justify packages; read lockfile and CI diffs.</td>
+<td>Supply chain attacks arrive through dependencies.</td>
+</tr>
+<tr>
+<td>8. Hold generated code to the same standard</td>
+<td>Author explains it; no weakened tests.</td>
+<td>Fluent code is easy to skim and can be wrong.</td>
+</tr>
+<tr>
+<td>9. Check compatibility during deployment</td>
+<td>Old and new versions run side by side.</td>
+<td>Migrations and messages must work for both.</td>
+</tr>
+<tr>
+<td>10. Write specific comments and label severity</td>
+<td>Point to the line, explain the consequence, mark blocking.</td>
+<td>Authors need to know what must change.</td>
+</tr>
+</tbody></table>
 <h2 id="1-Start-With-the-Intent"><a href="#1-Start-With-the-Intent" class="headerlink" title="1. Start With the Intent"></a>1. Start With the Intent</h2>
       
       
@@ -169,11 +228,20 @@
 <p>❌ <strong>Bad</strong></p>
 <figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">log.info(&quot;Invite sent to &quot; + email + &quot; with token &quot; + inviteToken)</span><br></pre></td></tr></table></figure>
 
-<p>That line puts a working sign-up link in your logs. Also check new dependencies, SQL built from strings and secrets committed in configuration.</p>
-<h2 id="7-Check-Compatibility-During-Deployment"><a href="#7-Check-Compatibility-During-Deployment" class="headerlink" title="7. Check Compatibility During Deployment"></a>7. Check Compatibility During Deployment</h2><p>During a rolling deployment, old and new versions run side by side. A database migration runs before or alongside the new code. Ask what happens in between.</p>
+<p>That line puts a working sign-up link in your logs. Also check SQL built from strings and secrets committed in configuration. The <a href="/handbook/cheat-sheets/security/">Security cheat sheet</a> lists the common attacks to look for.</p>
+<h2 id="7-Question-New-Dependencies-and-Build-Changes"><a href="#7-Question-New-Dependencies-and-Build-Changes" class="headerlink" title="7. Question New Dependencies and Build Changes"></a>7. Question New Dependencies and Build Changes</h2><p>Every new package runs with your application’s permissions, and so does everything it depends on. Software supply chain failures are now third on the <a target="_blank" rel="noopener" href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a>. Treat changes to manifests, lockfiles and CI workflows as code that needs review, not as noise.</p>
+<p>Suppose the pull request adds a package to normalize email addresses before the uniqueness check.</p>
+<p>✅ <strong>Good:</strong> “Why do we need this package? <code>lower(email)</code> in the index already covers our case.” If it stays, check that the name is spelled exactly as intended, that it’s maintained, that its licence is acceptable, and that the lockfile diff only adds what you expect. CI actions are pinned to a full commit SHA.</p>
+<p>❌ <strong>Bad:</strong> approving a 3,000-line lockfile diff unread, or a workflow change from <code>actions/checkout@v4</code> to an unknown fork.</p>
+<p>A package one letter away from a popular one is a classic typosquatting attack.</p>
+<h2 id="8-Hold-Generated-Code-to-the-Same-Standard"><a href="#8-Hold-Generated-Code-to-the-Same-Standard" class="headerlink" title="8. Hold Generated Code to the Same Standard"></a>8. Hold Generated Code to the Same Standard</h2><p>Code written with an assistant looks finished and reads fluently, which makes it easy to skim. It can call APIs that don’t exist, swallow errors, or pass because a test was adjusted to match the bug.</p>
+<p>✅ <strong>Good:</strong> ask the author to explain any part they didn’t write by hand and point to the test that proves it. Check that existing tests weren’t weakened, and that imported functions and packages really exist in the versions you use.</p>
+<p>❌ <strong>Bad:</strong> “Copilot wrote it and CI is green.” Green only means the tests that exist passed.</p>
+<p>Whether a person or a tool wrote the code, the author is responsible for it. The <a href="/handbook/best-practices/ai-assisted-development-guidelines/">AI-Assisted Development and Prompting Guidelines</a> cover the author’s side.</p>
+<h2 id="9-Check-Compatibility-During-Deployment"><a href="#9-Check-Compatibility-During-Deployment" class="headerlink" title="9. Check Compatibility During Deployment"></a>9. Check Compatibility During Deployment</h2><p>During a rolling deployment, old and new versions run side by side. A database migration runs before or alongside the new code. Ask what happens in between.</p>
 <p>✅ <strong>Good:</strong> the unique index is created first with <code>CREATE UNIQUE INDEX CONCURRENTLY</code>, after a query confirms there are no existing duplicates. The old mail worker ignores the new notification table until it’s upgraded.</p>
 <p>❌ <strong>Bad:</strong> a migration that fails on existing duplicate rows halfway through the deployment, or a new message field that the old worker rejects.</p>
-<h2 id="8-Write-Specific-Comments-and-Label-Their-Severity"><a href="#8-Write-Specific-Comments-and-Label-Their-Severity" class="headerlink" title="8. Write Specific Comments and Label Their Severity"></a>8. Write Specific Comments and Label Their Severity</h2><p>“This looks racy” leaves the author guessing. Point to the line, explain the consequence and suggest a direction. Mark which comments block approval and which are optional, as Google’s <a target="_blank" rel="noopener" href="https://google.github.io/eng-practices/review/reviewer/comments.html">review comments guide</a> recommends with prefixes such as <code>Nit:</code>.</p>
+<h2 id="10-Write-Specific-Comments-and-Label-Their-Severity"><a href="#10-Write-Specific-Comments-and-Label-Their-Severity" class="headerlink" title="10. Write Specific Comments and Label Their Severity"></a>10. Write Specific Comments and Label Their Severity</h2><p>“This looks racy” leaves the author guessing. Point to the line, explain the consequence and suggest a direction. Mark which comments block approval and which are optional, as Google’s <a target="_blank" rel="noopener" href="https://google.github.io/eng-practices/review/reviewer/comments.html">review comments guide</a> recommends with prefixes such as <code>Nit:</code>.</p>
 <p>✅ <strong>Good</strong></p>
 <blockquote>
 <p><strong>Blocking:</strong> both administrators can pass this lookup before either saves the invitation, so the colleague gets two emails. Could we add a partial unique index and queue the email in the same transaction? A test with two overlapping requests would catch it.</p>
@@ -188,7 +256,9 @@
 <li>Trace at least one failure path through every side effect.</li>
 <li>Enforce must-hold rules with database constraints, not only lookups.</li>
 <li>Confirm the regression test fails without the change.</li>
-<li>Check authorization, trusted input, logged data and new dependencies.</li>
+<li>Check authorization, trusted input and logged data.</li>
+<li>Justify every new dependency and review lockfile and CI workflow changes.</li>
+<li>Ask the author to explain generated code and confirm no tests were weakened.</li>
 <li>Ask how old and new versions behave together during deployment.</li>
 <li>Label each comment as blocking or optional and explain the consequence.</li>
 <li>Recheck the final revision before approving.</li>
@@ -196,7 +266,7 @@
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Start-With-the-Intent"><span class="toc-text">1. Start With the Intent</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Keep-Changes-Small-Enough-to-Review"><span class="toc-text">2. Keep Changes Small Enough to Review</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Trace-a-Failure-Path-Not-Just-the-Happy-Path"><span class="toc-text">3. Trace a Failure Path, Not Just the Happy Path</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Enforce-Invariants-Where-They-Can%E2%80%99t-Be-Bypassed"><span class="toc-text">4. Enforce Invariants Where They Can’t Be Bypassed</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Require-a-Test-That-Fails-Without-the-Change"><span class="toc-text">5. Require a Test That Fails Without the Change</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Check-Security-and-Data-Exposure"><span class="toc-text">6. Check Security and Data Exposure</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Check-Compatibility-During-Deployment"><span class="toc-text">7. Check Compatibility During Deployment</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Write-Specific-Comments-and-Label-Their-Severity"><span class="toc-text">8. Write Specific Comments and Label Their Severity</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Start-With-the-Intent"><span class="toc-text">1. Start With the Intent</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Keep-Changes-Small-Enough-to-Review"><span class="toc-text">2. Keep Changes Small Enough to Review</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Trace-a-Failure-Path-Not-Just-the-Happy-Path"><span class="toc-text">3. Trace a Failure Path, Not Just the Happy Path</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Enforce-Invariants-Where-They-Can%E2%80%99t-Be-Bypassed"><span class="toc-text">4. Enforce Invariants Where They Can’t Be Bypassed</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Require-a-Test-That-Fails-Without-the-Change"><span class="toc-text">5. Require a Test That Fails Without the Change</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Check-Security-and-Data-Exposure"><span class="toc-text">6. Check Security and Data Exposure</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Question-New-Dependencies-and-Build-Changes"><span class="toc-text">7. Question New Dependencies and Build Changes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Hold-Generated-Code-to-the-Same-Standard"><span class="toc-text">8. Hold Generated Code to the Same Standard</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#9-Check-Compatibility-During-Deployment"><span class="toc-text">9. Check Compatibility During Deployment</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#10-Write-Specific-Comments-and-Label-Their-Severity"><span class="toc-text">10. Write Specific Comments and Label Their Severity</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

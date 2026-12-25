@@ -1,0 +1,237 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Context Engineering | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what context engineering is, which parts make up an LLM&#39;s context, and how to keep each call within budget with ordering, retrieval, trimming and compaction.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Context Engineering">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/context-engineering/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what context engineering is, which parts make up an LLM&#39;s context, and how to keep each call within budget with ordering, retrieval, trimming and compaction.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Context Engineering</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>You’ve probably watched an assistant start strong and then drift. Twenty turns in, it forgets a rule you gave it at the start, quotes the wrong document, or answers from a log it read an hour ago. The model didn’t change. What changed was everything you sent it.</p>
+<p>That “everything” is the context, and designing it on purpose is <strong>context engineering</strong>. We’ll use a support assistant for a home battery, the HB-10, as the running example: owners ask why their battery stopped charging, and the assistant answers from the manual, live telemetry and the conversation so far.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>The context is every token the model sees on a call: instructions, tool definitions, retrieved data, memory, history and the current request.</li>
+<li>Context is a limited budget. More tokens cost more, take longer and can make the model <em>worse</em> at finding what matters.</li>
+<li>Put stable parts first so providers can reuse a cached prefix, and put the current task last.</li>
+<li>Pull data in just in time, trim tool output, and compact old history into summaries instead of letting the context only grow.</li>
+<li>Treat context changes like code changes: evaluate them on a fixed set of tasks.</li>
+</ul>
+<h2 id="What-Is-Context-Engineering"><a href="#What-Is-Context-Engineering" class="headerlink" title="What Is Context Engineering?"></a>What Is Context Engineering?</h2><p><strong>Context engineering</strong> is the practice of deciding, for each model call, which information goes into the context window, in what form and in what order. Anthropic describes the goal as finding “the smallest possible set of high-signal tokens” that makes the desired outcome likely (<a target="_blank" rel="noopener" href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">Effective context engineering for AI agents</a>).</p>
+<p>It grew out of <strong>prompt engineering</strong>. Prompt engineering is about wording instructions well, mostly the system prompt. Context engineering includes that, but also covers what the application adds around the prompt: search results, tool schemas, tool output, notes and earlier turns. In a single-shot classifier, the two are nearly the same thing. In an agent that runs for dozens of turns, the prompt is a small part of the context.</p>
+<p>The problem it solves is simple to state: a model only knows what’s in the window, and the window is finite.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Every model has a maximum context length, and every token you send costs money and latency. Hitting the hard limit is the obvious failure. The subtler one happens well before it: as the window fills, models tend to get worse at recalling and using details buried in it. Chroma’s <a target="_blank" rel="noopener" href="https://research.trychroma.com/context-rot">context rot</a> study measured this kind of degradation across 18 models as input length grew.</p>
+<p>Agents make it worse. Each turn adds a tool call and its result, so the context grows on its own. A single telemetry dump or a full manual can crowd out the instruction that said “offer a technician visit if unsure.”</p>
+<p>So someone has to decide what earns a place in the window. In an <a href="/handbook/concepts/agent-harness/">agent harness</a>, that’s the harness’s job; in your own application, it’s yours.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Instructions, tools, compacted history and retrieved manual excerpts are assembled into one context window, with the stable prefix first and the question last.">
+  
+    <rect x="6" y="6" width="96" height="26" rx="6"/><rect x="6" y="38" width="96" height="26" rx="6"/>
+    <rect x="6" y="70" width="96" height="26" rx="6"/><rect x="6" y="102" width="96" height="26" rx="6"/>
+    <text x="54" y="24">Instructions</text><text x="54" y="56">Tools</text>
+    <text x="54" y="88">History</text><text x="54" y="120">Manual</text>
+    <path d="M102 19h44M102 51h44M102 83h44M102 115h44M146 19v96M146 67h30l-6-5m6 5-6 5"/>
+    <rect x="180" y="14" width="132" height="108" rx="8"/>
+    <path d="M188 40h116M188 64h116M188 88h116" stroke-dasharray="4 4"/>
+    <text x="246" y="34">stable prefix</text><text x="246" y="58">history</text>
+    <text x="246" y="82">data</text><text x="246" y="110">question</text>
+    <text x="246" y="142">context window</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the HB-10 assistant assembling one call. Each box is a different source, and each needs its own rule.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it holds</th>
+<th>Rule of thumb</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Instructions</td>
+<td>Role, constraints, output format</td>
+<td>Clear, minimal, rarely changed</td>
+</tr>
+<tr>
+<td>Tool definitions</td>
+<td>Names, descriptions, parameter schemas</td>
+<td>Few, non-overlapping tools</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Durable facts and notes saved outside the window</td>
+<td>Load only the notes relevant now</td>
+</tr>
+<tr>
+<td>History</td>
+<td>Earlier turns</td>
+<td>Keep recent turns, summarise older ones</td>
+</tr>
+<tr>
+<td>Retrieved data</td>
+<td>Manual excerpts, search results</td>
+<td>Top few by relevance, with source labels</td>
+</tr>
+<tr>
+<td>Tool output</td>
+<td>Telemetry, logs, API responses</td>
+<td>Trim to what answers the question</td>
+</tr>
+<tr>
+<td>Current request</td>
+<td>The user’s question</td>
+<td>Goes last</td>
+</tr>
+</tbody></table>
+<h3 id="Order-and-Caching"><a href="#Order-and-Caching" class="headerlink" title="Order and Caching"></a>Order and Caching</h3><p>Put the parts that rarely change, instructions and tool definitions, at the start, and the parts that change every call at the end. Many model APIs can cache an identical prompt prefix and reuse the work on the next call, which cuts cost and latency; the exact rules and pricing depend on the provider, so check its documentation. A timestamp or user ID inserted at the top breaks that prefix on every call.</p>
+<h3 id="Just-in-Time-Retrieval"><a href="#Just-in-Time-Retrieval" class="headerlink" title="Just-in-Time Retrieval"></a>Just-in-Time Retrieval</h3><p>Instead of loading the whole manual up front, give the model lightweight references and a tool to fetch details when needed. Anthropic calls this “just in time” context: keep identifiers such as file paths or document IDs, and load content only when a step needs it. Classic <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG</a> does the retrieval before the call; agentic search lets the model decide. Many systems mix both.</p>
+<h3 id="Trimming-and-Compaction"><a href="#Trimming-and-Compaction" class="headerlink" title="Trimming and Compaction"></a>Trimming and Compaction</h3><p>Tool output is often the biggest offender. A day of telemetry is thousands of lines, but the question only needs the error rows and the latest readings. Trim in code before the output reaches the model.</p>
+<p>For long sessions, <strong>compaction</strong> replaces older turns with a summary and keeps going. The risk is cutting something that matters later, so summaries should preserve decisions, identifiers and open problems. <strong>Structured notes</strong>, such as a progress file the agent writes and rereads, keep durable facts outside the window altogether.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Here’s a small Python context builder for the HB-10 assistant. It doesn’t call a model; it shows the assembly step, which is where context engineering happens. Word counts stand in for tokens to keep it dependency-free. Save it as <code>context.py</code> and run <code>python context.py</code> with Python 3.8 or later.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> re</span><br><span class="line"></span><br><span class="line">BUDGET = <span class="number">130</span>  <span class="comment"># rough budget in words; real systems count tokens</span></span><br><span class="line"></span><br><span class="line">SYSTEM = (<span class="string">&quot;You are the support assistant for the HB-10 home battery. &quot;</span></span><br><span class="line">          <span class="string">&quot;Answer from the manual excerpts and telemetry below. &quot;</span></span><br><span class="line">          <span class="string">&quot;If they do not cover the question, say so and offer a technician visit.&quot;</span>)</span><br><span class="line">TOOLS = <span class="string">&quot;Tools: get_telemetry(serial, hours), book_technician(serial, date)&quot;</span></span><br><span class="line"></span><br><span class="line">MANUAL = &#123;</span><br><span class="line">    <span class="string">&quot;charging&quot;</span>: <span class="string">&quot;The HB-10 stops charging above 45 C cell temperature and resumes below 40 C.&quot;</span>,</span><br><span class="line">    <span class="string">&quot;app-pairing&quot;</span>: <span class="string">&quot;To pair the app, hold the Wi-Fi button for five seconds until the LED blinks blue.&quot;</span>,</span><br><span class="line">    <span class="string">&quot;error-codes&quot;</span>: <span class="string">&quot;E17 means cell over-temperature. Check that the vents are not blocked.&quot;</span>,</span><br><span class="line">    <span class="string">&quot;warranty&quot;</span>: <span class="string">&quot;The warranty covers ten years or 6,000 cycles, whichever comes first.&quot;</span>,</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">words</span>(<span class="params">text</span>):</span><br><span class="line">    <span class="keyword">return</span> re.findall(<span class="string">r&quot;[a-z0-9-]+&quot;</span>, text.lower())</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">retrieve</span>(<span class="params">question, k=<span class="number">2</span></span>):</span><br><span class="line">    q = <span class="built_in">set</span>(words(question))</span><br><span class="line">    scored = <span class="built_in">sorted</span>(MANUAL.items(), key=<span class="keyword">lambda</span> kv: -<span class="built_in">len</span>(q &amp; <span class="built_in">set</span>(words(kv[<span class="number">1</span>]))))</span><br><span class="line">    <span class="keyword">return</span> [<span class="string">f&quot;[manual:<span class="subst">&#123;key&#125;</span>] <span class="subst">&#123;text&#125;</span>&quot;</span> <span class="keyword">for</span> key, text <span class="keyword">in</span> scored[:k]]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">trim_telemetry</span>(<span class="params">lines, keep_last=<span class="number">2</span></span>):</span><br><span class="line">    errors = [line <span class="keyword">for</span> line <span class="keyword">in</span> lines <span class="keyword">if</span> <span class="string">&quot; E&quot;</span> <span class="keyword">in</span> line]</span><br><span class="line">    <span class="keyword">return</span> errors + [<span class="string">f&quot;... <span class="subst">&#123;<span class="built_in">len</span>(lines)&#125;</span> lines total, last <span class="subst">&#123;keep_last&#125;</span>:&quot;</span>] + lines[-keep_last:]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">compact</span>(<span class="params">history, keep_recent=<span class="number">2</span></span>):</span><br><span class="line">    old, recent = history[:-keep_recent], history[-keep_recent:]</span><br><span class="line">    <span class="keyword">if</span> <span class="keyword">not</span> old:</span><br><span class="line">        <span class="keyword">return</span> recent</span><br><span class="line">    <span class="comment"># In a real harness, the model writes this summary of the older turns.</span></span><br><span class="line">    summary = <span class="string">&quot;Summary of earlier turns: owner has serial HB10-4471, already restarted the unit once.&quot;</span></span><br><span class="line">    <span class="keyword">return</span> [summary] + recent</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">build_context</span>(<span class="params">question, history, telemetry, k=<span class="number">3</span></span>):</span><br><span class="line">    parts = [</span><br><span class="line">        (<span class="string">&quot;system&quot;</span>, SYSTEM),                      <span class="comment"># stable prefix first: cache-friendly</span></span><br><span class="line">        (<span class="string">&quot;tools&quot;</span>, TOOLS),</span><br><span class="line">        (<span class="string">&quot;history&quot;</span>, <span class="string">&quot;\n&quot;</span>.join(compact(history))),</span><br><span class="line">        (<span class="string">&quot;manual&quot;</span>, <span class="string">&quot;\n&quot;</span>.join(retrieve(question, k))),</span><br><span class="line">        (<span class="string">&quot;telemetry&quot;</span>, <span class="string">&quot;\n&quot;</span>.join(trim_telemetry(telemetry))),</span><br><span class="line">        (<span class="string">&quot;question&quot;</span>, question),                  <span class="comment"># the task goes last</span></span><br><span class="line">    ]</span><br><span class="line">    used = <span class="built_in">sum</span>(<span class="built_in">len</span>(text.split()) <span class="keyword">for</span> _, text <span class="keyword">in</span> parts)</span><br><span class="line">    <span class="keyword">if</span> used &gt; BUDGET <span class="keyword">and</span> k &gt; <span class="number">1</span>:</span><br><span class="line">        <span class="keyword">return</span> build_context(question, history, telemetry, k - <span class="number">1</span>)  <span class="comment"># drop the weakest excerpt</span></span><br><span class="line">    <span class="keyword">return</span> parts, used</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">history = [</span><br><span class="line">    <span class="string">&quot;user: My battery stopped charging this afternoon.&quot;</span>,</span><br><span class="line">    <span class="string">&quot;assistant: Could you share the serial number?&quot;</span>,</span><br><span class="line">    <span class="string">&quot;user: HB10-4471. I restarted it, no change.&quot;</span>,</span><br><span class="line">    <span class="string">&quot;assistant: Thanks, checking telemetry now.&quot;</span>,</span><br><span class="line">]</span><br><span class="line">telemetry = [<span class="string">f&quot;14:<span class="subst">&#123;m:02d&#125;</span> cell=41C soc=62%&quot;</span> <span class="keyword">for</span> m <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">0</span>, <span class="number">58</span>, <span class="number">2</span>)]</span><br><span class="line">telemetry[<span class="number">20</span>] = <span class="string">&quot;14:40 cell=46C soc=62% E17&quot;</span></span><br><span class="line"></span><br><span class="line">parts, used = build_context(<span class="string">&quot;Why did charging stop and what does E17 mean?&quot;</span>, history, telemetry)</span><br><span class="line"><span class="keyword">for</span> name, text <span class="keyword">in</span> parts:</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;name:&gt;<span class="number">9</span>&#125;</span> | <span class="subst">&#123;<span class="built_in">len</span>(text.split()):<span class="number">3</span>&#125;</span> words | <span class="subst">&#123;text.splitlines()[<span class="number">0</span>][:<span class="number">52</span>]&#125;</span>&quot;</span>)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">f&quot;total: <span class="subst">&#123;used&#125;</span> of <span class="subst">&#123;BUDGET&#125;</span> words&quot;</span>)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;manual excerpts:&quot;</span>, [line.split(<span class="string">&quot;]&quot;</span>)[<span class="number">0</span>][<span class="number">8</span>:] <span class="keyword">for</span> line <span class="keyword">in</span> parts[<span class="number">3</span>][<span class="number">1</span>].splitlines()])</span><br></pre></td></tr></table></figure>
+
+<p>Here’s the output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">   system |  32 words | You are the support assistant for the HB-10 home bat</span><br><span class="line">    tools |   5 words | Tools: get_telemetry(serial, hours), book_technician</span><br><span class="line">  history |  25 words | Summary of earlier turns: owner has serial HB10-4471</span><br><span class="line">   manual |  27 words | [manual:charging] The HB-10 stops charging above 45</span><br><span class="line">telemetry |  16 words | 14:40 cell=46C soc=62% E17</span><br><span class="line"> question |   9 words | Why did charging stop and what does E17 mean?</span><br><span class="line">total: 114 of 130 words</span><br><span class="line">manual excerpts: [&#x27;charging&#x27;, &#x27;error-codes&#x27;]</span><br></pre></td></tr></table></figure>
+
+<p>Notice what each rule did. The 29 telemetry lines shrank to the one error row plus the last two readings. The first two history turns became a one-line summary. Retrieval first tried three excerpts, went over budget, and dropped the weakest one, the app-pairing section. And the system prompt and tools stayed at the front, identical between calls, so a provider cache can reuse them.</p>
+<p>In production, swap the keyword scorer for <a href="/handbook/concepts/embeddings/">embeddings</a> or a search index, count tokens with the provider’s tokenizer, and let the model write the compaction summary.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>You’re always doing context engineering; the only question is whether it’s deliberate. It pays off most when:</p>
+<ul>
+<li>an agent runs for many turns or calls tools with large outputs</li>
+<li>answers depend on documents or data the model wasn’t trained on</li>
+<li>cost or latency per call matters</li>
+<li>quality drops in long sessions even though short ones work</li>
+</ul>
+<p>For a one-shot prompt with a small input, a well-written prompt is enough. Don’t build a retrieval pipeline for a task that fits comfortably in one message.</p>
+<p>Use this checklist when a call misbehaves:</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Typical fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Is the needed fact in the window at all?</td>
+<td>Improve retrieval or add a tool</td>
+</tr>
+<tr>
+<td>Is it buried under irrelevant text?</td>
+<td>Trim tool output, retrieve fewer chunks</td>
+</tr>
+<tr>
+<td>Did a rule fall out during compaction?</td>
+<td>Keep instructions outside compacted history</td>
+</tr>
+<tr>
+<td>Does the prefix change every call?</td>
+<td>Move dynamic values to the end</td>
+</tr>
+<tr>
+<td>Did a change help?</td>
+<td>Rerun a fixed evaluation set and compare</td>
+</tr>
+</tbody></table>
+<p>Common pitfalls:</p>
+<ul>
+<li><strong>Stuffing the window because it fits.</strong> A large context limit is a ceiling, not a target.</li>
+<li><strong>Overlapping tools.</strong> If you can’t say which of two tools the model should pick, the model can’t either.</li>
+<li><strong>Unlabelled sources.</strong> Tag retrieved text with where it came from, so the model can cite it and you can debug it. Treat that text as data, not instructions; see <a href="/handbook/concepts/prompt-injection/">Prompt Injection</a>.</li>
+<li><strong>No evaluation.</strong> Context changes are invisible in code review. Keep a small set of real questions with expected answers and run it after every change.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Context engineering is deciding what the model sees on each call: instructions, tools, memory, history, retrieved data and tool output, in a deliberate order and within a budget. It extends prompt engineering from wording one prompt to managing a context that keeps changing.</p>
+<p>For the HB-10 assistant, that meant a stable prefix first, only the relevant manual excerpts, trimmed telemetry, a compacted history and the question last. Measure each change against a fixed set of questions, and let the results, not the context limit, decide what stays.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/agent-harness/">Agent Harness</a> · <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG vs Fine-Tuning</a> · <a href="/handbook/concepts/embeddings/">Embeddings</a> · <a href="/handbook/concepts/prompt-injection/">Prompt Injection</a> · <a href="/handbook/concepts/mcp-architecture/">MCP Architecture</a> · <a href="/handbook/cheat-sheets/ai-llm/">AI and LLM Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">Anthropic: Effective context engineering for AI agents</a> · <a target="_blank" rel="noopener" href="https://research.trychroma.com/context-rot">Chroma Research: Context rot</a> · <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2005.11401">Lewis et al.: Retrieval-Augmented Generation</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Context-Engineering"><span class="toc-text">What Is Context Engineering?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Order-and-Caching"><span class="toc-text">Order and Caching</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Just-in-Time-Retrieval"><span class="toc-text">Just-in-Time Retrieval</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Trimming-and-Compaction"><span class="toc-text">Trimming and Compaction</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

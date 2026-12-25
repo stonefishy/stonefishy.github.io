@@ -1,0 +1,239 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DNS Resolution | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how a hostname becomes an IP address, from the stub resolver through recursive, root, TLD and authoritative servers, and how caching, TTLs and CNAME chains affect changes and failures.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DNS Resolution">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/dns-resolution/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how a hostname becomes an IP address, from the stub resolver through recursive, root, TLD and authoritative servers, and how caching, TTLs and CNAME chains affect changes and failures.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>DNS Resolution</h1>
+    
+    <div class="meta">Networking &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>You moved a website to a CDN an hour ago. Your laptop shows the new site, a colleague’s phone still shows the old one, and a monitoring probe reports <code>NXDOMAIN</code>. Nothing is broken; each client is getting a different, perfectly valid, cached DNS answer.</p>
+<p>Let’s follow a lookup from start to finish. Our running example is a charity that moves its donation page, <code>donate.example.org</code>, from a single web server to a CDN.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>DNS resolution turns a name into records by asking a chain of servers: <strong>stub resolver → recursive resolver → root → TLD → authoritative</strong>.</li>
+<li>Every answer carries a <strong>TTL</strong>, and resolvers cache it for that long. Changes take effect only as old cache entries expire.</li>
+<li>“No such name” is cached too (<strong>negative caching</strong>), so querying a record before you create it can delay its visibility.</li>
+<li>A <strong>CNAME</strong> makes one name an alias of another; the resolver follows the chain, and each link has its own TTL.</li>
+<li>Most DNS incidents come from stale caches, wrong delegation, or a CNAME where it isn’t allowed.</li>
+</ul>
+<h2 id="What-Is-DNS-Resolution"><a href="#What-Is-DNS-Resolution" class="headerlink" title="What Is DNS Resolution?"></a>What Is DNS Resolution?</h2><p>The Domain Name System is a distributed, hierarchical database that maps names to resource records, defined in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc1034">RFC 1034</a> and <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc1035">RFC 1035</a> in 1987. Resolution is the process of finding the records for a name and type, such as the <code>A</code> record for <code>donate.example.org</code>.</p>
+<p>No single server knows every name. Each zone, such as <code>example.org</code>, is served by its own authoritative servers, and parent zones delegate to children with <code>NS</code> records. Resolution walks them from the root down.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>People and configuration use names; networks route IP addresses. DNS lets the charity repoint <code>donate.example.org</code> without updating every link to it.</p>
+<p>It also shapes change: the TTLs you set before the CDN migration decide how long the old server keeps getting traffic afterwards.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A stub resolver asks a recursive resolver, which walks from the root to the .org TLD to the authoritative server and caches each answer for its TTL.">
+  
+    <rect x="8" y="58" width="64" height="34" rx="7"/><text x="40" y="80">Stub</text>
+    <rect x="96" y="58" width="90" height="34" rx="7"/><text x="141" y="80">Resolver</text>
+    <text x="141" y="118">TTL cache</text>
+    <rect x="222" y="8" width="90" height="34" rx="7"/><rect x="222" y="58" width="90" height="34" rx="7"/><rect x="222" y="108" width="90" height="34" rx="7"/>
+    <text x="267" y="30">Root</text><text x="267" y="80">.org TLD</text><text x="267" y="130">Auth NS</text>
+    <path d="M72 75h18l-6-5m6 5-6 5M186 75h12V25h18l-6-5m6 5-6 5M186 75h30l-6-5m6 5-6 5M198 75v50h18l-6-5m6 5-6 5"/>
+  
+</svg>
+
+      
+      <p>The diagram above shows the parts involved in one uncached lookup.</p>
+<h3 id="The-Resolvers"><a href="#The-Resolvers" class="headerlink" title="The Resolvers"></a>The Resolvers</h3><ul>
+<li><strong>Stub resolver</strong>: a small library in the operating system. It doesn’t walk the tree; it sends one recursive query to a configured resolver and waits.</li>
+<li><strong>Recursive resolver</strong>: run by your ISP, company network or a public service. It does the real work, follows referrals, and caches everything it learns.</li>
+</ul>
+<h3 id="The-Servers"><a href="#The-Servers" class="headerlink" title="The Servers"></a>The Servers</h3><ol>
+<li>The recursive resolver asks a <strong>root server</strong> for <code>donate.example.org</code>. The root doesn’t know the answer but refers it to the <code>org</code> servers. The root zone is served by 13 named server identities (<code>a</code> to <code>m.root-servers.net</code>), each run as many anycast instances.</li>
+<li>A <strong>TLD server</strong> for <code>org</code> refers it to the <code>NS</code> records for <code>example.org</code>.</li>
+<li>The <strong>authoritative server</strong> for <code>example.org</code> returns the actual answer.</li>
+</ol>
+<p>The resolver caches each referral, so later lookups under <code>.org</code> skip the root.</p>
+<h3 id="Common-Record-Types"><a href="#Common-Record-Types" class="headerlink" title="Common Record Types"></a>Common Record Types</h3><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Holds</th>
+<th>Example use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>A</code> &#x2F; <code>AAAA</code></td>
+<td>IPv4 &#x2F; IPv6 address</td>
+<td>Web server address</td>
+</tr>
+<tr>
+<td><code>CNAME</code></td>
+<td>Alias to another name</td>
+<td>Point to a CDN hostname</td>
+</tr>
+<tr>
+<td><code>NS</code></td>
+<td>Authoritative servers for a zone</td>
+<td>Delegation</td>
+</tr>
+<tr>
+<td><code>SOA</code></td>
+<td>Zone metadata, negative-cache TTL</td>
+<td>Zone apex</td>
+</tr>
+<tr>
+<td><code>TXT</code></td>
+<td>Free text</td>
+<td>Domain verification, SPF</td>
+</tr>
+<tr>
+<td><code>CAA</code></td>
+<td>Allowed certificate authorities</td>
+<td>Restricting issuance</td>
+</tr>
+</tbody></table>
+<h3 id="Caching-and-TTL"><a href="#Caching-and-TTL" class="headerlink" title="Caching and TTL"></a>Caching and TTL</h3><p>Every record has a TTL in seconds. A resolver that cached <code>donate.example.org A 203.0.113.10</code> with a TTL of 86400 may keep returning it for up to a day after you change it. The usual migration step is to lower the TTL to a few minutes, wait at least one old TTL, make the change, and raise the TTL again afterwards.</p>
+<h3 id="Negative-Caching"><a href="#Negative-Caching" class="headerlink" title="Negative Caching"></a>Negative Caching</h3><p>When a name doesn’t exist, the authoritative server returns <code>NXDOMAIN</code> with the zone’s <code>SOA</code> record. Per <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc2308">RFC 2308</a>, resolvers cache that negative answer for the lower of the SOA record’s TTL and its <code>MINIMUM</code> field. If a monitoring probe asked for <code>donate.example.org</code> before the record existed, it may keep seeing <code>NXDOMAIN</code> for that long.</p>
+<h3 id="CNAME-Chains"><a href="#CNAME-Chains" class="headerlink" title="CNAME Chains"></a>CNAME Chains</h3><p>For the CDN, the charity points <code>donate.example.org</code> to <code>example-org.cdn.example.net</code> with a CNAME. The resolver follows the alias, possibly through several CDN names, and returns the whole chain plus the final addresses. A name with a CNAME can’t have other records, so you can’t put a CNAME at the zone apex (<code>example.org</code>), which needs <code>SOA</code> and <code>NS</code>. Providers offer non-standard ALIAS or “CNAME flattening” features instead.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p><code>dig +trace</code> performs the walk itself instead of asking a resolver to recurse, so you see each referral:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">dig +trace donate.example.org</span><br></pre></td></tr></table></figure>
+
+<p>Illustrative, trimmed output (our charity’s records are fictional):</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">.                     518400  IN  NS     a.root-servers.net.</span><br><span class="line">;; Received 239 bytes from 127.0.0.53#53(127.0.0.53) in 3 ms</span><br><span class="line"></span><br><span class="line">org.                  172800  IN  NS     a0.org.afilias-nst.info.</span><br><span class="line">;; Received 781 bytes from 198.41.0.4#53(a.root-servers.net) in 18 ms</span><br><span class="line"></span><br><span class="line">example.org.          86400   IN  NS     ns1.dns-host.example.</span><br><span class="line">;; Received 412 bytes from 199.19.56.1#53(a0.org.afilias-nst.info) in 27 ms</span><br><span class="line"></span><br><span class="line">donate.example.org.   300     IN  CNAME  example-org.cdn.example.net.</span><br><span class="line">;; Received 96 bytes from 192.0.2.53#53(ns1.dns-host.example) in 22 ms</span><br></pre></td></tr></table></figure>
+
+<p>The root refers to <code>org</code>, <code>org</code> refers to the charity’s DNS host, and that server returns the CNAME.</p>
+<p>To see caching and a real CNAME chain, this standard-library Python 3 script sends a raw query to a public recursive resolver and prints the answer and authority records. Save it as <code>dns_lookup.py</code> and run <code>python dns_lookup.py</code>. It needs outbound UDP port 53.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> random</span><br><span class="line"><span class="keyword">import</span> socket</span><br><span class="line"><span class="keyword">import</span> struct</span><br><span class="line"><span class="keyword">import</span> sys</span><br><span class="line"></span><br><span class="line">RCODES = &#123;<span class="number">0</span>: <span class="string">&quot;NOERROR&quot;</span>, <span class="number">2</span>: <span class="string">&quot;SERVFAIL&quot;</span>, <span class="number">3</span>: <span class="string">&quot;NXDOMAIN&quot;</span>&#125;</span><br><span class="line">TYPES = &#123;<span class="number">1</span>: <span class="string">&quot;A&quot;</span>, <span class="number">5</span>: <span class="string">&quot;CNAME&quot;</span>, <span class="number">6</span>: <span class="string">&quot;SOA&quot;</span>&#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">read_name</span>(<span class="params">msg, pos</span>):</span><br><span class="line">    labels = []</span><br><span class="line">    <span class="keyword">while</span> msg[pos]:</span><br><span class="line">        <span class="keyword">if</span> msg[pos] &gt;= <span class="number">0xC0</span>:  <span class="comment"># compression pointer to an earlier name</span></span><br><span class="line">            pointer = struct.unpack(<span class="string">&quot;!H&quot;</span>, msg[pos:pos + <span class="number">2</span>])[<span class="number">0</span>] &amp; <span class="number">0x3FFF</span></span><br><span class="line">            <span class="keyword">return</span> <span class="string">&quot;.&quot;</span>.join(labels + [read_name(msg, pointer)[<span class="number">0</span>]]), pos + <span class="number">2</span></span><br><span class="line">        labels.append(msg[pos + <span class="number">1</span>:pos + <span class="number">1</span> + msg[pos]].decode())</span><br><span class="line">        pos += <span class="number">1</span> + msg[pos]</span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;.&quot;</span>.join(labels), pos + <span class="number">1</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">lookup</span>(<span class="params">name, server=<span class="string">&quot;1.1.1.1&quot;</span></span>):</span><br><span class="line">    qname = <span class="string">b&quot;&quot;</span>.join(<span class="built_in">bytes</span>([<span class="built_in">len</span>(p)]) + p.encode() <span class="keyword">for</span> p <span class="keyword">in</span> name.split(<span class="string">&quot;.&quot;</span>)) + <span class="string">b&quot;\0&quot;</span></span><br><span class="line">    query = struct.pack(<span class="string">&quot;!HHHHHH&quot;</span>, random.getrandbits(<span class="number">16</span>), <span class="number">0x0100</span>, <span class="number">1</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>)  <span class="comment"># RD=1</span></span><br><span class="line">    <span class="keyword">with</span> socket.socket(socket.AF_INET, socket.SOCK_DGRAM) <span class="keyword">as</span> sock:</span><br><span class="line">        sock.settimeout(<span class="number">3</span>)</span><br><span class="line">        sock.sendto(query + qname + struct.pack(<span class="string">&quot;!HH&quot;</span>, <span class="number">1</span>, <span class="number">1</span>), (server, <span class="number">53</span>))  <span class="comment"># type A, class IN</span></span><br><span class="line">        msg = sock.recv(<span class="number">4096</span>)</span><br><span class="line">    flags, _, ancount, nscount = struct.unpack(<span class="string">&quot;!HHHH&quot;</span>, msg[<span class="number">2</span>:<span class="number">10</span>])</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;name&#125;</span>: <span class="subst">&#123;RCODES.get(flags &amp; <span class="number">0xF</span>, flags &amp; <span class="number">0xF</span>)&#125;</span>&quot;</span>)</span><br><span class="line">    pos = read_name(msg, <span class="number">12</span>)[<span class="number">1</span>] + <span class="number">4</span></span><br><span class="line">    <span class="keyword">for</span> _ <span class="keyword">in</span> <span class="built_in">range</span>(ancount + nscount):</span><br><span class="line">        owner, pos = read_name(msg, pos)</span><br><span class="line">        rtype, _, ttl, rdlen = struct.unpack(<span class="string">&quot;!HHIH&quot;</span>, msg[pos:pos + <span class="number">10</span>])</span><br><span class="line">        pos += <span class="number">10</span></span><br><span class="line">        <span class="keyword">if</span> rtype == <span class="number">1</span>:</span><br><span class="line">            data = socket.inet_ntoa(msg[pos:pos + <span class="number">4</span>])</span><br><span class="line">        <span class="keyword">else</span>:</span><br><span class="line">            data = read_name(msg, pos)[<span class="number">0</span>]</span><br><span class="line">        <span class="built_in">print</span>(<span class="string">f&quot;  <span class="subst">&#123;owner:&lt;<span class="number">32</span>&#125;</span> TTL <span class="subst">&#123;ttl:&gt;<span class="number">6</span>&#125;</span>  <span class="subst">&#123;TYPES.get(rtype, rtype):&lt;<span class="number">5</span>&#125;</span> <span class="subst">&#123;data&#125;</span>&quot;</span>)</span><br><span class="line">        pos += rdlen</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> name <span class="keyword">in</span> sys.argv[<span class="number">1</span>:] <span class="keyword">or</span> [<span class="string">&quot;www.python.org&quot;</span>, <span class="string">&quot;no-such-host.python.org&quot;</span>]:</span><br><span class="line">    lookup(name)</span><br></pre></td></tr></table></figure>
+
+<p>Output captured on 25 December 2026 (addresses and remaining TTLs will differ):</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">www.python.org: NOERROR</span><br><span class="line">  www.python.org                   TTL 604779  CNAME dualstack.python.map.fastly.net</span><br><span class="line">  dualstack.python.map.fastly.net  TTL     39  A     151.101.0.223</span><br><span class="line">  dualstack.python.map.fastly.net  TTL     39  A     151.101.64.223</span><br><span class="line">  dualstack.python.map.fastly.net  TTL     39  A     151.101.128.223</span><br><span class="line">  dualstack.python.map.fastly.net  TTL     39  A     151.101.192.223</span><br><span class="line">no-such-host.python.org: NXDOMAIN</span><br><span class="line">  python.org                       TTL    900  SOA   ns-2046.awsdns-63.co.uk</span><br></pre></td></tr></table></figure>
+
+<p>The first lookup has the same shape as our charity’s: a long-lived CNAME to a CDN name whose short-TTL <code>A</code> records let the CDN shift traffic quickly. The TTLs shown are what’s left in the resolver’s cache. The second lookup shows negative caching: <code>NXDOMAIN</code> plus the <code>SOA</code> record that limits how long the “no” is cached.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>You don’t choose whether to use DNS, but you do choose how to operate it. Reach for these checks when a name behaves differently for different clients:</p>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Old IP for some users</td>
+<td>Cached record, long TTL</td>
+<td>TTL on the old record</td>
+</tr>
+<tr>
+<td><code>NXDOMAIN</code> for a new name</td>
+<td>Negative cache</td>
+<td>SOA TTL and <code>MINIMUM</code></td>
+</tr>
+<tr>
+<td><code>SERVFAIL</code></td>
+<td>Broken delegation or DNSSEC failure</td>
+<td><code>dig +trace</code>, <code>dig +cd</code></td>
+</tr>
+<tr>
+<td>Works on one network only</td>
+<td>Split-horizon DNS or a different resolver</td>
+<td>Query several resolvers</td>
+</tr>
+<tr>
+<td>Short names fail in containers</td>
+<td>Search domains and <code>ndots</code></td>
+<td><code>/etc/resolv.conf</code></td>
+</tr>
+</tbody></table>
+<p>Pitfalls to avoid:</p>
+<ul>
+<li><strong>Changing a record with a one-day TTL</strong> and expecting instant cutover.</li>
+<li><strong>Putting a CNAME at the apex</strong> or next to other records.</li>
+<li><strong>Testing a name before creating it</strong>, which seeds negative caches.</li>
+<li><strong>Hard-coding resolved IPs</strong> in long-running clients that never re-resolve.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>DNS resolution is a walk down a delegation tree, done by a recursive resolver on behalf of a stub, with every answer cached for its TTL. Positive answers, negative answers and every CNAME link age independently.</p>
+<p>For the charity’s migration: lower the TTL a day ahead, create the CNAME before anyone probes it, keep the apex on an <code>A</code> or ALIAS record, and verify with <code>dig +trace</code> from more than one network.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/tcp-handshake/">TCP Handshake</a> · <a href="/handbook/concepts/tls-handshake/">TLS Handshake</a> · <a href="/handbook/cheat-sheets/networking/">Networking Cheat Sheet</a> · <a href="/handbook/best-practices/caching/">Caching Best Practices</a> · <a href="/handbook/cheat-sheets/system-design/">System Design Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc1034">RFC 1034: Domain Concepts</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc1035">RFC 1035: Implementation</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc2308">RFC 2308: Negative Caching</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9499">RFC 9499: DNS Terminology</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-DNS-Resolution"><span class="toc-text">What Is DNS Resolution?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Resolvers"><span class="toc-text">The Resolvers</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Servers"><span class="toc-text">The Servers</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Common-Record-Types"><span class="toc-text">Common Record Types</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Caching-and-TTL"><span class="toc-text">Caching and TTL</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Negative-Caching"><span class="toc-text">Negative Caching</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#CNAME-Chains"><span class="toc-text">CNAME Chains</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

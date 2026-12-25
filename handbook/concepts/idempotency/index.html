@@ -1,0 +1,216 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idempotency | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what makes an operation idempotent, how HTTP methods and idempotency keys let clients retry safely, and how to store keys correctly on the server.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Idempotency">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/idempotency/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what makes an operation idempotent, how HTTP methods and idempotency keys let clients retry safely, and how to store keys correctly on the server.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.413Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Idempotency</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>A donor taps <strong>Give $25</strong> in a charity app. The request reaches the server, the donation is recorded, and then the mobile connection drops before the response arrives. The app shows a timeout, so the donor taps again. Did they just give $50?</p>
+<p>Whether a retry is safe is the question idempotency answers. In this entry we’ll define it, look at which HTTP methods are idempotent by design, and build an idempotency-key layer for our running example: a donations API that a charity’s app calls to record gifts to its funds.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>An operation is idempotent when doing it twice has the same effect on the server as doing it once.</li>
+<li>In HTTP, <code>GET</code>, <code>HEAD</code>, <code>OPTIONS</code>, <code>TRACE</code>, <code>PUT</code> and <code>DELETE</code> are idempotent by definition; <code>POST</code> and <code>PATCH</code> aren’t.</li>
+<li>For non-idempotent operations, the client sends an idempotency key and the server stores the first result under that key, then replays it for retries.</li>
+<li>The server must reject a reused key with a different payload, and handle a retry that arrives while the first request is still running.</li>
+</ul>
+<h2 id="What-Is-Idempotency"><a href="#What-Is-Idempotency" class="headerlink" title="What Is Idempotency?"></a>What Is Idempotency?</h2><p>In mathematics, a function <em>f</em> is idempotent when applying it twice gives the same result as applying it once: <em>f(f(x)) &#x3D; f(x)</em>. Taking an absolute value or rounding a number are classic examples.</p>
+<p>In software, the definition shifts from return values to effects. <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2">RFC 9110</a> defines an HTTP method as idempotent if “the intended effect on the server of multiple identical requests with that method is the same as the effect for a single such request”. The responses may differ. Deleting a fund twice might return <code>204</code> and then <code>404</code>, but the fund is gone either way.</p>
+<p>Idempotency is not the same as safety. A <strong>safe</strong> method is read-only from the client’s point of view. Every safe method is idempotent, but not every idempotent method is safe:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Safe</th>
+<th>Idempotent</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET</code>, <code>HEAD</code>, <code>OPTIONS</code>, <code>TRACE</code></td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>PUT</code>, <code>DELETE</code></td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>POST</code>, <code>PATCH</code></td>
+<td>No</td>
+<td>No (unless the API makes them so)</td>
+</tr>
+</tbody></table>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Networks fail in the middle of requests. A client that times out can’t tell whether the server never got the request or processed it and lost the response. The only way to make progress is to retry, and retries are only safe if the operation is idempotent.</p>
+<p>Retries also happen without anyone tapping twice. HTTP clients, load balancers, service meshes and message brokers all retry on their own. If <code>POST /donations</code> isn’t idempotent, each of those layers can create a duplicate gift and a duplicate card charge.</p>
+<p>Idempotency moves the problem to the server, where it can be solved once, instead of asking every client to guess whether its last attempt worked.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A client sends the same donation request twice with one idempotency key, the API checks its key store, and only one donation is recorded.">
+  
+    <rect x="10" y="14" width="90" height="34" rx="7"/><rect x="115" y="14" width="90" height="34" rx="7"/><rect x="220" y="14" width="90" height="34" rx="7"/>
+    <rect x="220" y="102" width="90" height="34" rx="7"/>
+    <text x="55" y="36">App</text><text x="160" y="36">API</text><text x="265" y="36">Key store</text>
+    <text x="265" y="124">Donations</text>
+    <path d="M100 25h13l-5-4m5 4-5 4"/><path d="M100 39h13" stroke-dasharray="3 2"/><path d="M108 35l5 4-5 4"/>
+    <path d="M205 31h13l-5-4m5 4-5 4"/>
+    <path d="M160 48v71h58l-6-5m6 5-6 5"/>
+    <text x="55" y="74">key k-81 ×2</text>
+    <text x="55" y="96">same 201</text>
+    <text x="190" y="108">once</text>
+  
+</svg>
+
+      
+      <p>There are two ways to make an operation idempotent.</p>
+<h3 id="Natural-idempotency"><a href="#Natural-idempotency" class="headerlink" title="Natural idempotency"></a>Natural idempotency</h3><p>Design the operation so that repeating it can’t change the result. “Set the donor’s monthly gift to $25” is idempotent; “add $25 to the donor’s total” is not. <code>PUT /donors/d-381/monthly-gift</code> with the full new state is a natural fit. So is an upsert keyed by a client-chosen ID, such as <code>PUT /donations/&#123;uuid&#125;</code>.</p>
+<h3 id="Idempotency-keys"><a href="#Idempotency-keys" class="headerlink" title="Idempotency keys"></a>Idempotency keys</h3><p>When the operation must create something new, the client generates a unique key, usually a random UUID, and sends it with the request. An <a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">IETF draft</a> standardizes the header as <code>Idempotency-Key</code>, and APIs such as <a target="_blank" rel="noopener" href="https://docs.stripe.com/api/idempotent_requests">Stripe’s</a> already work this way.</p>
+<p>The diagram above shows the flow. The app sends the donation with key <code>k-81</code>, the API records the key, creates the donation, and saves the response under the key. When the retry arrives with the same key, the API finds the stored response and returns it without creating a second donation.</p>
+<p>The server side needs a few rules to be correct:</p>
+<ul>
+<li><strong>Claim the key atomically.</strong> Insert the key with a unique constraint <em>before</em> doing the work. Two concurrent retries must not both see “key not found”.</li>
+<li><strong>Store a fingerprint of the request.</strong> If the same key arrives with a different body, that’s a client bug. The IETF draft recommends <code>422 Unprocessable Content</code>.</li>
+<li><strong>Handle in-progress requests.</strong> If a retry arrives while the first request is still running, there’s no response to replay yet. The draft recommends <code>409 Conflict</code>, and the client retries later.</li>
+<li><strong>Store the outcome with the effect.</strong> Ideally, the key’s response and the donation are written in the same database transaction, so a crash can’t leave one without the other.</li>
+<li><strong>Expire keys deliberately.</strong> Stripe, for example, removes keys after they’re at least 24 hours old. Document your window so clients know how long retries are safe.</li>
+</ul>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This Python sketch implements the key store in memory with a lock standing in for a database unique constraint. Save it as <code>donations.py</code> and run <code>python donations.py</code> with Python 3.8 or later.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> hashlib</span><br><span class="line"><span class="keyword">import</span> json</span><br><span class="line"><span class="keyword">import</span> threading</span><br><span class="line"><span class="keyword">import</span> uuid</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">DonationAPI</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self</span>):</span><br><span class="line">        self.lock = threading.Lock()</span><br><span class="line">        self.keys = &#123;&#125;        <span class="comment"># idempotency key -&gt; stored record</span></span><br><span class="line">        self.donations = []</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">post_donation</span>(<span class="params">self, key, body</span>):</span><br><span class="line">        fingerprint = hashlib.sha256(</span><br><span class="line">            json.dumps(body, sort_keys=<span class="literal">True</span>).encode()</span><br><span class="line">        ).hexdigest()</span><br><span class="line"></span><br><span class="line">        <span class="keyword">with</span> self.lock:  <span class="comment"># in a database: a unique constraint on the key</span></span><br><span class="line">            record = self.keys.get(key)</span><br><span class="line">            <span class="keyword">if</span> record <span class="keyword">is</span> <span class="literal">None</span>:</span><br><span class="line">                self.keys[key] = &#123;<span class="string">&quot;fingerprint&quot;</span>: fingerprint, <span class="string">&quot;response&quot;</span>: <span class="literal">None</span>&#125;</span><br><span class="line">            <span class="keyword">elif</span> record[<span class="string">&quot;fingerprint&quot;</span>] != fingerprint:</span><br><span class="line">                <span class="keyword">return</span> <span class="number">422</span>, &#123;<span class="string">&quot;error&quot;</span>: <span class="string">&quot;key reused with a different body&quot;</span>&#125;</span><br><span class="line">            <span class="keyword">elif</span> record[<span class="string">&quot;response&quot;</span>] <span class="keyword">is</span> <span class="literal">None</span>:</span><br><span class="line">                <span class="keyword">return</span> <span class="number">409</span>, &#123;<span class="string">&quot;error&quot;</span>: <span class="string">&quot;original request still in progress&quot;</span>&#125;</span><br><span class="line">            <span class="keyword">else</span>:</span><br><span class="line">                <span class="keyword">return</span> record[<span class="string">&quot;response&quot;</span>]</span><br><span class="line"></span><br><span class="line">        donation = &#123;<span class="string">&quot;id&quot;</span>: <span class="string">f&quot;don_<span class="subst">&#123;<span class="built_in">len</span>(self.donations) + <span class="number">1</span>&#125;</span>&quot;</span>, **body&#125;</span><br><span class="line">        self.donations.append(donation)</span><br><span class="line">        response = (<span class="number">201</span>, donation)</span><br><span class="line"></span><br><span class="line">        <span class="keyword">with</span> self.lock:</span><br><span class="line">            self.keys[key][<span class="string">&quot;response&quot;</span>] = response</span><br><span class="line">        <span class="keyword">return</span> response</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">api = DonationAPI()</span><br><span class="line">key = <span class="built_in">str</span>(uuid.uuid4())</span><br><span class="line">body = &#123;<span class="string">&quot;donor&quot;</span>: <span class="string">&quot;d-381&quot;</span>, <span class="string">&quot;amount_cents&quot;</span>: <span class="number">2500</span>, <span class="string">&quot;fund&quot;</span>: <span class="string">&quot;river-cleanup&quot;</span>&#125;</span><br><span class="line"></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;first attempt:&quot;</span>, api.post_donation(key, body))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;retry:        &quot;</span>, api.post_donation(key, body))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;changed body: &quot;</span>, api.post_donation(key, &#123;**body, <span class="string">&quot;amount_cents&quot;</span>: <span class="number">5000</span>&#125;))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;new key:      &quot;</span>, api.post_donation(<span class="built_in">str</span>(uuid.uuid4()), body)[<span class="number">0</span>])</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;donations stored:&quot;</span>, <span class="built_in">len</span>(api.donations))</span><br></pre></td></tr></table></figure>
+
+<p>The output is:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">first attempt: (201, &#123;&#x27;id&#x27;: &#x27;don_1&#x27;, &#x27;donor&#x27;: &#x27;d-381&#x27;, &#x27;amount_cents&#x27;: 2500, &#x27;fund&#x27;: &#x27;river-cleanup&#x27;&#125;)</span><br><span class="line">retry:         (201, &#123;&#x27;id&#x27;: &#x27;don_1&#x27;, &#x27;donor&#x27;: &#x27;d-381&#x27;, &#x27;amount_cents&#x27;: 2500, &#x27;fund&#x27;: &#x27;river-cleanup&#x27;&#125;)</span><br><span class="line">changed body:  (422, &#123;&#x27;error&#x27;: &#x27;key reused with a different body&#x27;&#125;)</span><br><span class="line">new key:       201</span><br><span class="line">donations stored: 2</span><br></pre></td></tr></table></figure>
+
+<p>The retry returns the original donation <code>don_1</code> rather than creating a new one. Reusing the key with a $50 body is rejected. A new key is a new intent, so it creates a second donation, which is correct if the donor really meant to give twice.</p>
+<p>In a real service, <code>keys</code> is a table with the key as primary key, plus the fingerprint, status, response and creation time. You insert the row, create the donation and save the response in one transaction, and a scheduled job deletes rows past the expiry window.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Make every state-changing endpoint either naturally idempotent or key-protected if clients may retry it, which in practice means almost all of them.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Approach</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Replace a resource</td>
+<td><code>PUT</code> with the full state; naturally idempotent</td>
+</tr>
+<tr>
+<td>Delete a resource</td>
+<td><code>DELETE</code>; treat “already gone” as success</td>
+</tr>
+<tr>
+<td>Create with a client-chosen ID</td>
+<td><code>PUT /donations/&#123;uuid&#125;</code> or upsert on the ID</td>
+</tr>
+<tr>
+<td>Create with a server-generated ID</td>
+<td><code>POST</code> with <code>Idempotency-Key</code></td>
+</tr>
+<tr>
+<td>Charge a card or call another API</td>
+<td>Pass your own key downstream as well</td>
+</tr>
+</tbody></table>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Generating the key on each attempt.</strong> The key belongs to the user’s intent. Create it once when the donor taps <strong>Give</strong>, and reuse it for every retry of that tap.</li>
+<li><strong>Check-then-insert without a constraint.</strong> Two concurrent requests can both pass the check. Let the database enforce uniqueness.</li>
+<li><strong>Caching only successes.</strong> If you drop failed results, a retry can partially repeat work. Decide which outcomes are final and replay them.</li>
+<li><strong>Scoping keys globally.</strong> Scope keys per client or account so one caller can’t collide with, or probe, another’s keys.</li>
+<li><strong>Assuming idempotent means exactly once.</strong> Idempotency makes retries harmless; the request may still run more than once. See <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a>.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>An idempotent operation has the same effect whether it runs once or many times. HTTP builds this into <code>PUT</code>, <code>DELETE</code> and the safe methods. For everything else, an idempotency key lets the server recognize a retry and replay the first result.</p>
+<p>For our charity app, the donor’s second tap carries the same key, the API replays <code>don_1</code>, and the river-cleanup fund receives $25, not $50.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> · <a href="/handbook/concepts/distributed-transactions/">Distributed Transactions</a> · <a href="/handbook/best-practices/rest-api-design-guidelines/">REST API Design Guidelines</a> · <a href="/handbook/best-practices/resilience/">Resilience</a> · <a href="/handbook/concepts/circuit-breaker/">Circuit Breaker</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2">RFC 9110: HTTP Semantics, idempotent methods</a> · <a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">IETF draft: The Idempotency-Key HTTP Header Field</a> · <a target="_blank" rel="noopener" href="https://docs.stripe.com/api/idempotent_requests">Stripe API: Idempotent requests</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Idempotency"><span class="toc-text">What Is Idempotency?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Natural-idempotency"><span class="toc-text">Natural idempotency</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Idempotency-keys"><span class="toc-text">Idempotency keys</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn how OAuth 2.0 grants access to an API, how OpenID Connect adds sign-in on top, and which token a calendar app should send where.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/oauth2-vs-oidc-code-flow.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2026-12-06T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.414Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/oauth2-vs-oidc-code-flow.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>OAuth 2.0 vs OpenID Connect</h1>
     
-    <div class="meta">Identity &middot; Updated Dec 6, 2026</div>
+    <div class="meta">Identity &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>Let’s say you’ve added <strong>Sign in with Google</strong> to your web application. Now you’d like to display the user’s upcoming meetings on the home page as well.</p>
 <p>If you request access to Google Calendar along with the <code>openid</code> scope, you’ll notice two tokens in the token response: <code>id_token</code> and <code>access_token</code>. We already know who signed in. So why do we need another token to retrieve the meetings? Let’s see what OAuth 2.0 and OpenID Connect each do, and follow both tokens through a calendar app.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>OAuth 2.0 gives an application an access token to call an API on a user’s behalf; it’s about access, not identity.</li>
+<li>OpenID Connect adds an ID token so the application knows who signed in.</li>
+<li>One authorization code flow with PKCE can return both: keep the ID token in your app and send the access token to the API.</li>
+<li>Identify users by the validated <code>iss</code> and <code>sub</code>, not by email, and use <code>state</code>, <code>nonce</code> and PKCE.</li>
+<li>Machine-to-machine calls with no user need only OAuth 2.0, through the client credentials grant.</li>
+</ul>
 <h2 id="What-Are-OAuth-2-0-and-OpenID-Connect"><a href="#What-Are-OAuth-2-0-and-OpenID-Connect" class="headerlink" title="What Are OAuth 2.0 and OpenID Connect?"></a>What Are OAuth 2.0 and OpenID Connect?</h2><p><strong>OAuth 2.0</strong> is an authorization framework, published as <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6749">RFC 6749</a> in 2012. It lets a user grant an application limited access to a resource, such as their calendar, without giving the application their password. The result is an <em>access token</em> that the application presents to an API.</p>
 <p><strong>OpenID Connect (OIDC)</strong> is an identity layer built on top of OAuth 2.0, published by the OpenID Foundation in 2014. It uses the same flows, but when the application requests the <code>openid</code> scope, the provider also returns an <em>ID token</em>. That’s a signed <a href="/handbook/concepts/jwt/">JWT</a> that tells the application who the user is and how they signed in.</p>
 <table>
@@ -150,13 +157,13 @@
 <li><strong>Requesting broad scopes.</strong> Ask for <code>calendar.events.readonly</code> if you only display meetings. Users consent more readily to narrow scopes.</li>
 </ul>
 <p>If you’d like to host the sign-in service for your own web and mobile apps, here’s <a href="/2026/12/05/deploying-logto-server-on-aws/">how to deploy Logto on AWS</a>.</p>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>OAuth 2.0 gives an application an access token to call an API on a user’s behalf. OpenID Connect adds an ID token so the application knows who signed in. One authorization code flow with PKCE can return both.</p>
-<p>Keep the ID token in your app and send the access token to the API. Next time the calendar comes back empty after a successful sign-in, check the granted scopes before you check the tokens.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Next time the calendar comes back empty after a successful sign-in, check the granted scopes before you check the tokens.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/jwt/">JWT Explained</a> · <a href="/handbook/concepts/zero-trust/">Zero Trust</a> · <a href="/handbook/concepts/mcp-architecture/">MCP Architecture</a> · <a href="/handbook/cheat-sheets/security/">Security</a> · <a href="/handbook/best-practices/api-security/">API Security and Secure Coding</a></p>
 <p><a target="_blank" rel="noopener" href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6749">OAuth 2.0</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-OAuth-2-0-and-OpenID-Connect"><span class="toc-text">What Are OAuth 2.0 and OpenID Connect?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-OAuth-2-0-and-OpenID-Connect"><span class="toc-text">What Are OAuth 2.0 and OpenID Connect?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

@@ -1,0 +1,196 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Consistent Hashing | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn why modulo hashing reshuffles almost every key when a node joins, how a hash ring with virtual nodes moves only a small share, and when rendezvous hashing is a simpler alternative.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Consistent Hashing">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/consistent-hashing/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn why modulo hashing reshuffles almost every key when a node joins, how a hash ring with virtual nodes moves only a small share, and when rendezvous hashing is a simpler alternative.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Consistent Hashing</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Your URL shortener caches the target of each short link across four cache servers. Traffic grows, you add a fifth server, and the database load spikes: almost every lookup is suddenly a cache miss.</p>
+<p>The cache wasn’t wiped. The keys simply moved, because the formula that picked a server for each key changed for most keys. <strong>Consistent hashing</strong> is the technique that stops that from happening. Let’s see how it works and measure the difference with a short script.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><code>hash(key) % N</code> remaps most keys whenever <code>N</code> changes; with 4 to 5 nodes, roughly 80% move.</li>
+<li>Consistent hashing places nodes and keys on the same ring; a key belongs to the first node clockwise from it.</li>
+<li>Adding or removing a node moves only the keys in its neighboring range, about <code>1/N</code> of the total.</li>
+<li>Virtual nodes spread each server over many ring points for even load; replicas go to the next distinct nodes along the ring.</li>
+<li>Rendezvous (highest random weight) hashing achieves the same goal without a ring.</li>
+</ul>
+<h2 id="What-Is-Consistent-Hashing"><a href="#What-Is-Consistent-Hashing" class="headerlink" title="What Is Consistent Hashing?"></a>What Is Consistent Hashing?</h2><p>Consistent hashing is a way to assign keys to a changing set of nodes so that when a node joins or leaves, only the keys that must move do move. <a target="_blank" rel="noopener" href="https://doi.org/10.1145/258533.258660">Karger et al.</a> introduced it in 1997 to distribute web caches. <a target="_blank" rel="noopener" href="https://doi.org/10.1145/1294261.1294281">Amazon’s Dynamo paper</a> later made it the standard partitioning scheme for leaderless key-value stores, and Cassandra and Riak followed.</p>
+<p>The problem it solves is simple. The naive placement <code>server = hash(key) % N</code> is perfectly balanced, but <code>N</code> appears in every key’s calculation. Change <code>N</code> and nearly every key gets a new answer.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Clusters change size all the time: autoscaling, maintenance, a crashed node. With modulo placement, each change costs you:</p>
+<ul>
+<li><strong>Caches</strong>: a mass miss storm that hits the backing database exactly when you’re adding capacity.</li>
+<li><strong>Data stores</strong>: rebalancing that copies most of the dataset across the network instead of a slice of it.</li>
+<li><strong>Sticky routing</strong>: clients, sessions or tenants pinned to a node all get reassigned.</li>
+</ul>
+<p>Consistent hashing bounds the damage. When the fifth cache joins, it should take about a fifth of the keys, and those keys should come from the existing caches, not be shuffled among them.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Four cache nodes sit on a hash ring, a key walks clockwise to the next node, and a new node 5 takes over only the keys just before it.">
+  
+    <circle cx="100" cy="75" r="55"/>
+    <circle cx="100" cy="20" r="11"/><circle cx="155" cy="75" r="11"/><circle cx="100" cy="130" r="11"/><circle cx="45" cy="75" r="11"/>
+    <circle cx="139" cy="36" r="11" stroke-dasharray="3 3"/>
+    <text x="100" y="25">1</text><text x="155" y="80">2</text><text x="100" y="135">3</text><text x="45" y="80">4</text><text x="139" y="41">5</text>
+    <rect x="116" y="20" width="8" height="8" rx="2"/>
+    <path d="M129.8 13.9A68 68 0 0 1 143.7 22.9l-2.1-5.6m2.1 5.6-5.9-1"/>
+    <rect x="190" y="30" width="8" height="8" rx="2"/><text x="258" y="39">= short link</text>
+    <text x="250" y="68">walks clockwise</text>
+    <text x="250" y="108">node 5 joins:</text><text x="250" y="128">~1/5 keys move</text>
+  
+</svg>
+
+      
+      <h3 id="The-ring"><a href="#The-ring" class="headerlink" title="The ring"></a>The ring</h3><p>Hash every node name onto a large circular space, for example <code>0</code> to <code>2^128 - 1</code> with MD5, and wrap the end back to the start. Hash each key onto the same circle. A key belongs to the first node you meet walking clockwise from the key’s position.</p>
+<p>The diagram above shows our four caches as points on the ring and a cached key walking clockwise to its owner. When cache 5 joins, it lands between two existing nodes and takes over only the keys in the arc just before it. Every other key keeps its owner. Removing a node works the same way in reverse: its arc goes to the next node clockwise.</p>
+<h3 id="Virtual-nodes"><a href="#Virtual-nodes" class="headerlink" title="Virtual nodes"></a>Virtual nodes</h3><p>With one point per server, arcs are uneven by chance and one server can own a much larger share. When a node leaves, its whole arc lands on a single neighbor. The fix is <strong>virtual nodes</strong>: each server is hashed onto the ring many times (<code>cache-1#0</code>, <code>cache-1#1</code>, …). Its load becomes the sum of many small arcs, which evens out, and a departing node’s keys spread over many neighbors. You can also give bigger machines more virtual nodes.</p>
+<h3 id="Replication"><a href="#Replication" class="headerlink" title="Replication"></a>Replication</h3><p>To store <code>R</code> copies, walk clockwise from the key and take the first <code>R</code> <em>distinct physical</em> nodes, skipping extra virtual nodes of a server you’ve already chosen. Dynamo calls this list the preference list. It’s also why replication and partitioning in these systems are tightly linked; see <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a>.</p>
+<h3 id="Rendezvous-hashing"><a href="#Rendezvous-hashing" class="headerlink" title="Rendezvous hashing"></a>Rendezvous hashing</h3><p><a target="_blank" rel="noopener" href="https://doi.org/10.1109/90.663936">Rendezvous or highest-random-weight hashing</a>, from Thaler and Ravishankar, skips the ring. For each key, compute <code>hash(key, node)</code> for every node and pick the node with the highest score. When a node joins, it wins only the keys where it scores highest, again about <code>1/N</code>. Lookups cost <code>O(N)</code> per key instead of a binary search, which is fine for tens of nodes, and there are no virtual nodes to tune.</p>
+<table>
+<thead>
+<tr>
+<th>Scheme</th>
+<th>Keys moved on resize</th>
+<th>Lookup cost</th>
+<th>Balance</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Modulo</td>
+<td>Most keys</td>
+<td><code>O(1)</code></td>
+<td>Even</td>
+</tr>
+<tr>
+<td>Ring with virtual nodes</td>
+<td>About <code>1/N</code></td>
+<td><code>O(log V)</code> binary search</td>
+<td>Even with enough virtual nodes</td>
+</tr>
+<tr>
+<td>Rendezvous</td>
+<td>About <code>1/N</code></td>
+<td><code>O(N)</code></td>
+<td>Even</td>
+</tr>
+</tbody></table>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This Python script places 10,000 short-link keys on four caches, adds a fifth, and counts how many keys change owner with each scheme. It uses MD5 only as a stable, well-distributed hash, not for security. Save it as <code>hashring.py</code> and run <code>python hashring.py</code> with Python 3.8 or later.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> bisect</span><br><span class="line"><span class="keyword">import</span> hashlib</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">h</span>(<span class="params">value</span>):</span><br><span class="line">    <span class="keyword">return</span> <span class="built_in">int</span>(hashlib.md5(value.encode()).hexdigest(), <span class="number">16</span>)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">modulo_owner</span>(<span class="params">key, nodes</span>):</span><br><span class="line">    <span class="keyword">return</span> nodes[h(key) % <span class="built_in">len</span>(nodes)]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">HashRing</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self, nodes, vnodes=<span class="number">100</span></span>):</span><br><span class="line">        self.points = <span class="built_in">sorted</span>(</span><br><span class="line">            (h(<span class="string">f&quot;<span class="subst">&#123;node&#125;</span>#<span class="subst">&#123;i&#125;</span>&quot;</span>), node) <span class="keyword">for</span> node <span class="keyword">in</span> nodes <span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(vnodes))</span><br><span class="line">        self.hashes = [point <span class="keyword">for</span> point, _ <span class="keyword">in</span> self.points]</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">owner</span>(<span class="params">self, key</span>):</span><br><span class="line">        index = bisect.bisect(self.hashes, h(key)) % <span class="built_in">len</span>(self.points)</span><br><span class="line">        <span class="keyword">return</span> self.points[index][<span class="number">1</span>]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">keys = [<span class="string">f&quot;short:<span class="subst">&#123;i:05d&#125;</span>&quot;</span> <span class="keyword">for</span> i <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">10_000</span>)]</span><br><span class="line">before = [<span class="string">&quot;cache-1&quot;</span>, <span class="string">&quot;cache-2&quot;</span>, <span class="string">&quot;cache-3&quot;</span>, <span class="string">&quot;cache-4&quot;</span>]</span><br><span class="line">after = before + [<span class="string">&quot;cache-5&quot;</span>]</span><br><span class="line"></span><br><span class="line">moved = <span class="built_in">sum</span>(modulo_owner(k, before) != modulo_owner(k, after) <span class="keyword">for</span> k <span class="keyword">in</span> keys)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">f&quot;Modulo: <span class="subst">&#123;moved&#125;</span> of <span class="subst">&#123;<span class="built_in">len</span>(keys)&#125;</span> keys moved (<span class="subst">&#123;moved / <span class="built_in">len</span>(keys):<span class="number">.0</span>%&#125;</span>)&quot;</span>)</span><br><span class="line"></span><br><span class="line">old_ring, new_ring = HashRing(before), HashRing(after)</span><br><span class="line">moved = <span class="built_in">sum</span>(old_ring.owner(k) != new_ring.owner(k) <span class="keyword">for</span> k <span class="keyword">in</span> keys)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">f&quot;Ring:   <span class="subst">&#123;moved&#125;</span> of <span class="subst">&#123;<span class="built_in">len</span>(keys)&#125;</span> keys moved (<span class="subst">&#123;moved / <span class="built_in">len</span>(keys):<span class="number">.0</span>%&#125;</span>)&quot;</span>)</span><br><span class="line"></span><br><span class="line">landed = &#123;new_ring.owner(k) <span class="keyword">for</span> k <span class="keyword">in</span> keys <span class="keyword">if</span> old_ring.owner(k) != new_ring.owner(k)&#125;</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Moved keys now live on:&quot;</span>, <span class="built_in">sorted</span>(landed))</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">Modulo: 8006 of 10000 keys moved (80%)</span><br><span class="line">Ring:   2066 of 10000 keys moved (21%)</span><br><span class="line">Moved keys now live on: [&#x27;cache-5&#x27;]</span><br></pre></td></tr></table></figure>
+
+<p>Modulo moved 80% of the keys, matching the theory: a key keeps its server only when <code>hash % 4</code> and <code>hash % 5</code> agree, which happens for 1 in 5 keys. The ring moved about a fifth, close to the ideal 20%, and every moved key went to the new cache. No key was shuffled between the old caches, so their hit rates stay intact.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Consistent hashing fits when:</p>
+<ul>
+<li>Clients or a proxy route keys to a set of cache or storage nodes that grows and shrinks, as with Memcached client libraries that use the ketama scheme; see <a href="/handbook/comparisons/redis-vs-memcached/">Redis vs Memcached</a>.</li>
+<li>You build a Dynamo-style store that needs replicas placed without a central directory.</li>
+<li>A load balancer must keep the same user or tenant on the same backend most of the time.</li>
+</ul>
+<p>It’s less useful when:</p>
+<ul>
+<li><strong>The node count never changes.</strong> Modulo or a fixed slot table is simpler.</li>
+<li><strong>You need range scans.</strong> Hashing scatters adjacent keys. Range partitioning keeps them together.</li>
+<li><strong>A central coordinator already exists.</strong> Redis Cluster, for example, uses 16,384 fixed hash slots assigned explicitly to nodes, which gives similar movement with simpler reasoning.</li>
+</ul>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Too few virtual nodes.</strong> With one point per node, the load spread can be badly uneven. Measure the distribution with your real node count.</li>
+<li><strong>Hot keys.</strong> Consistent hashing balances key counts, not traffic. One viral short link still lands on one node; add local caching or key splitting.</li>
+<li><strong>Different hash functions or node names across clients.</strong> Every client must build an identical ring, or they disagree about owners.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Modulo hashing ties every key to the node count, so resizing reshuffles nearly everything. A hash ring ties each key to its neighboring node instead, so adding a node moves only about <code>1/N</code> of the keys, and virtual nodes keep the load even.</p>
+<p>For our URL shortener, adding a fifth cache now costs a fifth of the cache rather than most of it. If you’d rather avoid ring maintenance with a small cluster, rendezvous hashing gives the same property with less code.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/comparisons/redis-vs-memcached/">Redis vs Memcached</a> · <a href="/handbook/best-practices/caching/">Caching Best Practices</a> · <a href="/handbook/concepts/consistency-models/">Consistency Models</a> · <a href="/handbook/cheat-sheets/system-design/">System Design Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://doi.org/10.1145/258533.258660">Karger et al.: Consistent Hashing and Random Trees</a> · <a target="_blank" rel="noopener" href="https://doi.org/10.1145/1294261.1294281">DeCandia et al.: Dynamo</a> · <a target="_blank" rel="noopener" href="https://doi.org/10.1109/90.663936">Thaler and Ravishankar: Using Name-Based Mappings to Increase Hit Rates</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis Cluster Specification</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Consistent-Hashing"><span class="toc-text">What Is Consistent Hashing?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-ring"><span class="toc-text">The ring</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Virtual-nodes"><span class="toc-text">Virtual nodes</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Replication"><span class="toc-text">Replication</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Rendezvous-hashing"><span class="toc-text">Rendezvous hashing</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

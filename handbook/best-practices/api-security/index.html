@@ -1,0 +1,212 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Security and Secure Coding | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight secure-coding practices for web APIs, covering object-level authorization, input validation, injection, mass assignment, secrets, password and token handling, rate limiting and safe error handli">
+<meta property="og:type" content="website">
+<meta property="og:title" content="API Security and Secure Coding">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/api-security/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight secure-coding practices for web APIs, covering object-level authorization, input validation, injection, mass assignment, secrets, password and token handling, rate limiting and safe error handli">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>API Security and Secure Coding</h1>
+    
+    <div class="meta">Security &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>Secure coding means writing software so that a caller who sends unexpected, malicious or simply wrong input can’t read or change what they shouldn’t. Most API breaches don’t need clever exploits. They come from a missing ownership check, a query built from a string or a field the client was never meant to set. This guide covers the habits that close those gaps in everyday code, in the order a request meets them.</p>
+<p>Our example is an online learning platform. Students enrol in courses, instructors publish lessons and grade assignments, and administrators manage payouts. Each request carries an OAuth access token.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Authorize every object, not just the endpoint</td>
+<td>Check that this caller may act on this record.</td>
+<td>A valid token isn’t permission for every ID.</td>
+</tr>
+<tr>
+<td>2. Validate input against an allowlist</td>
+<td>Types, lengths, formats and ranges at the boundary.</td>
+<td>Unexpected input is where most attacks start.</td>
+</tr>
+<tr>
+<td>3. Keep data out of the code path</td>
+<td>Parameterized queries and safe APIs.</td>
+<td>Concatenated strings turn data into commands.</td>
+</tr>
+<tr>
+<td>4. Bind only the fields a caller may set</td>
+<td>Explicit request DTOs.</td>
+<td>Mass assignment lets clients set <code>role</code> or <code>price</code>.</td>
+</tr>
+<tr>
+<td>5. Keep secrets out of code and logs</td>
+<td>Secrets manager, short-lived credentials.</td>
+<td>Leaked keys are used within minutes.</td>
+</tr>
+<tr>
+<td>6. Handle passwords and tokens correctly</td>
+<td>Slow hashes; validate every token claim.</td>
+<td>Weak hashing and lax validation hand out accounts.</td>
+</tr>
+<tr>
+<td>7. Limit what each caller can consume</td>
+<td>Rate limits, page caps, size and time limits.</td>
+<td>Unbounded requests become denial of service and scraping.</td>
+</tr>
+<tr>
+<td>8. Fail closed and say little</td>
+<td>Deny on error; generic messages; details in logs.</td>
+<td>Errors leak internals and open fail-open paths.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Authorize-Every-Object-Not-Just-the-Endpoint"><a href="#1-Authorize-Every-Object-Not-Just-the-Endpoint" class="headerlink" title="1. Authorize Every Object, Not Just the Endpoint"></a>1. Authorize Every Object, Not Just the Endpoint</h2><p>Authentication tells you who is calling. It doesn’t tell you whether they may see submission <code>s-9142</code>. Broken object level authorization is first on the <a target="_blank" rel="noopener" href="https://owasp.org/API-Security/editions/2023/en/0x11-t10/">OWASP API Security Top 10</a> because it’s so easy to forget.</p>
+<p>✅ <strong>Good:</strong> load the record, then check the relationship before returning it.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">get_submission</span>(<span class="params">caller, submission_id</span>):</span><br><span class="line">    submission = repo.find_submission(submission_id)</span><br><span class="line">    allowed = submission <span class="keyword">and</span> (</span><br><span class="line">        submission.student_id == caller.user_id</span><br><span class="line">        <span class="keyword">or</span> submission.course_id <span class="keyword">in</span> caller.instructor_course_ids</span><br><span class="line">    )</span><br><span class="line">    <span class="keyword">if</span> <span class="keyword">not</span> allowed:</span><br><span class="line">        <span class="keyword">raise</span> NotFound()</span><br><span class="line">    <span class="keyword">return</span> submission</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>GET /submissions/&#123;id&#125;</code> that only checks the token is valid. A student changes the ID in the URL and reads a classmate’s essay.</p>
+<p>Returning <code>404</code> instead of <code>403</code> stops callers from discovering which IDs exist. Put the check in one shared function or policy layer, and write a test where student A requests student B’s submission.</p>
+<h2 id="2-Validate-Input-Against-an-Allowlist"><a href="#2-Validate-Input-Against-an-Allowlist" class="headerlink" title="2. Validate Input Against an Allowlist"></a>2. Validate Input Against an Allowlist</h2><p>Decide what valid input looks like and reject everything else, as early as possible. Describing what’s allowed is far more reliable than trying to list everything that’s dangerous.</p>
+<p>✅ <strong>Good:</strong> a schema for the enrolment request: <code>course_id</code> matches <code>^crs-[0-9]&#123;6&#125;$</code>, <code>coupon</code> is at most 20 characters, <code>seats</code> is an integer from 1 to 50. Reject unknown fields and oversized bodies before your handler runs.</p>
+<p>❌ <strong>Bad:</strong> stripping <code>&lt;script&gt;</code> from strings and passing the rest through. Attackers have endless encodings; your blocklist has a few.</p>
+<p>Validation is about shape. It doesn’t make text safe for every destination, which is why the next rule still applies. See the <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html">OWASP Input Validation Cheat Sheet</a>.</p>
+<h2 id="3-Keep-Data-Out-of-the-Code-Path"><a href="#3-Keep-Data-Out-of-the-Code-Path" class="headerlink" title="3. Keep Data Out of the Code Path"></a>3. Keep Data Out of the Code Path</h2><p>Injection happens when input is pasted into something that gets interpreted: SQL, a shell command, HTML, an LDAP filter or a template. Use APIs that keep data and code separate.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">cursor.execute(</span><br><span class="line">    <span class="string">&quot;SELECT id, title FROM lesson WHERE course_id = %s AND title ILIKE %s&quot;</span>,</span><br><span class="line">    (course_id, <span class="string">f&quot;%<span class="subst">&#123;search&#125;</span>%&quot;</span>),</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">cursor.execute(<span class="string">f&quot;SELECT id, title FROM lesson WHERE title ILIKE &#x27;%<span class="subst">&#123;search&#125;</span>%&#x27;&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>A search for <code>&#39; OR &#39;1&#39;=&#39;1</code> returns every lesson, including unpublished ones. The same idea applies elsewhere: pass arguments as a list to <code>subprocess.run()</code> instead of building a shell string, and let your template engine encode HTML output for its context.</p>
+<h2 id="4-Bind-Only-the-Fields-a-Caller-May-Set"><a href="#4-Bind-Only-the-Fields-a-Caller-May-Set" class="headerlink" title="4. Bind Only the Fields a Caller May Set"></a>4. Bind Only the Fields a Caller May Set</h2><p>Frameworks can copy a JSON body straight onto a database entity. That’s convenient until a student sends a field you didn’t expect.</p>
+<p>✅ <strong>Good:</strong> a request type that lists exactly what a student may change:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">class</span> <span class="title class_">UpdateProfileRequest</span>(<span class="title class_ inherited__">BaseModel</span>):</span><br><span class="line">    model_config = ConfigDict(extra=<span class="string">&quot;forbid&quot;</span>)</span><br><span class="line">    display_name: constr(max_length=<span class="number">60</span>)</span><br><span class="line">    timezone: <span class="built_in">str</span></span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>user.update(**request.json())</code>. A request with <code>&quot;role&quot;: &quot;instructor&quot;</code> or <code>&quot;payout_account&quot;: &quot;...&quot;</code> silently succeeds.</p>
+<p>OWASP calls this broken object property level authorization. It applies to responses too: return a response type that omits fields such as <code>password_hash</code> and <code>payout_account</code>, rather than serializing the whole entity.</p>
+<h2 id="5-Keep-Secrets-Out-of-Code-and-Logs"><a href="#5-Keep-Secrets-Out-of-Code-and-Logs" class="headerlink" title="5. Keep Secrets Out of Code and Logs"></a>5. Keep Secrets Out of Code and Logs</h2><p>Credentials committed to a repository are found by automated scanners within minutes of a push to a public repo, and they stay in Git history after you delete them.</p>
+<p>✅ <strong>Good:</strong> the payment provider key lives in a secrets manager, is read at startup, and is rotated on a schedule. Where possible, use workload identity (an IAM role or managed identity) instead of a long-lived key. Secret scanning runs on every push.</p>
+<p>❌ <strong>Bad</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">STRIPE_KEY = <span class="string">&quot;sk_live_...&quot;</span></span><br><span class="line">log.info(<span class="string">&quot;payout request %s&quot;</span>, request.headers)</span><br></pre></td></tr></table></figure>
+
+<p>The first line ships the key to everyone with repository access. The second writes the caller’s <code>Authorization</code> header into your logs. If a secret leaks, rotate it first and clean up history second.</p>
+<h2 id="6-Handle-Passwords-and-Tokens-Correctly"><a href="#6-Handle-Passwords-and-Tokens-Correctly" class="headerlink" title="6. Handle Passwords and Tokens Correctly"></a>6. Handle Passwords and Tokens Correctly</h2><p>Use proven libraries for authentication and configure them strictly. Most failures are in the settings, not the cryptography.</p>
+<p>✅ <strong>Good:</strong> store passwords with Argon2id, scrypt or bcrypt through a maintained library, as the <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">OWASP Password Storage Cheat Sheet</a> recommends. When validating a JWT access token, pin the algorithm and check the signature, issuer, audience and expiry:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">claims = jwt.decode(</span><br><span class="line">    token, key=jwks_key, algorithms=[<span class="string">&quot;RS256&quot;</span>],</span><br><span class="line">    audience=<span class="string">&quot;https://api.learn.example&quot;</span>, issuer=<span class="string">&quot;https://auth.learn.example/&quot;</span>,</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> SHA-256 password hashes, accepting whatever <code>alg</code> the token header names, or accepting an ID token as an API access token.</p>
+<p>Keep access tokens short-lived and prefer <code>HttpOnly</code>, <code>Secure</code> cookies or a backend-for-frontend over <code>localStorage</code> in browsers. See <a href="/handbook/concepts/jwt/">JWT Explained</a> and <a href="/handbook/concepts/oauth2-vs-oidc/">OAuth 2.0 vs OpenID Connect</a>.</p>
+<h2 id="7-Limit-What-Each-Caller-Can-Consume"><a href="#7-Limit-What-Each-Caller-Can-Consume" class="headerlink" title="7. Limit What Each Caller Can Consume"></a>7. Limit What Each Caller Can Consume</h2><p>Every endpoint that does work on request can be called a million times. Without limits, a scraper downloads your whole catalogue and a buggy client takes the API down.</p>
+<p>✅ <strong>Good:</strong> rate limits per token and per IP, with stricter limits on login, password reset and coupon redemption; a maximum page size; request body size limits; timeouts on every downstream call. Return <code>429 Too Many Requests</code> with <code>Retry-After</code>.</p>
+<p>❌ <strong>Bad:</strong> <code>GET /lessons?limit=1000000</code>, or a coupon endpoint that lets a script try every six-character code.</p>
+<p>Think about business abuse as well as load: buying all the seats in a free course or repeatedly triggering expensive video transcodes.</p>
+<h2 id="8-Fail-Closed-and-Say-Little"><a href="#8-Fail-Closed-and-Say-Little" class="headerlink" title="8. Fail Closed and Say Little"></a>8. Fail Closed and Say Little</h2><p>When something unexpected happens, the safe default is to deny. Error messages should help the legitimate user without giving an attacker a map.</p>
+<p>✅ <strong>Good:</strong> if the policy service is unreachable, the authorization check returns “deny”. The client gets a generic problem response with a correlation ID; the stack trace goes to your logs.</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;https://learn.example/problems/internal&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;title&quot;</span><span class="punctuation">:</span> <span class="string">&quot;Something went wrong&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;status&quot;</span><span class="punctuation">:</span> <span class="number">500</span><span class="punctuation">,</span> <span class="attr">&quot;instance&quot;</span><span class="punctuation">:</span> <span class="string">&quot;req-7f3a&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>catch (Exception e) &#123; return true; &#125;</code> around an authorization check, or a login form that says “no account with that email” for one input and “wrong password” for another.</p>
+<p>Different messages for unknown users and wrong passwords let anyone check who has an account. Mishandling exceptional conditions is new to the <a target="_blank" rel="noopener" href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a> for exactly these reasons.</p>
+<p>Try it on your own API: log in as a student and replay an instructor’s request with your token. Every attempt should return <code>404</code> or <code>403</code>, and your security logs should show it. The <a href="/handbook/cheat-sheets/security/">Security cheat sheet</a> summarizes the attacks behind these rules, and the <a href="/handbook/best-practices/rest-api-design-guidelines/">REST API Design Guidelines</a> cover the rest of the contract.</p>
+<p><a target="_blank" rel="noopener" href="https://owasp.org/API-Security/editions/2023/en/0x11-t10/">OWASP API Security Top 10</a> · <a target="_blank" rel="noopener" href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a> · <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/">OWASP Cheat Sheet Series</a> · <a target="_blank" rel="noopener" href="https://owasp.org/www-project-application-security-verification-standard/">OWASP ASVS</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Check object-level authorization on every request and test cross-user access.</li>
+<li>Validate request bodies against a strict schema and reject unknown fields.</li>
+<li>Use parameterized queries and argument lists, never string-built commands.</li>
+<li>Bind requests and responses to explicit types with only the allowed fields.</li>
+<li>Store secrets in a secrets manager, scan for leaks and rotate on exposure.</li>
+<li>Hash passwords with Argon2id, scrypt or bcrypt, and validate every token claim.</li>
+<li>Apply rate limits, page caps, size limits and timeouts to every endpoint.</li>
+<li>Deny by default on errors and return generic messages with a correlation ID.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Authorize-Every-Object-Not-Just-the-Endpoint"><span class="toc-text">1. Authorize Every Object, Not Just the Endpoint</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Validate-Input-Against-an-Allowlist"><span class="toc-text">2. Validate Input Against an Allowlist</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Keep-Data-Out-of-the-Code-Path"><span class="toc-text">3. Keep Data Out of the Code Path</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Bind-Only-the-Fields-a-Caller-May-Set"><span class="toc-text">4. Bind Only the Fields a Caller May Set</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Keep-Secrets-Out-of-Code-and-Logs"><span class="toc-text">5. Keep Secrets Out of Code and Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Handle-Passwords-and-Tokens-Correctly"><span class="toc-text">6. Handle Passwords and Tokens Correctly</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Limit-What-Each-Caller-Can-Consume"><span class="toc-text">7. Limit What Each Caller Can Consume</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Fail-Closed-and-Say-Little"><span class="toc-text">8. Fail Closed and Say Little</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

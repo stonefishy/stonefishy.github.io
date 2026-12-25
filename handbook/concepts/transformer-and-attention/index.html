@@ -1,0 +1,190 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transformer and Attention | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how tokens, embeddings and self-attention let a Transformer predict the next token, and why the KV cache and long context windows cost memory and compute.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Transformer and Attention">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/transformer-and-attention/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how tokens, embeddings and self-attention let a Transformer predict the next token, and why the KV cache and long context windows cost memory and compute.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.415Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Transformer and Attention</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Your code assistant sees <code>price = qty *</code> and suggests <code>unit_price</code>. How did it know that the next token should relate to prices and quantities, rather than to whatever happened to be the last word typed?</p>
+<p>The answer is <strong>attention</strong>, the mechanism at the heart of the Transformer architecture behind today’s large language models (LLMs). In this entry we’ll follow that small code-completion example from tokens to a prediction, compute attention by hand, and see why longer context windows cost more.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>An LLM splits text into <strong>tokens</strong>, turns each token into a vector (an <strong>embedding</strong>) and predicts the <strong>next token</strong> one step at a time.</li>
+<li><strong>Self-attention</strong> lets every token build its representation from a weighted mix of other tokens, using <strong>queries, keys and values</strong> and a softmax.</li>
+<li><strong>Multi-head attention</strong> runs several attention computations in parallel so the model can track different relationships at once.</li>
+<li>Attention ignores order by itself, so models add <strong>positional information</strong>.</li>
+<li>Decoder-only LLMs cache keys and values (the <strong>KV cache</strong>); attention compute grows with the square of the sequence length and cache memory grows linearly with it.</li>
+</ul>
+<h2 id="What-Is-a-Transformer"><a href="#What-Is-a-Transformer" class="headerlink" title="What Is a Transformer?"></a>What Is a Transformer?</h2><p>A Transformer is a neural network architecture that processes a sequence with <strong>attention</strong> layers instead of recurrence or convolution. It was introduced by Vaswani et al. in the 2017 paper <a target="_blank" rel="noopener" href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>, originally as an encoder–decoder model for machine translation.</p>
+<p>Attention is the operation that lets one position in a sequence look at other positions and decide how much each one matters. The problem it solved was long-range dependencies: recurrent networks pass information step by step, which is slow to train and tends to lose early context. Attention connects any two positions directly, and all positions can be computed in parallel during training.</p>
+<p>Most chat and code models today are <strong>decoder-only</strong> Transformers, a design used by the GPT series, including <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2005.14165">GPT-3</a>. They keep the attention and feed-forward blocks but drop the separate encoder.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>To predict the next token well, a model needs to know which earlier tokens are relevant right now. In <code>price = qty *</code>, the <code>*</code> should pay attention to <code>price</code> and <code>qty</code>; the <code>=</code> matters much less. In a 2,000-line file, the relevant definition might be far above the cursor.</p>
+<p>Attention gives the model a learned, content-based way to pick that context for every token. It’s also why prompts and retrieved documents work at all: anything you put in the context window can be attended to when the model generates its answer.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="In the code line price = qty *, the token * attends most strongly to price and qty and only weakly to the other tokens.">
+  
+    <rect x="10" y="104" width="62" height="32" rx="7"/><rect x="88" y="104" width="62" height="32" rx="7"/>
+    <rect x="166" y="104" width="62" height="32" rx="7"/><rect x="244" y="104" width="62" height="32" rx="7"/>
+    <text x="41" y="125">price</text><text x="119" y="125">=</text><text x="197" y="125">qty</text><text x="275" y="125">*</text>
+    <path d="M275 104C260 34 60 34 41 104l-1-8m1 8 5-6"/><text x="160" y="44">0.56</text>
+    <path d="M275 104C265 69 207 69 197 104l-1-8m1 8 5-6"/><text x="236" y="96">0.33</text>
+    <text x="80" y="20">causal attention</text>
+  
+</svg>
+
+      
+      <h3 id="Tokens-and-embeddings"><a href="#Tokens-and-embeddings" class="headerlink" title="Tokens and embeddings"></a>Tokens and embeddings</h3><p>A tokenizer splits text into tokens, usually sub-word pieces. Our line might become <code>price</code>, <code> =</code>, <code> qty</code>, <code> *</code> (exact splits depend on the tokenizer). Each token ID is looked up in an embedding table, giving a vector of a few hundred to several thousand numbers. See <a href="/handbook/concepts/embeddings/">Embeddings</a> for more on what those vectors capture.</p>
+<h3 id="Queries-keys-and-values"><a href="#Queries-keys-and-values" class="headerlink" title="Queries, keys and values"></a>Queries, keys and values</h3><p>In each attention layer, every token’s vector is multiplied by three learned matrices to produce:</p>
+<ul>
+<li>a <strong>query</strong>: what this token is looking for,</li>
+<li>a <strong>key</strong>: what this token offers to others,</li>
+<li>a <strong>value</strong>: the information it passes on if selected.</li>
+</ul>
+<p>For a token, the model computes the dot product of its query with every key, scales by the square root of the key dimension, applies softmax to turn the scores into weights that sum to 1, and takes the weighted sum of the values:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">Attention(Q, K, V) = softmax(Q · Kᵀ / √d_k) · V</span><br></pre></td></tr></table></figure>
+
+<p>The diagram above shows the result for the <code>*</code> token: most of its weight goes to <code>price</code> and <code>qty</code>. The output is a new vector for <code>*</code> that blends in what those tokens carry.</p>
+<p>A decoder-only model adds a <strong>causal mask</strong>: a token may only attend to itself and earlier tokens, never to the future. That’s what makes next-token prediction honest during training.</p>
+<h3 id="Multi-head-attention"><a href="#Multi-head-attention" class="headerlink" title="Multi-head attention"></a>Multi-head attention</h3><p>One set of weights can only express one kind of relationship at a time. <strong>Multi-head attention</strong> runs several smaller attention computations — heads — in parallel, each with its own query, key and value matrices, then concatenates their outputs. The base model in the original paper used 8 heads of dimension 64 for a model width of 512. One head might track variable names, another syntax such as matching brackets, though what each head learns isn’t designed by hand.</p>
+<p>A Transformer block wraps attention with a feed-forward network, residual connections and normalization. Models stack dozens of these blocks.</p>
+<h3 id="Positional-information"><a href="#Positional-information" class="headerlink" title="Positional information"></a>Positional information</h3><p>Nothing in the attention formula itself says where a token sits: the score between two tokens depends only on their vectors. Order clearly matters (<code>price - qty</code> isn’t <code>qty - price</code>), so models inject position. The original paper added sinusoidal position encodings to the embeddings. Many recent models instead use rotary position embeddings (<a target="_blank" rel="noopener" href="https://arxiv.org/abs/2104.09864">RoPE</a>), which rotate queries and keys according to their positions.</p>
+<h3 id="Next-token-prediction-and-the-KV-cache"><a href="#Next-token-prediction-and-the-KV-cache" class="headerlink" title="Next-token prediction and the KV cache"></a>Next-token prediction and the KV cache</h3><p>After the last block, the model maps the final vector of the last token to a score for every token in its vocabulary. Sampling from those scores picks the next token, for example <code> unit_price</code>. The new token is appended and the process repeats.</p>
+<p>Recomputing keys and values for the whole prompt at every step would be wasteful, because earlier tokens never change. Inference engines store them in a <strong>KV cache</strong>. Each new token computes only its own query, key and value, then attends over the cached keys and values.</p>
+<h3 id="Why-context-length-is-costly"><a href="#Why-context-length-is-costly" class="headerlink" title="Why context length is costly"></a>Why context length is costly</h3><table>
+<thead>
+<tr>
+<th>Cost</th>
+<th>How it grows with sequence length <em>n</em></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Attention scores while processing a prompt</td>
+<td>Every token against every token: about <em>n²</em> per layer</td>
+</tr>
+<tr>
+<td>Generating one more token</td>
+<td>Attends over all <em>n</em> cached tokens: about <em>n</em></td>
+</tr>
+<tr>
+<td>KV cache memory</td>
+<td>One key and one value per token, per layer, per KV head: grows with <em>n</em></td>
+</tr>
+</tbody></table>
+<p>That’s why a long prompt has a slow first token, why long chats get slower and costlier, and why serving long contexts needs a lot of GPU memory. Techniques such as grouped-query attention and memory-efficient attention kernels reduce these costs but don’t remove the growth.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Here’s a single attention head with a causal mask, in plain Python 3 with no libraries. The 2-dimensional queries, keys and values are made up for readability; a real model learns them and uses many more dimensions. Save it as <code>attention.py</code> and run <code>python attention.py</code>.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> math</span><br><span class="line"></span><br><span class="line">tokens = [<span class="string">&quot;price&quot;</span>, <span class="string">&quot;=&quot;</span>, <span class="string">&quot;qty&quot;</span>, <span class="string">&quot;*&quot;</span>]</span><br><span class="line"></span><br><span class="line"><span class="comment"># Toy 2-dimensional queries, keys and values (a real model learns these).</span></span><br><span class="line">Q = [[<span class="number">1.0</span>, <span class="number">0.0</span>], [<span class="number">0.0</span>, <span class="number">1.0</span>], [<span class="number">1.0</span>, <span class="number">1.0</span>], [<span class="number">2.0</span>, <span class="number">0.5</span>]]</span><br><span class="line">K = [[<span class="number">2.0</span>, <span class="number">0.0</span>], [<span class="number">0.0</span>, <span class="number">0.5</span>], [<span class="number">1.5</span>, <span class="number">0.5</span>], [<span class="number">0.2</span>, <span class="number">1.0</span>]]</span><br><span class="line">V = [[<span class="number">1.0</span>, <span class="number">0.0</span>], [<span class="number">0.0</span>, <span class="number">0.0</span>], [<span class="number">0.0</span>, <span class="number">1.0</span>], [<span class="number">0.5</span>, <span class="number">0.5</span>]]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">softmax</span>(<span class="params">scores</span>):</span><br><span class="line">    top = <span class="built_in">max</span>(scores)</span><br><span class="line">    exps = [math.exp(s - top) <span class="keyword">for</span> s <span class="keyword">in</span> scores]</span><br><span class="line">    total = <span class="built_in">sum</span>(exps)</span><br><span class="line">    <span class="keyword">return</span> [e / total <span class="keyword">for</span> e <span class="keyword">in</span> exps]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">d_k = <span class="built_in">len</span>(K[<span class="number">0</span>])</span><br><span class="line"><span class="keyword">for</span> i, token <span class="keyword">in</span> <span class="built_in">enumerate</span>(tokens):</span><br><span class="line">    <span class="comment"># Causal mask: position i may only look at positions 0..i.</span></span><br><span class="line">    scores = [<span class="built_in">sum</span>(q * k <span class="keyword">for</span> q, k <span class="keyword">in</span> <span class="built_in">zip</span>(Q[i], K[j])) / math.sqrt(d_k)</span><br><span class="line">              <span class="keyword">for</span> j <span class="keyword">in</span> <span class="built_in">range</span>(i + <span class="number">1</span>)]</span><br><span class="line">    weights = softmax(scores)</span><br><span class="line">    output = [<span class="built_in">sum</span>(w * V[j][d] <span class="keyword">for</span> j, w <span class="keyword">in</span> <span class="built_in">enumerate</span>(weights)) <span class="keyword">for</span> d <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">2</span>)]</span><br><span class="line">    shown = <span class="string">&quot;, &quot;</span>.join(<span class="string">f&quot;&#x27;<span class="subst">&#123;tokens[j]&#125;</span>&#x27; <span class="subst">&#123;w:<span class="number">.2</span>f&#125;</span>&quot;</span> <span class="keyword">for</span> j, w <span class="keyword">in</span> <span class="built_in">enumerate</span>(weights))</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;token:&gt;<span class="number">5</span>&#125;</span>: <span class="subst">&#123;shown&#125;</span> -&gt; <span class="subst">&#123;[<span class="built_in">round</span>(x, <span class="number">2</span>) <span class="keyword">for</span> x <span class="keyword">in</span> output]&#125;</span>&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">price: &#x27;price&#x27; 1.00 -&gt; [1.0, 0.0]</span><br><span class="line">    =: &#x27;price&#x27; 0.41, &#x27;=&#x27; 0.59 -&gt; [0.41, 0.0]</span><br><span class="line">  qty: &#x27;price&#x27; 0.43, &#x27;=&#x27; 0.15, &#x27;qty&#x27; 0.43 -&gt; [0.43, 0.43]</span><br><span class="line">    *: &#x27;price&#x27; 0.56, &#x27;=&#x27; 0.04, &#x27;qty&#x27; 0.33, &#x27;*&#x27; 0.06 -&gt; [0.6, 0.36]</span><br></pre></td></tr></table></figure>
+
+<p>Each row is one token. The first token can only see itself, so its weight is 1.00. The <code>*</code> row matches the diagram: its query aligns most with the keys of <code>price</code> and <code>qty</code>, so their values dominate its output, while <code>=</code> gets only 0.04. Notice that each row’s weights add up to 1 and only cover earlier positions; that’s the softmax and the causal mask at work.</p>
+<p>Subtracting the maximum score before <code>exp</code> doesn’t change the result; it just keeps the numbers from overflowing, a standard trick in real implementations too.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>You rarely implement attention yourself, but understanding it helps you use LLMs well:</p>
+<ul>
+<li><strong>Put relevant material in the context.</strong> The model can only attend to tokens it receives. This is the basis of RAG and of <a href="/handbook/concepts/context-engineering/">context engineering</a>.</li>
+<li><strong>Keep prompts focused.</strong> Every extra token costs compute and KV cache memory, and irrelevant text competes for attention weight.</li>
+<li><strong>Budget for long contexts.</strong> Time to first token and memory grow with prompt length; measure them with your real prompts.</li>
+<li><strong>Reuse prompt prefixes.</strong> Some providers and inference servers cache the KV state of a shared prefix, such as a long system prompt.</li>
+</ul>
+<p>Where it’s a poor mental model:</p>
+<ul>
+<li>Attention weights aren’t a reliable explanation of <em>why</em> a model answered something; treat them as one signal, not proof.</li>
+<li>A large context window doesn’t guarantee the model uses all of it equally well. Test retrieval of facts placed in the middle of long inputs.</li>
+<li>Transformers process tokens, not characters, which explains surprising failures at counting letters or exact string manipulation.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A Transformer turns tokens into vectors and refines them with stacked attention layers, where each token mixes in information from the tokens that matter to it, weighted by query–key similarity. Decoder-only LLMs use that to predict one token at a time, caching keys and values as they go.</p>
+<p>For our code assistant, attention is how <code>*</code> finds <code>price</code> and <code>qty</code>. It’s also why a longer prompt costs more: more tokens to compare, and more keys and values to keep in memory.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/embeddings/">Embeddings</a> · <a href="/handbook/concepts/context-engineering/">Context Engineering</a> · <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG vs Fine-Tuning</a> · <a href="/handbook/concepts/prompt-injection/">Prompt Injection</a> · <a href="/handbook/cheat-sheets/ai-llm/">AI and LLM Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/1706.03762">Vaswani et al.: Attention Is All You Need</a> · <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2005.14165">Brown et al.: Language Models are Few-Shot Learners</a> · <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2104.09864">Su et al.: RoFormer (RoPE)</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Transformer"><span class="toc-text">What Is a Transformer?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Tokens-and-embeddings"><span class="toc-text">Tokens and embeddings</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Queries-keys-and-values"><span class="toc-text">Queries, keys and values</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Multi-head-attention"><span class="toc-text">Multi-head attention</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Positional-information"><span class="toc-text">Positional information</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Next-token-prediction-and-the-KV-cache"><span class="toc-text">Next-token prediction and the KV cache</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Why-context-length-is-costly"><span class="toc-text">Why context length is costly</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

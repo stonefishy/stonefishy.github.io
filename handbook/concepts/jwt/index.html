@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn what a JSON Web Token contains, why anyone can read a signed one, and which checks an API gateway and a backend service must run before trusting it.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/jwt-gateway-checks.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2026-02-20T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.413Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/jwt-gateway-checks.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>JWT Explained</h1>
     
-    <div class="meta">Identity &middot; Updated Feb 20, 2026</div>
+    <div class="meta">Identity &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>Have you noticed the two dots in a signed JSON Web Token (JWT)? If you split the string at those dots and Base64URL-decode the middle part, you can usually read the JSON without providing a key.</p>
 <p>So, if anyone who has the token can read it, what does the signature do? Let’s see what a JWT is, how its three parts fit together, and what an API gateway has to check before it lets a request through to a billing service.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>A JWT is a signed, readable set of claims: the signature proves who issued it and that nobody changed it, but it doesn’t hide the contents.</li>
+<li>Verify the signature with server-configured algorithms, then check the issuer, audience and expiry; never just decode.</li>
+<li>The service behind the gateway still decides what the caller may do.</li>
+<li>JWTs suit short-lived tokens verified by several services; for instant revocation, use server-side sessions or token introspection.</li>
+<li>Keep secrets and unnecessary personal data out of the payload, and real tokens out of logs and online decoders.</li>
+</ul>
 <h2 id="What-Is-a-JWT"><a href="#What-Is-a-JWT" class="headerlink" title="What Is a JWT?"></a>What Is a JWT?</h2><p>A JSON Web Token is a compact, URL-safe string that carries a set of <em>claims</em>: statements such as “this token was issued by <code>identity.example.org</code> for user <code>user-42</code>“. It’s defined in <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7519">RFC 7519</a>, published in 2015.</p>
 <p>Most JWTs you’ll meet are signed using JSON Web Signature (JWS). The compact form has three Base64URL-encoded parts joined by dots:</p>
 <figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">&lt;header&gt;.&lt;payload&gt;.&lt;signature&gt;</span><br></pre></td></tr></table></figure>
@@ -147,13 +154,13 @@
 <li><strong>Putting secrets in the payload.</strong> Anyone can read it. Keep personal data minimal and real tokens out of logs, screenshots and online decoders.</li>
 <li><strong>Converting <code>exp</code> incorrectly.</strong> <code>exp</code> is in seconds. In JavaScript, <code>new Date(exp * 1000)</code> gives the right date.</li>
 </ul>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A JWT is a signed, readable set of claims. The signature proves who issued it and that nobody changed it, but it doesn’t hide the contents. A gateway verifies the signature, issuer, audience and expiry; the service behind it still decides what the caller may do.</p>
-<p>Next time you paste a token into a decoder to debug a <code>401</code>, check <code>aud</code> and <code>exp</code> first. And if it’s a production token, decode it locally with the <code>decode</code> helper from our example instead.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Next time you paste a token into a decoder to debug a <code>401</code>, check <code>aud</code> and <code>exp</code> first. And if it’s a production token, decode it locally with the <code>decode</code> helper from our example instead.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/oauth2-vs-oidc/">OAuth 2.0 vs OpenID Connect</a> · <a href="/handbook/concepts/zero-trust/">Zero Trust</a> · <a href="/handbook/concepts/tls-handshake/">TLS Handshake</a> · <a href="/handbook/cheat-sheets/security/">Security</a> · <a href="/handbook/best-practices/api-security/">API Security and Secure Coding</a></p>
 <p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7519">RFC 7519</a> · <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8725">JWT Best Current Practices</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-JWT"><span class="toc-text">What Is a JWT?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-JWT"><span class="toc-text">What Is a JWT?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

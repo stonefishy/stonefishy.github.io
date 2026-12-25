@@ -1,0 +1,222 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event Loop and Async I/O | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how an event loop runs many I&#x2F;O operations on one thread, in what order Node.js runs sync code, microtasks, timers and I&#x2F;O callbacks, and why CPU-bound work blocks it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Event Loop and Async I&#x2F;O">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/event-loop/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how an event loop runs many I&#x2F;O operations on one thread, in what order Node.js runs sync code, microtasks, timers and I&#x2F;O callbacks, and why CPU-bound work blocks it.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Event Loop and Async I/O</h1>
+    
+    <div class="meta">Programming &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>A single Node.js process can keep thousands of HTTP connections open, yet one badly placed <code>JSON.parse</code> on a huge payload makes every request wait. Or you add a <code>setTimeout(fn, 0)</code> and are surprised that a promise callback still runs first. Both come down to how the event loop works.</p>
+<p>We’ll use a podcast aggregator as the running example. Every few minutes it refreshes hundreds of RSS feeds, reads cached files, parses the results and queues new episodes. Almost all of that time is spent <em>waiting</em> on the network and the disk, which is exactly what an event loop is good at.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>With <strong>non-blocking I&#x2F;O</strong>, a thread starts an operation and moves on; the system tells it later when the result is ready.</li>
+<li>An <strong>event loop</strong> is a single thread that repeatedly takes the next ready callback and runs it to completion.</li>
+<li>After every callback, Node.js drains <code>process.nextTick</code> callbacks and then the <strong>microtask queue</strong> (promises, <code>await</code>) before moving to the next task, such as a timer or I&#x2F;O callback.</li>
+<li><code>async</code>&#x2F;<code>await</code> is syntax over promises: code after <code>await</code> runs later as a microtask, on the same thread.</li>
+<li>CPU-bound work blocks the loop for everyone. Move it to <strong>worker threads</strong> or another process.</li>
+</ul>
+<h2 id="What-Is-an-Event-Loop"><a href="#What-Is-an-Event-Loop" class="headerlink" title="What Is an Event Loop?"></a>What Is an Event Loop?</h2><p>An <strong>event loop</strong> is a programming model in which one thread waits for events, such as a socket becoming readable, a timer expiring or a file read completing, and dispatches each event to its callback, one at a time. The callback runs until it returns, then the loop picks the next event.</p>
+<p>It pairs with <strong>non-blocking I&#x2F;O</strong>. With blocking I&#x2F;O, <code>read()</code> parks the thread until the data arrives, so serving 500 feeds at once needs 500 threads. With non-blocking I&#x2F;O, the thread asks the operating system to start the work and to report when it’s done. Mechanisms such as epoll on Linux, kqueue on macOS and IOCP on Windows let one thread watch many sockets.</p>
+<p>Node.js implements its event loop with the libuv library. Browsers have their own event loop defined by the HTML standard. Python’s <code>asyncio</code>, Netty in Java and nginx follow the same idea. This entry uses Node.js, as described in the official guide <a target="_blank" rel="noopener" href="https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick">The Node.js Event Loop</a>.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>The classic server model is <strong>thread-per-request</strong>: each connection gets a thread that blocks while waiting. It’s simple to write, but each platform thread costs memory for its stack and time for context switches. When most of a request is waiting on I&#x2F;O, most of those threads are idle.</p>
+<p>For our aggregator, refreshing 500 feeds means 500 slow HTTP requests in flight. With an event loop, one thread starts all 500, then handles each response as it arrives. No locks are needed for the in-memory episode list, because only one callback runs at a time.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="The podcast aggregator&#39;s call stack runs one callback at a time; after each one it drains the microtask queue, then takes the next task from the timer, I/O and check phases.">
+  
+    <rect x="8" y="50" width="90" height="46" rx="7"/><text x="53" y="78">Call stack</text>
+    <rect x="116" y="8" width="90" height="30" rx="7"/><text x="161" y="28">Microtasks</text>
+    <rect x="226" y="8" width="80" height="30" rx="7"/><text x="266" y="28">Timers</text>
+    <rect x="226" y="58" width="80" height="30" rx="7"/><text x="266" y="78">Poll I/O</text>
+    <rect x="226" y="108" width="80" height="30" rx="7"/><text x="266" y="128">Check</text>
+    <path d="M266 38v14l-5-6m5 6 5-6M266 88v14l-5-6m5 6 5-6M306 123h8V23h-2l-6 0m0 0 6-5m-6 5 6 5"/>
+    <path d="M226 73H104l6-5m-6 5 6 5"/>
+    <path d="M116 23H80c-15 0-27 10-27 21l-4-6m4 6 4-6"/>
+    <text x="162" y="94">next task</text><text x="36" y="20">drained</text>
+    <text x="53" y="126">runs to end</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the moving parts. Your JavaScript runs on the <strong>call stack</strong>. When the stack is empty, the loop looks for the next thing to run.</p>
+<h3 id="Tasks-and-Phases"><a href="#Tasks-and-Phases" class="headerlink" title="Tasks and Phases"></a>Tasks and Phases</h3><p>Node.js groups callbacks into phases that the loop cycles through. At a high level:</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Runs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>timers</td>
+<td>Callbacks from <code>setTimeout</code> and <code>setInterval</code> whose time has come</td>
+</tr>
+<tr>
+<td>pending callbacks</td>
+<td>Some deferred system callbacks, such as certain TCP errors</td>
+</tr>
+<tr>
+<td>poll</td>
+<td>New I&#x2F;O events: completed reads, incoming data, new connections; the loop waits here when idle</td>
+</tr>
+<tr>
+<td>check</td>
+<td><code>setImmediate</code> callbacks</td>
+</tr>
+<tr>
+<td>close callbacks</td>
+<td><code>close</code> events, such as a destroyed socket</td>
+</tr>
+</tbody></table>
+<p>The Node.js docs note that since libuv 1.45.0 (Node.js 20), timers run after the poll phase in each iteration, so don’t build logic on exact phase timing. A timer’s delay is a <em>minimum</em>, not a guarantee.</p>
+<h3 id="Microtasks"><a href="#Microtasks" class="headerlink" title="Microtasks"></a>Microtasks</h3><p>Promise reactions and the code after an <code>await</code> go into the <strong>microtask queue</strong>. Node.js runs all queued <code>process.nextTick</code> callbacks, then all microtasks, after the current callback finishes and before the loop moves on. That’s why a resolved promise always beats <code>setTimeout(fn, 0)</code>.</p>
+<h3 id="Where-the-Waiting-Happens"><a href="#Where-the-Waiting-Happens" class="headerlink" title="Where the Waiting Happens"></a>Where the Waiting Happens</h3><p>Network I&#x2F;O uses the operating system’s non-blocking APIs directly. Some operations that don’t have a good non-blocking API, such as most file system calls, DNS lookups with <code>dns.lookup</code> and some crypto functions, run on libuv’s small <strong>worker pool</strong>, and their callbacks come back through the loop. Either way, your JavaScript never waits; it’s simply called again later.</p>
+<h3 id="Blocking-the-Loop"><a href="#Blocking-the-Loop" class="headerlink" title="Blocking the Loop"></a>Blocking the Loop</h3><p>The flip side of one thread is that a long-running callback stops everything. If parsing a feed takes 200 ms of pure CPU, no other response, timer or request is handled for those 200 ms. The Node.js guide <a target="_blank" rel="noopener" href="https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop">Don’t Block the Event Loop</a> also points out the security angle: an input that triggers slow processing becomes a denial-of-service vector.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This script prints its steps in the order Node.js actually runs them, including what happens when CPU work blocks the loop. Save it as <code>order.js</code> and run <code>node order.js</code>. We tested it with Node.js 26; the ordering shown is long-standing behaviour.</p>
+<figure class="highlight javascript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">const</span> &#123; readFile &#125; = <span class="built_in">require</span>(<span class="string">&#x27;node:fs&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;1. sync: refresh started&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="built_in">setTimeout</span>(<span class="function">() =&gt;</span> <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;7. timer: retry the slow feed&#x27;</span>), <span class="number">0</span>);</span><br><span class="line"><span class="title class_">Promise</span>.<span class="title function_">resolve</span>().<span class="title function_">then</span>(<span class="function">() =&gt;</span> <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;5. promise: feed list parsed&#x27;</span>));</span><br><span class="line">process.<span class="title function_">nextTick</span>(<span class="function">() =&gt;</span> <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;4. nextTick: log the refresh&#x27;</span>));</span><br><span class="line"></span><br><span class="line"><span class="title function_">readFile</span>(__filename, <span class="function">() =&gt;</span> &#123;</span><br><span class="line">  <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;9. I/O callback: cached feed loaded&#x27;</span>);</span><br><span class="line">  <span class="built_in">setTimeout</span>(<span class="function">() =&gt;</span> <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;11. timer scheduled from I/O&#x27;</span>), <span class="number">0</span>);</span><br><span class="line">  <span class="title function_">setImmediate</span>(<span class="function">() =&gt;</span> <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;10. immediate scheduled from I/O&#x27;</span>));</span><br><span class="line">&#125;);</span><br><span class="line"></span><br><span class="line">(<span class="keyword">async</span> () =&gt; &#123;</span><br><span class="line">  <span class="keyword">await</span> <span class="literal">null</span>;</span><br><span class="line">  <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;6. after await: first episode queued&#x27;</span>);</span><br><span class="line">&#125;)();</span><br><span class="line"></span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;2. sync: refresh scheduled&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="comment">// A CPU-bound step blocks everything above until it finishes.</span></span><br><span class="line"><span class="keyword">const</span> start = <span class="title class_">Date</span>.<span class="title function_">now</span>();</span><br><span class="line"><span class="built_in">setTimeout</span>(<span class="function">() =&gt;</span> &#123;</span><br><span class="line">  <span class="keyword">const</span> late = <span class="title class_">Date</span>.<span class="title function_">now</span>() - start;</span><br><span class="line">  <span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`8. 10 ms timer fired after <span class="subst">$&#123;late &gt;= <span class="number">200</span> ? <span class="string">&#x27;at least 200&#x27;</span> : late&#125;</span> ms`</span>);</span><br><span class="line">&#125;, <span class="number">10</span>);</span><br><span class="line"><span class="keyword">while</span> (<span class="title class_">Date</span>.<span class="title function_">now</span>() - start &lt; <span class="number">200</span>) &#123;&#125; <span class="comment">// pretend to compute audio fingerprints</span></span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">&#x27;3. sync: CPU work done&#x27;</span>);</span><br></pre></td></tr></table></figure>
+
+<p>Here’s the output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">1. sync: refresh started</span><br><span class="line">2. sync: refresh scheduled</span><br><span class="line">3. sync: CPU work done</span><br><span class="line">4. nextTick: log the refresh</span><br><span class="line">5. promise: feed list parsed</span><br><span class="line">6. after await: first episode queued</span><br><span class="line">7. timer: retry the slow feed</span><br><span class="line">8. 10 ms timer fired after at least 200 ms</span><br><span class="line">9. I/O callback: cached feed loaded</span><br><span class="line">10. immediate scheduled from I/O</span><br><span class="line">11. timer scheduled from I/O</span><br></pre></td></tr></table></figure>
+
+<p>Let’s walk through it:</p>
+<ul>
+<li><strong>Lines 1–3</strong>: all synchronous code runs first, including the 200 ms busy loop. Nothing else can run while the call stack is busy.</li>
+<li><strong>Lines 4–6</strong>: once the script finishes, Node.js drains <code>nextTick</code>, then the microtasks: the promise reaction and the code after <code>await</code>.</li>
+<li><strong>Lines 7–8</strong>: both timers have expired, so they run in the timers phase. The 10 ms timer fired after at least 200 ms, because the busy loop held the thread.</li>
+<li><strong>Lines 9–11</strong>: the file read completes on the worker pool and its callback runs. Inside an I&#x2F;O callback, <code>setImmediate</code> always runs before a new <code>setTimeout(fn, 0)</code>, because the check phase comes right after poll.</li>
+</ul>
+<p>Outside an I&#x2F;O callback, the order of <code>setTimeout(fn, 0)</code> and <code>setImmediate</code> isn’t deterministic, which is why the script only compares them inside <code>readFile</code>.</p>
+<p>To keep the loop responsive in the real aggregator, move the fingerprinting into a worker thread with <code>node:worker_threads</code>, or split it into small chunks. The loop then only receives the finished result as a message.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>An event loop fits workloads that spend most of their time waiting: API gateways, proxies, chat and WebSocket servers, crawlers like our feed refresher, and services that mainly call other services.</p>
+<p>It’s a poor fit for CPU-heavy work such as image processing, compression, large JSON transformations or machine-learning inference, unless you push that work off the loop.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>How waiting works</th>
+<th>Strengths</th>
+<th>Watch out for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Event loop (Node.js)</td>
+<td>One thread, callbacks and promises</td>
+<td>Very many connections, no locks for shared state</td>
+<td>Any slow callback stalls everyone</td>
+</tr>
+<tr>
+<td>Thread-per-request (platform threads)</td>
+<td>Each request blocks its own OS thread</td>
+<td>Simple sequential code, uses all cores</td>
+<td>Memory and context-switch cost at high concurrency</td>
+</tr>
+<tr>
+<td>Virtual threads (Java 21+)</td>
+<td>Blocking code; the JVM parks cheap virtual threads</td>
+<td>Sequential code with high concurrency</td>
+<td>Still need locks; CPU-bound work still needs cores</td>
+</tr>
+</tbody></table>
+<p><a target="_blank" rel="noopener" href="https://openjdk.org/jeps/444">Virtual threads</a> are interesting here: they let you keep writing blocking, thread-per-request code while the JVM does the multiplexing that an event loop would otherwise make you write by hand.</p>
+<p>Pitfalls:</p>
+<ul>
+<li><strong>Synchronous APIs in request handlers.</strong> <code>fs.readFileSync</code>, <code>crypto.pbkdf2Sync</code> and big <code>JSON.parse</code> calls block the loop.</li>
+<li><strong>Unbounded concurrency.</strong> Starting 10,000 requests at once can exhaust sockets or upstream rate limits. Limit concurrency.</li>
+<li><strong>Forgotten promises.</strong> A rejected promise with no handler can crash the process in current Node.js versions. Always <code>await</code> or attach <code>.catch</code>.</li>
+<li><strong>Recursive <code>nextTick</code> or microtasks.</strong> They run before I&#x2F;O, so an endless chain starves the loop.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>An event loop runs one callback at a time on a single thread and relies on non-blocking I&#x2F;O to keep many operations in flight. In Node.js, synchronous code runs first, then <code>nextTick</code> and promise microtasks, then tasks from the timers, poll and check phases. <code>async</code>&#x2F;<code>await</code> makes this look sequential, but it’s the same loop underneath.</p>
+<p>For the podcast aggregator, that means hundreds of feeds can refresh concurrently on one thread, as long as no single callback hogs it. Keep callbacks short, push CPU work to worker threads, and treat timer delays as minimums.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/jvm-garbage-collection/">JVM Garbage Collection</a> · <a href="/handbook/concepts/java-memory-model/">Java Memory Model</a> · <a href="/handbook/concepts/rate-limiting-algorithms/">Rate Limiting Algorithms</a> · <a href="/handbook/concepts/circuit-breaker/">Circuit Breaker</a> · <a href="/handbook/best-practices/resilience/">Resilience</a></p>
+<p><a target="_blank" rel="noopener" href="https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick">Node.js: The Node.js Event Loop</a> · <a target="_blank" rel="noopener" href="https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop">Node.js: Don’t Block the Event Loop</a> · <a target="_blank" rel="noopener" href="https://html.spec.whatwg.org/multipage/webappapis.html#event-loops">HTML Standard: Event loops</a> · <a target="_blank" rel="noopener" href="https://openjdk.org/jeps/444">JEP 444: Virtual Threads</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-Event-Loop"><span class="toc-text">What Is an Event Loop?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Tasks-and-Phases"><span class="toc-text">Tasks and Phases</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Microtasks"><span class="toc-text">Microtasks</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Where-the-Waiting-Happens"><span class="toc-text">Where the Waiting Happens</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Blocking-the-Loop"><span class="toc-text">Blocking the Loop</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

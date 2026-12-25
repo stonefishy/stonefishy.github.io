@@ -1,0 +1,245 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JVM Garbage Collection | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how the JVM decides which objects are garbage, why heaps are split into generations, how G1, ZGC, Parallel and Serial differ, and how to size the heap and read GC logs.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="JVM Garbage Collection">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/jvm-garbage-collection/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how the JVM decides which objects are garbage, why heaps are split into generations, how G1, ZGC, Parallel and Serial differ, and how to size the heap and read GC logs.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.413Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>JVM Garbage Collection</h1>
+    
+    <div class="meta">Programming &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Your Java service answers in 5 ms most of the time, but every so often a request takes 200 ms for no obvious reason. Or a container gets killed for using too much memory even though the heap “should” fit. Both symptoms often lead to the same place: the garbage collector.</p>
+<p><strong>Garbage collection</strong> (GC) is how the JVM reclaims memory from objects you no longer use. We’ll follow a weather-station ingester that parses millions of sensor readings, keeps a rolling window of recent ones per station and throws the rest away. It’s a typical workload: lots of short-lived objects and a smaller set that lives for a while.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>An object is garbage when no chain of references reaches it from a <strong>GC root</strong>, such as a local variable on a thread’s stack or a static field.</li>
+<li>Most objects die young, so the heap is split into a young and an old generation; young collections are frequent and cheap.</li>
+<li>Collectors mark live objects, then reclaim the rest by sweeping or by copying and compacting survivors. Some of that work stops application threads.</li>
+<li><strong>G1</strong> is the default on most machines. <strong>ZGC</strong> targets sub-millisecond pauses and is generational by default since JDK 23. <strong>Parallel</strong> favours throughput; <strong>Serial</strong> suits small heaps.</li>
+<li>Start tuning with heap size and GC logs (<code>-Xlog:gc</code>), not with dozens of flags.</li>
+</ul>
+<h2 id="What-Is-JVM-Garbage-Collection"><a href="#What-Is-JVM-Garbage-Collection" class="headerlink" title="What Is JVM Garbage Collection?"></a>What Is JVM Garbage Collection?</h2><p><strong>JVM garbage collection</strong> is the automatic memory management in the Java Virtual Machine: it finds objects that the program can no longer reach and frees the memory they occupy. You allocate with <code>new</code>, and you never call <code>free</code>.</p>
+<p>The collector decides liveness by <strong>reachability</strong>. It starts from the GC roots: local variables and operands on each thread’s stack, static fields of loaded classes, JNI references and a few JVM internals. Anything reachable through a chain of references from a root is live. Everything else is garbage, even if it still points at other objects. Two objects that reference only each other are collected together.</p>
+<p>GC removes two classic bugs of manual memory management: freeing an object too early and never freeing it. It can’t save you from <em>reachable</em> leaks, such as a cache that grows forever.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Without GC, every Java library would need rules about who frees each object, and every mistake would be a crash or a security bug.</p>
+<p>The price is CPU time, extra memory headroom and, for parts of the work, <strong>stop-the-world pauses</strong> while application threads wait at a safepoint. For our ingester, a pause means readings queue up and dashboards lag. Understanding GC lets you choose which cost you’d rather pay.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Readings parsed by the weather ingester start in the young generation; most die there, and the rolling window of recent readings survives and is promoted to the old generation.">
+  
+    <rect x="8" y="10" width="82" height="34" rx="7"/><text x="49" y="32">GC roots</text>
+    <rect x="8" y="60" width="140" height="78" rx="8"/><rect x="176" y="60" width="136" height="78" rx="8"/>
+    <text x="78" y="80">Young</text><text x="244" y="80">Old</text>
+    <circle cx="30" cy="104" r="8"/><circle cx="54" cy="104" r="8" stroke-dasharray="3 3"/>
+    <circle cx="78" cy="104" r="8" stroke-dasharray="3 3"/><circle cx="102" cy="104" r="8" stroke-dasharray="3 3"/>
+    <circle cx="126" cy="104" r="8" stroke-dasharray="3 3"/>
+    <text x="78" y="132">most die young</text>
+    <circle cx="208" cy="104" r="8"/><circle cx="232" cy="104" r="8"/><circle cx="256" cy="104" r="8"/>
+    <text x="244" y="132">window</text>
+    <path d="M30 44v52l-5-6m5 6 5-6M148 99h26l-6-5m6 5-6 5"/>
+    <text x="162" y="52">promote</text>
+  
+</svg>
+
+      
+      <h3 id="The-Generational-Hypothesis"><a href="#The-Generational-Hypothesis" class="headerlink" title="The Generational Hypothesis"></a>The Generational Hypothesis</h3><p>Most objects die young. In the ingester, each incoming line creates a <code>String</code>, an array of fields and a <code>Reading</code>. Within microseconds, the line and the array are unreachable. Only the readings kept in the per-station window survive for a while.</p>
+<p>HotSpot’s collectors exploit this by dividing the heap into generations, as the diagram above shows:</p>
+<ul>
+<li>New objects are allocated in the <strong>young generation</strong> (an <em>eden</em> space plus <em>survivor</em> spaces).</li>
+<li>A <strong>young collection</strong> copies the few live objects out of eden into a survivor space and treats the rest of eden as free. Its cost depends on the number of <em>live</em> objects, not dead ones, which is why it’s cheap when most objects are garbage.</li>
+<li>Objects that survive several young collections are <strong>promoted</strong> to the <strong>old generation</strong>, which is collected less often.</li>
+</ul>
+<h3 id="Mark-Sweep-and-Compact"><a href="#Mark-Sweep-and-Compact" class="headerlink" title="Mark, Sweep and Compact"></a>Mark, Sweep and Compact</h3><p>Every tracing collector does some version of the same three steps:</p>
+<ol>
+<li><strong>Mark</strong>: traverse from the roots and flag every reachable object.</li>
+<li><strong>Sweep</strong>: treat unmarked memory as free.</li>
+<li><strong>Compact</strong> (or copy): move live objects together so free memory is contiguous and allocation stays a fast pointer bump.</li>
+</ol>
+<p>Serial and Parallel stop all application threads for this work. G1 marks the old generation concurrently, and ZGC also relocates objects concurrently, leaving only short pauses.</p>
+<h3 id="The-Collectors"><a href="#The-Collectors" class="headerlink" title="The Collectors"></a>The Collectors</h3><table>
+<thead>
+<tr>
+<th>Collector</th>
+<th>Flag</th>
+<th>Design goal</th>
+<th>Good fit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>G1</td>
+<td><code>-XX:+UseG1GC</code></td>
+<td>Balance throughput and a pause-time goal (<code>-XX:MaxGCPauseMillis</code>)</td>
+<td>Default for most services</td>
+</tr>
+<tr>
+<td>ZGC</td>
+<td><code>-XX:+UseZGC</code></td>
+<td>Sub-millisecond pauses, independent of heap size</td>
+<td>Latency-sensitive services, large heaps</td>
+</tr>
+<tr>
+<td>Parallel</td>
+<td><code>-XX:+UseParallelGC</code></td>
+<td>Maximum throughput, longer pauses acceptable</td>
+<td>Batch jobs</td>
+</tr>
+<tr>
+<td>Serial</td>
+<td><code>-XX:+UseSerialGC</code></td>
+<td>Minimal overhead, single thread</td>
+<td>Small heaps, single-CPU containers</td>
+</tr>
+</tbody></table>
+<p>According to Oracle’s <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html">GC tuning guide</a>, the JVM picks <strong>G1</strong> on “server-class” machines, those with at least two processors and 1792 MB of memory, and <strong>Serial</strong> otherwise. That catches people out in small containers. G1 divides the heap into equal-sized regions and, after a concurrent mark, runs <em>mixed</em> collections that clean the old regions with the most garbage first, hence the name Garbage-First.</p>
+<p><strong>ZGC</strong> became generational in JDK 21 as an option (<a target="_blank" rel="noopener" href="https://openjdk.org/jeps/439">JEP 439</a>), the default ZGC mode in JDK 23 (<a target="_blank" rel="noopener" href="https://openjdk.org/jeps/474">JEP 474</a>), and the only mode in JDK 24 (<a target="_blank" rel="noopener" href="https://openjdk.org/jeps/490">JEP 490</a>). Oracle documents it as providing maximum pauses under a millisecond at some cost in throughput.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Here’s a small version of the ingester. It parses 2 million readings for 500 stations and keeps the latest 200 per station. Save it as <code>WeatherIngest.java</code> and run it with JDK 21 or later; the single-file launcher compiles it for you:</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> java.lang.management.GarbageCollectorMXBean;</span><br><span class="line"><span class="keyword">import</span> java.lang.management.ManagementFactory;</span><br><span class="line"><span class="keyword">import</span> java.util.ArrayDeque;</span><br><span class="line"><span class="keyword">import</span> java.util.HashMap;</span><br><span class="line"><span class="keyword">import</span> java.util.Map;</span><br><span class="line"></span><br><span class="line"><span class="keyword">public</span> <span class="keyword">class</span> <span class="title class_">WeatherIngest</span> &#123;</span><br><span class="line">    <span class="keyword">record</span> <span class="title class_">Reading</span><span class="params">(String station, <span class="type">long</span> time, <span class="type">double</span> tempC, <span class="type">double</span> windKmh, String raw)</span> &#123;&#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">static</span> <span class="keyword">final</span> <span class="type">int</span> <span class="variable">STATIONS</span> <span class="operator">=</span> <span class="number">500</span>;</span><br><span class="line">    <span class="keyword">static</span> <span class="keyword">final</span> <span class="type">int</span> <span class="variable">WINDOW</span> <span class="operator">=</span> <span class="number">200</span>;   <span class="comment">// readings kept per station: these survive and get promoted</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">public</span> <span class="keyword">static</span> <span class="keyword">void</span> <span class="title function_">main</span><span class="params">(String[] args)</span> &#123;</span><br><span class="line">        Map&lt;String, ArrayDeque&lt;Reading&gt;&gt; recent = <span class="keyword">new</span> <span class="title class_">HashMap</span>&lt;&gt;();</span><br><span class="line">        <span class="type">long</span> <span class="variable">parsed</span> <span class="operator">=</span> <span class="number">0</span>;</span><br><span class="line"></span><br><span class="line">        <span class="keyword">for</span> (<span class="type">long</span> <span class="variable">t</span> <span class="operator">=</span> <span class="number">0</span>; t &lt; <span class="number">4_000</span>; t++) &#123;</span><br><span class="line">            <span class="keyword">for</span> (<span class="type">int</span> <span class="variable">s</span> <span class="operator">=</span> <span class="number">0</span>; s &lt; STATIONS; s++) &#123;</span><br><span class="line">                <span class="type">String</span> <span class="variable">station</span> <span class="operator">=</span> <span class="string">&quot;WS-&quot;</span> + s;</span><br><span class="line">                <span class="comment">// Short-lived garbage: the raw line and the parse buffer die right away.</span></span><br><span class="line">                <span class="type">String</span> <span class="variable">raw</span> <span class="operator">=</span> station + <span class="string">&quot;,&quot;</span> + t + <span class="string">&quot;,&quot;</span> + (<span class="number">15</span> + s % <span class="number">10</span>) + <span class="string">&quot;.5,&quot;</span> + (t % <span class="number">40</span>) + <span class="string">&quot;.0&quot;</span>;</span><br><span class="line">                String[] fields = raw.split(<span class="string">&quot;,&quot;</span>);</span><br><span class="line">                <span class="type">Reading</span> <span class="variable">r</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">Reading</span>(fields[<span class="number">0</span>], t, Double.parseDouble(fields[<span class="number">2</span>]),</span><br><span class="line">                        Double.parseDouble(fields[<span class="number">3</span>]), raw);</span><br><span class="line">                parsed++;</span><br><span class="line"></span><br><span class="line">                ArrayDeque&lt;Reading&gt; window = recent.computeIfAbsent(station, k -&gt; <span class="keyword">new</span> <span class="title class_">ArrayDeque</span>&lt;&gt;());</span><br><span class="line">                window.addLast(r);</span><br><span class="line">                <span class="keyword">if</span> (window.size() &gt; WINDOW) &#123;</span><br><span class="line">                    window.removeFirst();   <span class="comment">// now unreachable: garbage after it was promoted</span></span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        System.out.printf(<span class="string">&quot;parsed %,d readings, kept %,d%n&quot;</span>, parsed,</span><br><span class="line">                recent.values().stream().mapToInt(ArrayDeque::size).sum());</span><br><span class="line">        <span class="keyword">for</span> (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) &#123;</span><br><span class="line">            System.out.printf(<span class="string">&quot;%-20s collections=%d time=%dms%n&quot;</span>,</span><br><span class="line">                    gc.getName(), gc.getCollectionCount(), gc.getCollectionTime());</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Run it with a deliberately small heap and GC logging:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">java -Xmx64m -Xlog:gc WeatherIngest.java</span><br></pre></td></tr></table></figure>
+
+<p>Here’s an excerpt from one run on JDK 21 (Temurin, Windows). Timings and counts will differ on your machine:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">[0.105s][info][gc] Using G1</span><br><span class="line">[2.755s][info][gc] GC(5) Pause Young (Concurrent Start) (G1 Evacuation Pause) 51M-&gt;39M(64M) 16.520ms</span><br><span class="line">[2.755s][info][gc] GC(6) Concurrent Mark Cycle</span><br><span class="line">[2.779s][info][gc] GC(6) Pause Remark 47M-&gt;47M(64M) 5.384ms</span><br><span class="line">[2.785s][info][gc] GC(6) Pause Cleanup 52M-&gt;52M(64M) 0.147ms</span><br><span class="line">[2.786s][info][gc] GC(6) Concurrent Mark Cycle 31.284ms</span><br><span class="line">[2.801s][info][gc] GC(7) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 53M-&gt;43M(64M) 14.257ms</span><br><span class="line">[2.830s][info][gc] GC(8) Pause Young (Mixed) (G1 Evacuation Pause) 54M-&gt;39M(64M) 12.782ms</span><br><span class="line">...</span><br><span class="line">parsed 2,000,000 readings, kept 100,000</span><br><span class="line">G1 Young Generation  collections=74 time=1078ms</span><br><span class="line">G1 Concurrent GC     collections=30 time=40ms</span><br><span class="line">G1 Old Generation    collections=0 time=0ms</span><br></pre></td></tr></table></figure>
+
+<p>Read a line like <code>51M-&gt;39M(64M) 16.520ms</code> as: heap used before, heap used after, total heap, pause length. Notice the story it tells:</p>
+<ul>
+<li><strong>Young pauses</strong> dominate. Each one throws away most of eden because the raw lines are already dead.</li>
+<li>With only 64 MB, the promoted window fills the old generation, so G1 starts a <strong>concurrent mark</strong>. Its pauses (<code>Remark</code>, <code>Cleanup</code>) are short; the marking itself ran alongside the application.</li>
+<li><strong>Mixed</strong> collections then clean old regions full of readings that fell out of the window.</li>
+<li><code>G1 Old Generation collections=0</code> means no full, stop-everything compaction was needed.</li>
+</ul>
+<p>Now run it with <code>-Xmx256m</code>. In our run, there were 10 young collections and no concurrent marks, because the old generation never got close to full. Try <code>-XX:+UseParallelGC</code> or <code>-XX:+UseZGC</code> and compare the logs.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>You don’t choose whether to use GC on the JVM, but you do choose how much attention to give it. Start here:</p>
+<ul>
+<li><strong>Leave the default collector</strong> unless measurements show a problem.</li>
+<li><strong>Set the heap size deliberately.</strong> By default, the maximum heap is a quarter of available memory. On Linux, the JVM detects container limits (<code>UseContainerSupport</code> is on by default), so in a 2 GB container you get about 512 MB of heap. Use <code>-XX:MaxRAMPercentage=75</code> or an explicit <code>-Xmx</code>, and leave room for metaspace, thread stacks, direct buffers and native memory.</li>
+<li><strong>Turn on GC logging in production.</strong> <code>-Xlog:gc*:file=gc.log</code> is cheap and gives you evidence when latency spikes.</li>
+<li><strong>Switch collectors for a measured reason.</strong> Pause times too long on G1: try ZGC. Batch job where only total time matters: try Parallel.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First step</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Frequent young pauses</td>
+<td>High allocation rate</td>
+<td>Reduce allocation, or give the young generation more room</td>
+</tr>
+<tr>
+<td>Old generation keeps growing</td>
+<td>Reachable leak or undersized heap</td>
+<td>Take a heap dump and look for large collections</td>
+</tr>
+<tr>
+<td>Long full GC pauses</td>
+<td>Heap too small for live data</td>
+<td>Increase heap, then check for leaks</td>
+</tr>
+<tr>
+<td>Container OOM-killed</td>
+<td>Heap plus native memory exceeds the limit</td>
+<td>Lower <code>MaxRAMPercentage</code>, check native usage</td>
+</tr>
+</tbody></table>
+<p>Pitfalls:</p>
+<ul>
+<li><strong>Calling <code>System.gc()</code>.</strong> It requests a full collection and usually makes things worse.</li>
+<li><strong>Copying old tuning flags.</strong> Flags for CMS, which was removed in JDK 14, or for ancient JDKs can hurt or stop the JVM from starting.</li>
+<li><strong>Confusing leaks with GC problems.</strong> If the live set keeps growing, no collector will fix it.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>The JVM collects any object it can’t reach from a GC root. Because most objects die young, collectors split the heap into generations and spend most effort on cheap young collections, with concurrent marking and short pauses for the old generation. G1 is the sensible default, ZGC trades some throughput for very short pauses, and Parallel and Serial cover throughput and small-heap niches.</p>
+<p>For the weather ingester, the lesson was the same as for most services: give the heap realistic headroom, read the GC log, and change collectors only when the log shows a reason.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/java-memory-model/">Java Memory Model</a> · <a href="/handbook/concepts/containers/">Containers</a> · <a href="/handbook/concepts/event-loop/">Event Loop and Async I&#x2F;O</a> · <a href="/handbook/best-practices/kubernetes-production-readiness/">Kubernetes Production Readiness</a> · <a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a></p>
+<p><a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/25/gctuning/">Oracle: HotSpot GC Tuning Guide</a> · <a target="_blank" rel="noopener" href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html">Oracle: java command options</a> · <a target="_blank" rel="noopener" href="https://openjdk.org/jeps/474">JEP 474: ZGC Generational Mode by Default</a> · <a target="_blank" rel="noopener" href="https://openjdk.org/jeps/439">JEP 439: Generational ZGC</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-JVM-Garbage-Collection"><span class="toc-text">What Is JVM Garbage Collection?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Generational-Hypothesis"><span class="toc-text">The Generational Hypothesis</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Mark-Sweep-and-Compact"><span class="toc-text">Mark, Sweep and Compact</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Collectors"><span class="toc-text">The Collectors</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

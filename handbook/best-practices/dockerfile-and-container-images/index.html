@@ -1,0 +1,214 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dockerfile and Container Images | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for small, fast-building and secure container images, covering base images, layer caching, multi-stage builds, non-root users, build secrets, signal handling, tagging with SBOMs and re">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dockerfile and Container Images">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/dockerfile-and-container-images/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for small, fast-building and secure container images, covering base images, layer caching, multi-stage builds, non-root users, build secrets, signal handling, tagging with SBOMs and re">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Dockerfile and Container Images</h1>
+    
+    <div class="meta">Containers &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>A container image packages your application with everything it needs to run, and the Dockerfile is the recipe for it. A careless Dockerfile still works, which is why problems go unnoticed: a 1.5 GB image that takes ten minutes to build, a root process with a compiler and a package manager inside, or an API key hidden in a layer. This guide covers writing Dockerfiles that build quickly, produce small images and are safe to run.</p>
+<p>Our example is the API for a recipe-sharing app, written in Python with FastAPI. It runs on Kubernetes, and CI builds a new image for every merge to <code>main</code>.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Start from a small, pinned, trusted base</td>
+<td>Official slim or distroless images, pinned by version or digest.</td>
+<td>Fewer packages mean fewer vulnerabilities and repeatable builds.</td>
+</tr>
+<tr>
+<td>2. Order layers for caching</td>
+<td>Dependencies before source; a <code>.dockerignore</code>.</td>
+<td>Code changes shouldn’t reinstall every dependency.</td>
+</tr>
+<tr>
+<td>3. Use multi-stage builds</td>
+<td>Build in one stage, copy only the output.</td>
+<td>Compilers and caches stay out of production.</td>
+</tr>
+<tr>
+<td>4. Run as a non-root user</td>
+<td>A fixed UID with no write access to the app.</td>
+<td>Root in a container is too close to root on the host.</td>
+</tr>
+<tr>
+<td>5. Keep secrets out of layers</td>
+<td>BuildKit secret mounts at build time; runtime secrets at run time.</td>
+<td>Every layer can be extracted by anyone who pulls the image.</td>
+</tr>
+<tr>
+<td>6. Run one process that handles signals</td>
+<td>Exec-form <code>ENTRYPOINT</code>, app as PID 1 or a tiny init.</td>
+<td>Otherwise shutdowns drop requests.</td>
+</tr>
+<tr>
+<td>7. Tag immutably and describe the image</td>
+<td>Commit-based tags, digests, labels, SBOM and provenance.</td>
+<td>You must know exactly what’s running and where it came from.</td>
+</tr>
+<tr>
+<td>8. Scan and rebuild regularly</td>
+<td>Scan in CI and in the registry; rebuild for base updates.</td>
+<td>New CVEs appear in images that haven’t changed.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Start-From-a-Small-Pinned-Trusted-Base"><a href="#1-Start-From-a-Small-Pinned-Trusted-Base" class="headerlink" title="1. Start From a Small, Pinned, Trusted Base"></a>1. Start From a Small, Pinned, Trusted Base</h2><p>Everything in the base image ships with your app and needs patching. Choose the smallest official image that works, and pin it so a rebuild next month doesn’t silently change the operating system.</p>
+<p>✅ <strong>Good:</strong> <code>FROM python:3.13-slim</code> (or a digest such as <code>python:3.13-slim@sha256:...</code> for fully repeatable builds), with automated updates from a tool such as Renovate or Dependabot. Distroless or minimal images are even smaller when your app doesn’t need a shell.</p>
+<p>❌ <strong>Bad:</strong> <code>FROM python:latest</code>, a full Debian image with build tools you don’t use, or an unofficial image from a personal Docker Hub account.</p>
+<p>Alpine images are small, but they use musl instead of glibc. Some Python wheels and native libraries behave differently or need compiling, so test before switching.</p>
+<h2 id="2-Order-Layers-for-Caching"><a href="#2-Order-Layers-for-Caching" class="headerlink" title="2. Order Layers for Caching"></a>2. Order Layers for Caching</h2><p>Each instruction creates a layer, and a change invalidates the cache for every layer after it. Put things that change rarely first.</p>
+<p>✅ <strong>Good:</strong> copy the dependency manifest, install dependencies, then copy the source code. A code change rebuilds only the last layers.</p>
+<figure class="highlight dockerfile"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">COPY</span><span class="language-bash"> requirements.txt .</span></span><br><span class="line"><span class="keyword">RUN</span><span class="language-bash"> pip install --no-cache-dir -r requirements.txt</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> src/ ./src/</span></span><br></pre></td></tr></table></figure>
+
+<p>Add a <code>.dockerignore</code> so the build context doesn’t include <code>.git</code>, virtual environments, test data or local <code>.env</code> files:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">.git</span><br><span class="line">.venv</span><br><span class="line">__pycache__</span><br><span class="line">tests/fixtures/</span><br><span class="line">.env*</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>COPY . .</code> as the first instruction, so every one-line change reinstalls all dependencies, and the whole repository, including secrets in <code>.env</code>, is sent to the builder.</p>
+<h2 id="3-Use-Multi-Stage-Builds"><a href="#3-Use-Multi-Stage-Builds" class="headerlink" title="3. Use Multi-Stage Builds"></a>3. Use Multi-Stage Builds</h2><p>Compilers, headers and package caches are needed to build, not to run. A multi-stage build keeps them in a stage that never ships.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight dockerfile"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># syntax=docker/dockerfile:1</span></span><br><span class="line"><span class="keyword">FROM</span> python:<span class="number">3.13</span>-slim AS build</span><br><span class="line"><span class="keyword">WORKDIR</span><span class="language-bash"> /app</span></span><br><span class="line"><span class="keyword">RUN</span><span class="language-bash"> python -m venv /opt/venv</span></span><br><span class="line"><span class="keyword">ENV</span> PATH=<span class="string">&quot;/opt/venv/bin:$PATH&quot;</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> requirements.txt .</span></span><br><span class="line"><span class="keyword">RUN</span><span class="language-bash"> --mount=<span class="built_in">type</span>=cache,target=/root/.cache/pip pip install -r requirements.txt</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> src/ ./src/</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">FROM</span> python:<span class="number">3.13</span>-slim</span><br><span class="line"><span class="keyword">RUN</span><span class="language-bash"> useradd --uid 10001 --no-create-home app</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> --from=build /opt/venv /opt/venv</span></span><br><span class="line"><span class="keyword">COPY</span><span class="language-bash"> --from=build /app/src /app/src</span></span><br><span class="line"><span class="keyword">ENV</span> PATH=<span class="string">&quot;/opt/venv/bin:$PATH&quot;</span> PYTHONUNBUFFERED=<span class="number">1</span></span><br><span class="line"><span class="keyword">WORKDIR</span><span class="language-bash"> /app</span></span><br><span class="line"><span class="keyword">USER</span> <span class="number">10001</span></span><br><span class="line"><span class="keyword">EXPOSE</span> <span class="number">8000</span></span><br><span class="line"><span class="keyword">ENTRYPOINT</span><span class="language-bash"> [<span class="string">&quot;uvicorn&quot;</span>, <span class="string">&quot;src.main:app&quot;</span>, <span class="string">&quot;--host&quot;</span>, <span class="string">&quot;0.0.0.0&quot;</span>, <span class="string">&quot;--port&quot;</span>, <span class="string">&quot;8000&quot;</span>]</span></span><br></pre></td></tr></table></figure>
+
+<p>The cache mount speeds up repeated <code>pip install</code> runs without storing the cache in a layer. Build it with <code>docker build -t recipes-api:dev .</code> and compare sizes with <code>docker images</code>.</p>
+<p>❌ <strong>Bad:</strong> a single stage that installs <code>build-essential</code>, compiles wheels and ships everything, including the compiler, to production.</p>
+<p>The same pattern works for compiled languages: build a Go or Java artifact in one stage and copy only the binary or JAR into a runtime image. See Docker’s <a target="_blank" rel="noopener" href="https://docs.docker.com/build/building/multi-stage/">multi-stage builds</a>.</p>
+<h2 id="4-Run-as-a-Non-Root-User"><a href="#4-Run-as-a-Non-Root-User" class="headerlink" title="4. Run as a Non-Root User"></a>4. Run as a Non-Root User</h2><p>Containers share the host kernel. A process running as root inside a container is much closer to root on the host than an unprivileged user would be.</p>
+<p>✅ <strong>Good:</strong> create a user with a fixed numeric UID, copy application files owned by root so the app can’t modify its own code, and switch with <code>USER 10001</code>, as in the example above. Numeric UIDs let Kubernetes verify <code>runAsNonRoot</code>.</p>
+<p>❌ <strong>Bad:</strong> no <code>USER</code> instruction, so the app runs as root; or <code>chmod -R 777 /app</code> to fix a permission error.</p>
+<p>If the app needs to write files, give it a specific directory (or a volume) rather than write access to everything. See <a href="/handbook/best-practices/kubernetes-production-readiness/">Kubernetes Production Readiness</a> for the matching Pod security context.</p>
+<h2 id="5-Keep-Secrets-Out-of-Layers"><a href="#5-Keep-Secrets-Out-of-Layers" class="headerlink" title="5. Keep Secrets Out of Layers"></a>5. Keep Secrets Out of Layers</h2><p>Every layer of an image can be extracted by anyone who can pull it. Deleting a file in a later layer doesn’t remove it from the earlier one.</p>
+<p>✅ <strong>Good:</strong> pass build-time credentials, such as a private package index token, as a BuildKit <a target="_blank" rel="noopener" href="https://docs.docker.com/build/building/secrets/">secret mount</a>. It’s available only during that <code>RUN</code> and never stored:</p>
+<figure class="highlight dockerfile"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">RUN</span><span class="language-bash"> --mount=<span class="built_in">type</span>=secret,<span class="built_in">id</span>=pip_conf,target=/etc/pip.conf \</span></span><br><span class="line"><span class="language-bash">    pip install -r requirements.txt</span></span><br></pre></td></tr></table></figure>
+
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">docker build --secret <span class="built_in">id</span>=pip_conf,src=<span class="variable">$HOME</span>/.config/pip/pip.conf -t recipes-api:dev .</span><br></pre></td></tr></table></figure>
+
+<p>Runtime secrets, such as the database password, come from the platform at startup: Kubernetes Secrets, a secrets manager or workload identity.</p>
+<p>❌ <strong>Bad:</strong> <code>ARG PYPI_TOKEN</code> or <code>ENV DATABASE_PASSWORD=...</code> in the Dockerfile, or <code>COPY .env .</code> followed by <code>RUN rm .env</code>. Build arguments and environment values are visible with <code>docker history</code> and <code>docker inspect</code>.</p>
+<h2 id="6-Run-One-Process-That-Handles-Signals"><a href="#6-Run-One-Process-That-Handles-Signals" class="headerlink" title="6. Run One Process That Handles Signals"></a>6. Run One Process That Handles Signals</h2><p>When a container stops, Docker or Kubernetes sends <code>SIGTERM</code> to PID 1 and waits before killing it. If PID 1 is a shell that doesn’t forward signals, your app never hears about the shutdown.</p>
+<p>✅ <strong>Good:</strong> use the exec form, <code>ENTRYPOINT [&quot;uvicorn&quot;, ...]</code>, so the app itself is PID 1 and can finish in-flight requests. If you need a wrapper script, end it with <code>exec &quot;$@&quot;</code>. If your app spawns child processes, add a tiny init such as <code>tini</code>.</p>
+<p>❌ <strong>Bad:</strong> <code>ENTRYPOINT uvicorn src.main:app</code>, the shell form, which runs the app under <code>/bin/sh -c</code>. Every deployment then drops requests until the kill timeout.</p>
+<p>Keep one main process per container. Run a cron job or sidecar as a separate container rather than a process manager inside the image.</p>
+<h2 id="7-Tag-Immutably-and-Describe-the-Image"><a href="#7-Tag-Immutably-and-Describe-the-Image" class="headerlink" title="7. Tag Immutably and Describe the Image"></a>7. Tag Immutably and Describe the Image</h2><p><code>latest</code> and other moving tags make it impossible to say which code is running, or to roll back to it reliably.</p>
+<p>✅ <strong>Good:</strong> tag each build with the commit and date, such as <code>recipes-api:2026.03.02-4f1c9e2</code>, deploy by that tag or by digest, and add OCI labels such as <code>org.opencontainers.image.source</code> and <code>org.opencontainers.image.revision</code>. Generate a software bill of materials (SBOM) and provenance during the build, and sign the image:</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">docker buildx build --sbom=<span class="literal">true</span> --provenance=mode=max \</span><br><span class="line">  -t registry.example.com/recipes-api:2026.03.02-4f1c9e2 --push .</span><br><span class="line">cosign sign registry.example.com/recipes-api@sha256:...</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>docker push recipes-api:latest</code> from a developer’s laptop, then wondering which commit production is running.</p>
+<p>Make tags immutable in the registry so a tag can’t be overwritten after release.</p>
+<h2 id="8-Scan-and-Rebuild-Regularly"><a href="#8-Scan-and-Rebuild-Regularly" class="headerlink" title="8. Scan and Rebuild Regularly"></a>8. Scan and Rebuild Regularly</h2><p>An image that hasn’t changed can still become vulnerable: new CVEs are published in its base image and libraries every week.</p>
+<p>✅ <strong>Good:</strong> scan in CI and fail the build on fixable critical vulnerabilities, using a tool such as Docker Scout, Trivy or your registry’s scanner. Rescan images already in the registry, and rebuild on a schedule, or when the base image is updated, even if your code hasn’t changed.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">docker scout cves recipes-api:dev</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> scanning once at release and running the same image for a year, or ignoring every finding because the list is too long.</p>
+<p>Prioritize findings that are fixable and reachable in your runtime image. A smaller image from rules 1 and 3 makes the list far shorter.</p>
+<p>Try it on your own service: compare the size and vulnerability count of your current image with a multi-stage, slim version. The <a href="/handbook/cheat-sheets/docker/">Docker cheat sheet</a> explains each instruction, and <a href="/handbook/comparisons/docker-vs-podman/">Docker vs Podman</a> compares the tooling.</p>
+<p><a target="_blank" rel="noopener" href="https://docs.docker.com/build/building/best-practices/">Docker build best practices</a> · <a target="_blank" rel="noopener" href="https://docs.docker.com/build/building/multi-stage/">Multi-stage builds</a> · <a target="_blank" rel="noopener" href="https://docs.docker.com/build/building/secrets/">Build secrets</a> · <a target="_blank" rel="noopener" href="https://docs.sigstore.dev/">Sigstore cosign</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Use a small official base image pinned by version or digest, with automated updates.</li>
+<li>Copy dependency manifests and install them before copying source code.</li>
+<li>Add a <code>.dockerignore</code> that excludes <code>.git</code>, local environments and secrets.</li>
+<li>Build in one stage and copy only runtime artifacts into the final image.</li>
+<li>Run as a fixed non-root UID that can’t modify the application files.</li>
+<li>Pass build credentials as secret mounts and runtime secrets from the platform.</li>
+<li>Use an exec-form <code>ENTRYPOINT</code> so the app receives <code>SIGTERM</code>.</li>
+<li>Tag by commit, deploy by digest, and publish an SBOM, provenance and signature.</li>
+<li>Scan in CI and the registry, and rebuild regularly for base image updates.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Start-From-a-Small-Pinned-Trusted-Base"><span class="toc-text">1. Start From a Small, Pinned, Trusted Base</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Order-Layers-for-Caching"><span class="toc-text">2. Order Layers for Caching</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Use-Multi-Stage-Builds"><span class="toc-text">3. Use Multi-Stage Builds</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Run-as-a-Non-Root-User"><span class="toc-text">4. Run as a Non-Root User</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Keep-Secrets-Out-of-Layers"><span class="toc-text">5. Keep Secrets Out of Layers</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Run-One-Process-That-Handles-Signals"><span class="toc-text">6. Run One Process That Handles Signals</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Tag-Immutably-and-Describe-the-Image"><span class="toc-text">7. Tag Immutably and Describe the Image</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Scan-and-Rebuild-Regularly"><span class="toc-text">8. Scan and Rebuild Regularly</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

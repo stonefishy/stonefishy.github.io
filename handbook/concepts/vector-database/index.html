@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn what a vector database stores, how embeddings and nearest-neighbor search find related help-center articles, and when exact or approximate search is the right choice.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/vector-database-pipeline.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.133Z">
-<meta property="article:modified_time" content="2026-10-28T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.415Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/vector-database-pipeline.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>Vector Database</h1>
     
-    <div class="meta">AI &middot; Updated Oct 28, 2026</div>
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>If you search your help center for “recover my account,” which article would you expect to see first? Probably “Reset a forgotten password.” Now try to find a word that appears in both phrases. There isn’t one, so a keyword search can easily miss it.</p>
 <p>A vector database is built for this kind of search. In this entry we’ll look at what it stores, how it finds related articles, and when you actually need one.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>A vector database stores embeddings with IDs and metadata and returns the k vectors closest to a query vector.</li>
+<li>Index and query with the same embedding model; re-embed everything when you change it.</li>
+<li>Exact search is fine for small collections. ANN indexes such as HNSW trade a little recall for speed, so measure recall@k before switching.</li>
+<li>Apply locale and permission filters inside the query, not after the results leave the database.</li>
+<li>Use it for search by meaning; exact IDs, error codes and SKUs belong in ordinary indexes or a hybrid search.</li>
+</ul>
 <h2 id="What-Is-a-Vector-Database"><a href="#What-Is-a-Vector-Database" class="headerlink" title="What Is a Vector Database?"></a>What Is a Vector Database?</h2><p>A vector database stores <em>embeddings</em>, lists of numbers that represent the meaning of a piece of text, an image or other data, and finds the stored vectors closest to a query vector. Each vector is saved with an ID and metadata, such as the article title, locale or product area, so you can filter results and look up the original content.</p>
 <p>Embeddings come from an embedding model. The model is trained so that texts with similar meanings end up close together, even when they share no words. “Recover my account” and “Reset a forgotten password” get vectors pointing in a similar direction; “Download your invoices” points somewhere else.</p>
 <p>The term covers dedicated products such as Pinecone, Qdrant, Weaviate and Milvus, and extensions such as <a target="_blank" rel="noopener" href="https://github.com/pgvector/pgvector">pgvector</a> that add vector columns and indexes to an existing database. The problem they solve is the same: search by meaning, quickly, across many items.</p>
@@ -124,17 +131,18 @@
 <ul>
 <li><strong>Mixed models.</strong> Re-embed everything when you change the embedding model, and don’t mix vectors from two models in one index.</li>
 <li><strong>Approximate recall.</strong> Before switching to an ANN index, run the same queries both ways. If the approximate search finds eight of the ten IDs returned by the exact search, recall@10 for that query is <code>0.8</code>.</li>
-<li><strong>Filters and permissions.</strong> Apply locale and access filters in the query, not after you’ve sent results to a user or a model. With ANN indexes, a strict filter can also return fewer than k rows.</li>
+<li><strong>Filters and permissions.</strong> Apply locale and access filters in the query, not after you’ve sent results to a user or a model. With ANN indexes, a strict filter can also return fewer than k rows. pgvector’s iterative index scans address this; <a target="_blank" rel="noopener" href="https://github.com/pgvector/pgvector#filtering">pgvector 1.0</a> enables them by default for HNSW, and older versions need <code>SET hnsw.iterative_scan = strict_order</code>.</li>
 <li><strong>Chunking.</strong> Long articles are usually split into passages before embedding. Chunks that are too large blur the meaning; chunks that are too small lose context.</li>
 </ul>
 <p>If you’re building a <a href="/2025/01/23/rag-chatbot-base-on-azure-openai/">RAG chatbot</a>, print the passages returned for a test query before sending them to the model. Did the password reset instructions even make it into the results? That’s the first thing to check when the chatbot answers the wrong question.</p>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A vector database stores embeddings with metadata and returns the nearest ones to a query vector. The quality of the results depends mostly on the embedding model and on using it consistently; the index mainly decides speed and recall.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>The quality of the results depends mostly on the embedding model and on using it consistently; the index mainly decides speed and recall.</p>
 <p>Start with exact search or pgvector on the database you already run. Move to an ANN index or a dedicated product when your measurements show you need it.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/embeddings/">Embeddings</a> · <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG vs Fine-Tuning</a> · <a href="/handbook/concepts/database-indexes/">Database Indexes</a> · <a href="/handbook/comparisons/mysql-vs-postgresql/">MySQL vs PostgreSQL</a> · <a href="/handbook/cheat-sheets/ai-llm/">AI and LLMs</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a></p>
 <p><a target="_blank" rel="noopener" href="https://github.com/pgvector/pgvector">pgvector: Distance operators and indexing</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Vector-Database"><span class="toc-text">What Is a Vector Database?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Vector-Database"><span class="toc-text">What Is a Vector Database?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

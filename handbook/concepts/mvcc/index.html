@@ -1,0 +1,209 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MVCC | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how multi-version concurrency control keeps several versions of a row, how PostgreSQL and InnoDB decide which version a transaction sees, and why readers don&#39;t block writers.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MVCC">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/mvcc/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how multi-version concurrency control keeps several versions of a row, how PostgreSQL and InnoDB decide which version a transaction sees, and why readers don&#39;t block writers.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.414Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>MVCC</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>A long stock report is running against the warehouse database while pickers scan items out of bins. Neither side freezes the other, and the report’s totals still add up. How can both work on the same rows without waiting?</p>
+<p>The answer in PostgreSQL, MySQL InnoDB, Oracle and most modern databases is MVCC. We’ll see what it is, how PostgreSQL and InnoDB implement it, and what happens when two transactions update the same row. Our running example is a warehouse <code>stock</code> table that tracks how many of each part sit in each bin.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>MVCC keeps several versions of a row; an update creates a new version instead of overwriting the old one in place.</li>
+<li>Each transaction or statement reads from a <strong>snapshot</strong>, and visibility rules pick the one version that was committed as of that snapshot.</li>
+<li>Readers never wait for writers and writers never wait for readers; two writers on the same row still conflict.</li>
+<li>Old versions must be cleaned up: <code>VACUUM</code> in PostgreSQL, the purge of undo logs in InnoDB. Long-running transactions delay that cleanup.</li>
+</ul>
+<h2 id="What-Is-MVCC"><a href="#What-Is-MVCC" class="headerlink" title="What Is MVCC?"></a>What Is MVCC?</h2><p>Multi-version concurrency control (MVCC) is a concurrency control method in which the database keeps multiple versions of each row and gives every transaction a consistent snapshot of the data, instead of locking rows against concurrent readers. The idea goes back to David Reed’s 1978 MIT thesis and was formalized in Bernstein and Goodman’s work on multiversion concurrency control in the early 1980s.</p>
+<p>It solves a basic conflict. With plain locking, a reader waits for an uncommitted writer, and a writer waits for readers to release shared locks. Under MVCC, the reader looks at an older committed version instead. In the words of the <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/mvcc-intro.html">PostgreSQL documentation</a>, each statement sees a snapshot of data as it was some time ago.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Most workloads mix short writes with reads that touch many rows. A picker’s update to bin <code>A-14</code> takes milliseconds; the end-of-day stock report scans every bin. With lock-based reads, the report would either block pickers throughout or see a mix of before and after values.</p>
+<p>MVCC gives you both: the report sees one point in time, and pickers keep working. It also makes <a href="/handbook/concepts/isolation-levels/">isolation levels</a> such as Repeatable Read cheap to provide.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A stock row has two versions, quantity 40 and quantity 37; a reader&#39;s snapshot still sees 40 while the writer that picked three bolts created the 37 version.">
+  
+    <rect x="10" y="14" width="130" height="34" rx="7"/><rect x="180" y="14" width="130" height="34" rx="7"/>
+    <text x="75" y="36">v1: qty 40</text><text x="245" y="36">v2: qty 37</text>
+    <path d="M140 31h38l-6-5m6 5-6 5"/>
+    <rect x="10" y="102" width="130" height="34" rx="7"/><rect x="180" y="102" width="130" height="34" rx="7"/>
+    <text x="75" y="124">Report (A)</text><text x="245" y="124">Picker (B)</text>
+    <path d="M75 102V50l-5 6m5-6 5 6" stroke-dasharray="4 3"/><path d="M245 102V50l-5 6m5-6 5 6"/>
+    <text x="118" y="80">sees</text><text x="285" y="80">writes</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows one row in two versions. The stock row for part <code>BOLT-M8</code> held quantity <code>40</code>. A picker’s transaction, the writer, took three bolts and created a new version with <code>37</code>. A report that started earlier still reads <code>40</code> from its snapshot. Both versions exist at the same time until no transaction needs the old one.</p>
+<h3 id="Snapshots-and-visibility"><a href="#Snapshots-and-visibility" class="headerlink" title="Snapshots and visibility"></a>Snapshots and visibility</h3><p>A snapshot records which transactions had committed when it was taken. A read returns the newest version whose creating transaction is committed and visible to the snapshot, and whose deleting transaction, if any, isn’t.</p>
+<p>In PostgreSQL, Read Committed takes a new snapshot for every statement, so two <code>SELECT</code>s in one transaction can see different values. Repeatable Read takes one snapshot at the first statement and keeps it.</p>
+<h3 id="PostgreSQL-versions-in-the-table"><a href="#PostgreSQL-versions-in-the-table" class="headerlink" title="PostgreSQL: versions in the table"></a>PostgreSQL: versions in the table</h3><p>PostgreSQL stores every version as a separate tuple in the table itself. Each tuple carries two hidden system columns:</p>
+<ul>
+<li><code>xmin</code>: the ID of the transaction that created this version.</li>
+<li><code>xmax</code>: the ID of the transaction that deleted or replaced it, or <code>0</code> if none has.</li>
+</ul>
+<p>An <code>UPDATE</code> writes a new tuple and sets <code>xmax</code> on the old one. Old tuples that no snapshot can see anymore are <strong>dead</strong>, and <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/routine-vacuuming.html"><code>VACUUM</code></a>, usually run by autovacuum, reclaims their space. VACUUM also freezes old transaction IDs to prevent transaction ID wraparound.</p>
+<h3 id="InnoDB-latest-version-plus-undo-log"><a href="#InnoDB-latest-version-plus-undo-log" class="headerlink" title="InnoDB: latest version plus undo log"></a>InnoDB: latest version plus undo log</h3><p>MySQL’s InnoDB keeps only the newest version in the table’s clustered index. Each row has hidden fields for the ID of the last transaction that modified it and a roll pointer into the <strong>undo log</strong>. When a transaction needs an older version, InnoDB follows the roll pointer and rebuilds it from undo records. A background <strong>purge</strong> thread discards undo records once no read view needs them. See the <a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/innodb-multi-versioning.html">MySQL documentation on InnoDB multi-versioning</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>PostgreSQL</th>
+<th>MySQL InnoDB</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Where old versions live</td>
+<td>In the table, as dead tuples</td>
+<td>In undo logs</td>
+</tr>
+<tr>
+<td>Version metadata</td>
+<td><code>xmin</code>, <code>xmax</code> per tuple</td>
+<td>Transaction ID and roll pointer per row</td>
+</tr>
+<tr>
+<td>Cleanup</td>
+<td><code>VACUUM</code> &#x2F; autovacuum</td>
+<td>Purge thread</td>
+</tr>
+<tr>
+<td>Cost of a long transaction</td>
+<td>Table and index bloat</td>
+<td>Growing undo history</td>
+</tr>
+</tbody></table>
+<h3 id="Write-conflicts"><a href="#Write-conflicts" class="headerlink" title="Write conflicts"></a>Write conflicts</h3><p>Two writers still can’t change the same row at once: the second waits for the first one’s row lock. Then, in PostgreSQL’s Read Committed, the waiting update re-checks its <code>WHERE</code> clause against the newly committed version and proceeds. In Repeatable Read, it fails with a serialization error, because its snapshot is out of date.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This script runs two PostgreSQL sessions against our <code>stock</code> table: a Repeatable Read report (session A) and a picker (session B). Save it as <code>mvcc.sh</code> and run it with <code>bash mvcc.sh</code> on a machine where <code>psql</code> can connect to a scratch database as <code>postgres</code>, for example inside a <code>postgres</code> Docker container.</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#!/bin/bash</span></span><br><span class="line">psql -U postgres -q -c <span class="string">&quot;CREATE TABLE stock (sku text PRIMARY KEY, bin text, qty int);</span></span><br><span class="line"><span class="string">                        INSERT INTO stock VALUES (&#x27;BOLT-M8&#x27;, &#x27;A-14&#x27;, 40);&quot;</span></span><br><span class="line"><span class="built_in">echo</span> <span class="string">&quot;== initial row versions&quot;</span></span><br><span class="line">psql -U postgres -c <span class="string">&quot;SELECT ctid, xmin, xmax, sku, qty FROM stock;&quot;</span></span><br><span class="line"></span><br><span class="line">( psql -U postgres &lt;&lt;<span class="string">&#x27;SQL&#x27;</span></span><br><span class="line">BEGIN ISOLATION LEVEL REPEATABLE READ;</span><br><span class="line">SELECT <span class="string">&#x27;A first read&#x27;</span> AS step, qty FROM stock WHERE sku = <span class="string">&#x27;BOLT-M8&#x27;</span>;</span><br><span class="line">SELECT pg_sleep(3);</span><br><span class="line">SELECT <span class="string">&#x27;A second read&#x27;</span> AS step, qty FROM stock WHERE sku = <span class="string">&#x27;BOLT-M8&#x27;</span>;</span><br><span class="line">UPDATE stock SET qty = qty - 5 WHERE sku = <span class="string">&#x27;BOLT-M8&#x27;</span>;</span><br><span class="line">ROLLBACK;</span><br><span class="line">SQL</span><br><span class="line">) &gt; a.out 2&gt;&amp;1 &amp;</span><br><span class="line"></span><br><span class="line"><span class="built_in">sleep</span> 1</span><br><span class="line"><span class="built_in">echo</span> <span class="string">&quot;== B picks 3 bolts while A is reading&quot;</span></span><br><span class="line">psql -U postgres -c <span class="string">&quot;UPDATE stock SET qty = qty - 3 WHERE sku = &#x27;BOLT-M8&#x27;;&quot;</span></span><br><span class="line">psql -U postgres -c <span class="string">&quot;SELECT ctid, xmin, xmax, sku, qty FROM stock;&quot;</span></span><br><span class="line"><span class="built_in">wait</span></span><br><span class="line"><span class="built_in">echo</span> <span class="string">&quot;== session A output&quot;</span></span><br><span class="line"><span class="built_in">cat</span> a.out</span><br></pre></td></tr></table></figure>
+
+<p>On PostgreSQL 17 we got the following (trimmed; your transaction IDs will differ):</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line">== initial row versions</span><br><span class="line"> ctid  | xmin | xmax |   sku   | qty</span><br><span class="line">-------+------+------+---------+-----</span><br><span class="line"> (0,1) |  749 |    0 | BOLT-M8 |  40</span><br><span class="line"></span><br><span class="line">== B picks 3 bolts while A is reading</span><br><span class="line">UPDATE 1</span><br><span class="line"> ctid  | xmin | xmax |   sku   | qty</span><br><span class="line">-------+------+------+---------+-----</span><br><span class="line"> (0,2) |  750 |    0 | BOLT-M8 |  37</span><br><span class="line"></span><br><span class="line">== session A output</span><br><span class="line">     step     | qty</span><br><span class="line">--------------+-----</span><br><span class="line"> A first read |  40</span><br><span class="line"></span><br><span class="line">     step      | qty</span><br><span class="line">---------------+-----</span><br><span class="line"> A second read |  40</span><br><span class="line"></span><br><span class="line">ERROR:  could not serialize access due to concurrent update</span><br></pre></td></tr></table></figure>
+
+<p>Notice three things. B’s update returned immediately even though A was reading the same row: readers don’t block writers. The row moved from <code>ctid (0,1)</code> to <code>(0,2)</code> with a new <code>xmin</code>, because the update wrote a new tuple; the old one still exists for A’s snapshot. And A kept reading <code>40</code> after B committed <code>37</code>; when A tried to update from its stale snapshot, PostgreSQL refused rather than lose B’s change, so the application should retry A.</p>
+<p>InnoDB differs here: under its default Repeatable Read, <code>SELECT</code> reads the snapshot but <code>UPDATE</code> reads the latest committed version, so A’s update would apply to <code>37</code>.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Your database already uses MVCC; what you choose is how to work with it.</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Recommendation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Reports that must add up</td>
+<td>Run them in one Repeatable Read transaction for a consistent snapshot</td>
+</tr>
+<tr>
+<td>Read-modify-write on hot rows</td>
+<td>Use <code>UPDATE ... SET qty = qty - 3</code>, <code>SELECT ... FOR UPDATE</code>, or retry on serialization errors</td>
+</tr>
+<tr>
+<td>Heavy update workloads in PostgreSQL</td>
+<td>Tune autovacuum and monitor dead tuples in <code>pg_stat_user_tables</code></td>
+</tr>
+<tr>
+<td>Invariants across rows</td>
+<td>Use Serializable isolation or explicit locks; snapshots alone allow write skew</td>
+</tr>
+</tbody></table>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Long-running or idle transactions.</strong> An open snapshot keeps newer dead versions alive: bloat in PostgreSQL, undo growth in InnoDB. Set <code>idle_in_transaction_session_timeout</code>.</li>
+<li><strong>Assuming snapshot means serializable.</strong> Snapshots still allow write skew.</li>
+<li><strong>Ignoring serialization errors.</strong> Retry the whole transaction.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>MVCC keeps multiple versions of each row and lets each transaction read from a snapshot, so readers and writers don’t block each other. PostgreSQL stores versions in the table with <code>xmin</code> and <code>xmax</code> and cleans them with <code>VACUUM</code>; InnoDB keeps the latest version in place and rebuilds older ones from undo logs.</p>
+<p>In our warehouse, the stock report saw a steady <code>40</code> while the picker committed <code>37</code>, and PostgreSQL stopped the report’s stale update instead of losing the pick.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/isolation-levels/">Database Isolation Levels</a> · <a href="/handbook/concepts/acid-vs-base/">ACID vs BASE</a> · <a href="/handbook/concepts/database-indexes/">Database Indexes: B-Tree and LSM</a> · <a href="/handbook/concepts/distributed-transactions/">Distributed Transactions</a> · <a href="/handbook/comparisons/mysql-vs-postgresql/">MySQL vs PostgreSQL</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/mvcc.html">PostgreSQL: Concurrency Control</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/routine-vacuuming.html">PostgreSQL: Routine Vacuuming</a> · <a target="_blank" rel="noopener" href="https://dev.mysql.com/doc/refman/8.4/en/innodb-multi-versioning.html">MySQL: InnoDB Multi-Versioning</a> · <a target="_blank" rel="noopener" href="https://doi.org/10.1145/319996.319998">Bernstein and Goodman: Multiversion Concurrency Control</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-MVCC"><span class="toc-text">What Is MVCC?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Snapshots-and-visibility"><span class="toc-text">Snapshots and visibility</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#PostgreSQL-versions-in-the-table"><span class="toc-text">PostgreSQL: versions in the table</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#InnoDB-latest-version-plus-undo-log"><span class="toc-text">InnoDB: latest version plus undo log</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Write-conflicts"><span class="toc-text">Write conflicts</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

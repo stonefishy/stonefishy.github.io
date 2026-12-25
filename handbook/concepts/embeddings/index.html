@@ -1,0 +1,211 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Embeddings | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what embeddings are, how cosine similarity compares them, and how to choose, store and version embedding models for semantic search, clustering, recommendations and RAG.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Embeddings">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/embeddings/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what embeddings are, how cosine similarity compares them, and how to choose, store and version embedding models for semantic search, clustering, recommendations and RAG.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Embeddings</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>A listener types “how computers were invented” into a podcast app. The best episode is called <em>Inside the first microchips</em>, and its description never uses the words “computer” or “invented”. Keyword search finds nothing useful. How do we find it anyway?</p>
+<p>We turn both the query and every episode description into <strong>embeddings</strong>: lists of numbers whose positions capture meaning. Texts about similar things end up close together, even when they share no words. In this entry we’ll build that podcast search with toy vectors and look at what you need to get right in production.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>An embedding is a <strong>fixed-length vector of numbers</strong> that represents a piece of content so that similar content gets nearby vectors.</li>
+<li>Embeddings come from a trained model; you compare them with <strong>cosine similarity</strong> or, for normalized vectors, the <strong>dot product</strong>.</li>
+<li>They power <strong>semantic search, clustering, recommendations, deduplication and RAG retrieval</strong>.</li>
+<li>Vectors from <strong>different models are not comparable</strong>. Store the model name and version with every vector and re-embed everything when you switch.</li>
+<li>Similarity is not truth: embeddings capture topical closeness, not correctness, recency or exact matches.</li>
+</ul>
+<h2 id="What-Are-Embeddings"><a href="#What-Are-Embeddings" class="headerlink" title="What Are Embeddings?"></a>What Are Embeddings?</h2><p>An embedding is a dense vector, typically with hundreds to a few thousand numbers, produced by a model so that the geometric distance between vectors reflects how related their inputs are. The input can be a word, a sentence, a document, an image or a product.</p>
+<p>The idea became widely known through word vectors such as <a target="_blank" rel="noopener" href="https://arxiv.org/abs/1301.3781">word2vec</a> (Mikolov et al., 2013), which learned one vector per word from the words around it. Later models embed whole sentences and passages; <a target="_blank" rel="noopener" href="https://arxiv.org/abs/1908.10084">Sentence-BERT</a> showed how to train a Transformer so that sentence vectors can be compared directly with cosine similarity.</p>
+<p>The problem embeddings solve is <strong>matching by meaning</strong>. Keyword search needs shared words; embeddings let “first microchips” match “how computers were invented” because the model has learned that those topics are related.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Our podcast app has thousands of episodes, written by different hosts in different styles. Listeners search with their own words, and synonyms, paraphrases and broader topics are the norm, not the exception.</p>
+<p>Embeddings give us one numeric representation that works across all of that. Once every episode is a vector, several features become nearest-neighbour lookups:</p>
+<ul>
+<li><strong>Semantic search</strong>: embed the query, return the closest episodes.</li>
+<li><strong>Recommendations</strong>: “more like this” is the nearest neighbours of an episode the listener finished.</li>
+<li><strong>Clustering</strong>: group episodes into topics without labelling them by hand.</li>
+<li><strong>Deduplication</strong>: flag re-uploads whose descriptions are almost identical.</li>
+<li><strong>RAG</strong>: retrieve the most relevant transcript passages to put into an LLM prompt.</li>
+</ul>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="The query vector for how computers were invented points almost the same way as the microchips episode and far from the sourdough episode.">
+  
+    <path d="M30 138h270M30 138V8"/>
+    <path d="M30 138L220 50" stroke-dasharray="5 4"/><circle cx="220" cy="50" r="4"/><text x="236" y="40">query</text>
+    <path d="M30 138L245 78"/><circle cx="245" cy="78" r="4"/><text x="262" y="100">microchips</text>
+    <path d="M30 138L95 22"/><circle cx="95" cy="22" r="4"/><text x="140" y="26">sourdough</text>
+    <text x="160" y="128">cos 0.97</text>
+  
+</svg>
+
+      
+      <h3 id="Producing-embeddings"><a href="#Producing-embeddings" class="headerlink" title="Producing embeddings"></a>Producing embeddings</h3><p>An embedding model is usually a Transformer encoder. It splits the text into tokens, computes a vector for each token with attention layers, and <strong>pools</strong> them into one vector, for example by averaging. Training pushes related pairs (a question and its answer, a title and its description) close together and unrelated pairs apart. See <a href="/handbook/concepts/transformer-and-attention/">Transformer and Attention</a> for what happens inside.</p>
+<p>You don’t train this yourself for most applications. You call a hosted embedding API or run an open model locally, and store the vectors it returns.</p>
+<h3 id="Comparing-vectors"><a href="#Comparing-vectors" class="headerlink" title="Comparing vectors"></a>Comparing vectors</h3><p>The diagram above shows the idea in two dimensions: the query vector points in almost the same direction as the microchips episode and in a very different direction from the sourdough episode. <strong>Cosine similarity</strong> measures exactly that angle:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">cosine(a, b) = (a · b) / (|a| × |b|)</span><br></pre></td></tr></table></figure>
+
+<p>It ranges from -1 to 1, and higher means more similar. The <strong>dot product</strong> <code>a · b</code> is the same calculation without dividing by the lengths, so it also rewards longer vectors. If you <strong>normalize</strong> every vector to length 1 first, dot product and cosine similarity give identical results, and the dot product is cheaper to compute. Euclidean distance on normalized vectors ranks results in the same order too.</p>
+<h3 id="Dimensions-and-normalization"><a href="#Dimensions-and-normalization" class="headerlink" title="Dimensions and normalization"></a>Dimensions and normalization</h3><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>What it affects</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Dimensions</td>
+<td>More dimensions can capture finer distinctions but cost more storage and search time.</td>
+</tr>
+<tr>
+<td>Normalization</td>
+<td>Normalized vectors let you use the dot product safely; check whether your model already returns them.</td>
+</tr>
+<tr>
+<td>Precision</td>
+<td>Storing <code>float16</code> or quantized vectors saves memory at some loss of accuracy.</td>
+</tr>
+<tr>
+<td>Truncation</td>
+<td>Some models are trained so a prefix of the vector still works; most aren’t, so check before cutting dimensions.</td>
+</tr>
+</tbody></table>
+<p>Individual dimensions in a real model have no human-readable meaning. Only distances between vectors carry information.</p>
+<h3 id="Choosing-and-versioning-a-model"><a href="#Choosing-and-versioning-a-model" class="headerlink" title="Choosing and versioning a model"></a>Choosing and versioning a model</h3><p>Pick a model by testing it on your data. Public benchmarks such as <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2210.07316">MTEB</a> are a useful shortlist, but a few dozen real podcast queries with known good answers tell you more. Also consider language coverage, maximum input length, dimensions, cost and whether data may leave your network.</p>
+<p>Treat the model as part of your schema. A vector from one model means nothing in another model’s space, even if both have the same number of dimensions. Store <code>model</code> and <code>model_version</code> next to each vector, and when you upgrade, re-embed the whole catalogue into a new index before switching queries over.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This Python 3 script ranks four episodes for our query with toy 4-dimensional vectors. To make the numbers readable, we pretend the axes mean cooking, history, technology and comedy; a real model’s vectors are longer and unlabeled. Save it as <code>embed.py</code> and run <code>python embed.py</code>.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> math</span><br><span class="line"></span><br><span class="line"><span class="comment"># Toy 4-dimensional embeddings. Pretend the axes mean</span></span><br><span class="line"><span class="comment"># [cooking, history, technology, comedy]; real models learn</span></span><br><span class="line"><span class="comment"># hundreds of unlabeled dimensions.</span></span><br><span class="line">episodes = &#123;</span><br><span class="line">    <span class="string">&quot;Sourdough starters explained&quot;</span>: [<span class="number">0.9</span>, <span class="number">0.1</span>, <span class="number">0.0</span>, <span class="number">0.2</span>],</span><br><span class="line">    <span class="string">&quot;The fall of Constantinople&quot;</span>: [<span class="number">0.0</span>, <span class="number">0.95</span>, <span class="number">0.1</span>, <span class="number">0.0</span>],</span><br><span class="line">    <span class="string">&quot;Inside the first microchips&quot;</span>: [<span class="number">0.0</span>, <span class="number">0.5</span>, <span class="number">0.85</span>, <span class="number">0.1</span>],</span><br><span class="line">    <span class="string">&quot;Stand-up comics on bad gigs&quot;</span>: [<span class="number">0.1</span>, <span class="number">0.0</span>, <span class="number">0.0</span>, <span class="number">0.95</span>],</span><br><span class="line">&#125;</span><br><span class="line">query = [<span class="number">0.1</span>, <span class="number">0.6</span>, <span class="number">0.7</span>, <span class="number">0.0</span>]  <span class="comment"># &quot;how computers were invented&quot;</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">dot</span>(<span class="params">a, b</span>):</span><br><span class="line">    <span class="keyword">return</span> <span class="built_in">sum</span>(x * y <span class="keyword">for</span> x, y <span class="keyword">in</span> <span class="built_in">zip</span>(a, b))</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">normalize</span>(<span class="params">v</span>):</span><br><span class="line">    length = math.sqrt(dot(v, v))</span><br><span class="line">    <span class="keyword">return</span> [x / length <span class="keyword">for</span> x <span class="keyword">in</span> v]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">cosine</span>(<span class="params">a, b</span>):</span><br><span class="line">    <span class="keyword">return</span> dot(normalize(a), normalize(b))</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">ranked = <span class="built_in">sorted</span>(episodes.items(), key=<span class="keyword">lambda</span> item: cosine(query, item[<span class="number">1</span>]), reverse=<span class="literal">True</span>)</span><br><span class="line"><span class="keyword">for</span> title, vector <span class="keyword">in</span> ranked:</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;cosine(query, vector):<span class="number">.3</span>f&#125;</span>  <span class="subst">&#123;title&#125;</span>&quot;</span>)</span><br><span class="line"></span><br><span class="line">long_vector = [x * <span class="number">3</span> <span class="keyword">for</span> x <span class="keyword">in</span> episodes[<span class="string">&quot;Inside the first microchips&quot;</span>]]</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;dot product, original vs 3x longer:&quot;</span>,</span><br><span class="line">      <span class="built_in">round</span>(dot(query, episodes[<span class="string">&quot;Inside the first microchips&quot;</span>]), <span class="number">3</span>),</span><br><span class="line">      <span class="built_in">round</span>(dot(query, long_vector), <span class="number">3</span>))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;cosine, original vs 3x longer:&quot;</span>,</span><br><span class="line">      <span class="built_in">round</span>(cosine(query, episodes[<span class="string">&quot;Inside the first microchips&quot;</span>]), <span class="number">3</span>),</span><br><span class="line">      <span class="built_in">round</span>(cosine(query, long_vector), <span class="number">3</span>))</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">0.974  Inside the first microchips</span><br><span class="line">0.722  The fall of Constantinople</span><br><span class="line">0.174  Sourdough starters explained</span><br><span class="line">0.011  Stand-up comics on bad gigs</span><br><span class="line">dot product, original vs 3x longer: 0.895 2.685</span><br><span class="line">cosine, original vs 3x longer: 0.974 0.974</span><br></pre></td></tr></table></figure>
+
+<p>The microchips episode wins even though it shares no words with the query. The history episode comes second because the query leans on history too. The last two lines show why normalization matters: scaling a vector triples its dot product but leaves cosine similarity unchanged.</p>
+<p>At real scale you wouldn’t loop over every episode. You’d store the vectors in a <a href="/handbook/concepts/vector-database/">vector database</a> or an index that supports approximate nearest-neighbour search.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Embeddings fit when users describe what they want in their own words, or when you need “similar items” without hand-made labels. They’re a poor fit, or need help, in these cases:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Better approach</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Exact identifiers, codes or names (<code>EP-1042</code>, a guest’s surname)</td>
+<td>Keyword or filter search, often combined with embeddings (hybrid search)</td>
+</tr>
+<tr>
+<td>Hard constraints such as language, date or explicit-content flags</td>
+<td>Metadata filters before or after the vector search</td>
+</tr>
+<tr>
+<td>“Most recent” or “most popular”</td>
+<td>Sorting on fields, not similarity</td>
+</tr>
+<tr>
+<td>Questions that need a specific fact to be correct</td>
+<td>Retrieval plus checking, not similarity alone</td>
+</tr>
+</tbody></table>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Mixing models</strong> in one index, or querying with a different model than the one used to index.</li>
+<li><strong>Embedding long documents as one vector.</strong> Split transcripts into passages so one topic doesn’t drown out the rest.</li>
+<li><strong>Ignoring input limits.</strong> Many models silently truncate text beyond their maximum length.</li>
+<li><strong>Trusting a fixed similarity threshold</strong> across models. Score ranges differ; tune thresholds on your own data.</li>
+<li><strong>Forgetting privacy.</strong> Embeddings are derived from your content and can leak information about it; protect them like the source text.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>An embedding turns content into a vector so that related things sit close together, and cosine similarity measures how close. That one idea drives semantic search, recommendations, clustering and RAG retrieval.</p>
+<p>For our podcast app, it means “how computers were invented” finds <em>Inside the first microchips</em>. Choose the model by testing on real queries, normalize consistently, and version vectors with the model that made them.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/vector-database/">Vector Database</a> · <a href="/handbook/concepts/transformer-and-attention/">Transformer and Attention</a> · <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG vs Fine-Tuning</a> · <a href="/handbook/glossary/rag/">RAG</a> · <a href="/handbook/cheat-sheets/ai-llm/">AI and LLM Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/1301.3781">Mikolov et al.: Efficient Estimation of Word Representations (word2vec)</a> · <a target="_blank" rel="noopener" href="https://arxiv.org/abs/1908.10084">Reimers and Gurevych: Sentence-BERT</a> · <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2210.07316">Muennighoff et al.: MTEB</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-Embeddings"><span class="toc-text">What Are Embeddings?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Producing-embeddings"><span class="toc-text">Producing embeddings</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Comparing-vectors"><span class="toc-text">Comparing vectors</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Dimensions-and-normalization"><span class="toc-text">Dimensions and normalization</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Choosing-and-versioning-a-model"><span class="toc-text">Choosing and versioning a model</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

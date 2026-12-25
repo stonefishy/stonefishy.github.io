@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn what retrieval-augmented generation and fine-tuning each change, why an HR policy assistant needs retrieval for current facts, and when fine-tuning is worth adding.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/rag-vs-fine-tuning-knowledge-path.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2026-12-11T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.414Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/rag-vs-fine-tuning-knowledge-path.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>RAG vs Fine-Tuning</h1>
     
-    <div class="meta">AI &middot; Updated Dec 11, 2026</div>
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>Let’s say your company has an internal HR assistant. In January, the leave policy changed: employees can now carry over 10 unused vacation days instead of 5. HR updated the policy page, but when you ask the assistant how many days you can carry over, it still says 5.</p>
 <p>Do we need to train the model again every time a policy changes? Usually not. To see why, we need to separate two techniques that are often mentioned together: retrieval-augmented generation (RAG) and fine-tuning.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>RAG changes what the model reads for each request; fine-tuning changes the model’s weights and its default behavior.</li>
+<li>Current, private or frequently changing facts, such as policies, belong in retrieval, where you update them by re-indexing and can cite the source.</li>
+<li>Fine-tune for consistent format, style, classification or narrow repeated tasks, and only when prompting still gets them wrong.</li>
+<li>When an answer is outdated, print the retrieved passages first; stale indexes and superseded versions are the usual cause.</li>
+<li>The two combine well: a tuned model for the answer format, fed with retrieved passages.</li>
+</ul>
 <h2 id="What-Are-RAG-and-Fine-Tuning"><a href="#What-Are-RAG-and-Fine-Tuning" class="headerlink" title="What Are RAG and Fine-Tuning?"></a>What Are RAG and Fine-Tuning?</h2><p><strong>Retrieval-augmented generation (RAG)</strong> looks up relevant documents at request time and includes the matching passages in the prompt. The model’s weights don’t change; what changes is the evidence it reads for each question. The term comes from the 2020 paper <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2005.11401">Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a> by Lewis et al., which combined a retriever with a text generator.</p>
 <p><strong>Fine-tuning</strong> continues training an existing model on your own examples, producing a new model version with adjusted weights or adapters. It changes how the model tends to respond: the format, tone, labels or steps it follows. It doesn’t connect the model to a live source of facts.</p>
 <p>So the two answer different questions. RAG decides <em>what the model knows right now</em>. Fine-tuning decides <em>how the model behaves by default</em>.</p>
@@ -165,14 +172,15 @@
 <li><strong>Unanswerable questions.</strong> Test a question the policy doesn’t cover, such as whether carried-over days can be paid out. A confident, well-formatted answer is still wrong if it’s invented.</li>
 <li><strong>Fine-tuning facts.</strong> Training facts into a model makes them hard to update and impossible to cite.</li>
 </ul>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>RAG changes what the model reads for each request; fine-tuning changes how it behaves by default. For an HR assistant, policies belong in retrieval, and fine-tuning is an optional step for format or classification.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>For an HR assistant, policies belong in retrieval, and fine-tuning is an optional step for format or classification.</p>
 <p>When the assistant gives an outdated answer, print the retrieved passages first. If the old policy is in the prompt, fix the index before you think about training.</p>
 <p>For a full retrieval pipeline, see <a href="/2025/01/23/rag-chatbot-base-on-azure-openai/">A RAG chatbot with Azure OpenAI</a> and the short <a href="/handbook/glossary/rag/">RAG glossary entry</a>.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/vector-database/">Vector Database</a> · <a href="/handbook/concepts/embeddings/">Embeddings</a> · <a href="/handbook/concepts/context-engineering/">Context Engineering</a> · <a href="/handbook/concepts/prompt-injection/">Prompt Injection</a> · <a href="/handbook/cheat-sheets/ai-llm/">AI and LLMs</a> · <a href="/handbook/best-practices/ai-assisted-development-guidelines/">AI-Assisted Development Guidelines</a></p>
 <p><a target="_blank" rel="noopener" href="https://platform.openai.com/docs/guides/model-optimization">OpenAI: Model optimization</a> · <a target="_blank" rel="noopener" href="https://platform.openai.com/docs/guides/supervised-fine-tuning">OpenAI: Supervised fine-tuning</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-RAG-and-Fine-Tuning"><span class="toc-text">What Are RAG and Fine-Tuning?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-Them"><span class="toc-text">Why Do We Need Them?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Are-RAG-and-Fine-Tuning"><span class="toc-text">What Are RAG and Fine-Tuning?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-Them"><span class="toc-text">Why Do We Need Them?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

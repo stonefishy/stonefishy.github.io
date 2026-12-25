@@ -1,0 +1,199 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kubernetes Reconciliation Loop | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how Kubernetes controllers turn declared desired state into running workloads through a watch, compare and act loop, and how Deployments, ReplicaSets, Pods and operators cooperate.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kubernetes Reconciliation Loop">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/kubernetes-reconciliation-loop/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how Kubernetes controllers turn declared desired state into running workloads through a watch, compare and act loop, and how Deployments, ReplicaSets, Pods and operators cooperate.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.413Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Kubernetes Reconciliation Loop</h1>
+    
+    <div class="meta">Containers &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>You delete a Pod by hand, and a few seconds later a new one with a different name appears. You never asked for it. Or you edit <code>replicas: 3</code> to <code>replicas: 5</code>, and Kubernetes quietly creates two more. Who is doing this, and how does it know?</p>
+<p>The answer is the reconciliation loop, the pattern behind almost everything Kubernetes does. In this entry we’ll follow a small URL shortener service called <code>shortlink</code> through it, and see how controllers keep the cluster matching what you declared.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>You declare <strong>desired state</strong> in an object’s <code>spec</code>; controllers report <strong>observed state</strong> in its <code>status</code>.</li>
+<li>A controller runs a loop: watch for changes, compare desired with actual, act to close the gap, repeat.</li>
+<li>Reconciliation is <strong>level-triggered</strong>. Controllers react to the current state, not to the exact sequence of events, so a missed event is repaired on the next pass.</li>
+<li>Controllers cooperate through the API server, not by calling each other: a Deployment manages ReplicaSets, which manage Pods.</li>
+<li>Operators apply the same loop to your own Custom Resource Definitions (CRDs).</li>
+</ul>
+<h2 id="What-Is-the-Reconciliation-Loop"><a href="#What-Is-the-Reconciliation-Loop" class="headerlink" title="What Is the Reconciliation Loop?"></a>What Is the Reconciliation Loop?</h2><p>The reconciliation loop is a control loop that continually drives the actual state of the cluster toward the desired state stored in the API server. The <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/architecture/controller/">Kubernetes controller documentation</a> compares it to a thermostat: you set a temperature, and the thermostat turns heating on or off until the room matches.</p>
+<p>The idea comes from control theory. The paper <a target="_blank" rel="noopener" href="https://queue.acm.org/detail.cfm?id=2898444">Borg, Omega, and Kubernetes</a> describes how Kubernetes built on Google’s earlier cluster managers and made independent reconciling controllers the core of its design.</p>
+<p>The problem it solves is drift. Nodes fail, processes crash, and people change things. A one-off script that “creates three Pods” is correct only at the moment it runs. A loop that keeps checking “are there three Pods?” stays correct.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Imagine running <code>shortlink</code> imperatively. You start three containers, and one node reboots overnight. Nothing restarts the lost container, and nobody notices until latency climbs. Fixing it needs someone to compare what should run with what does run.</p>
+<p>A declarative API with controllers moves that comparison into the platform. You state <em>what</em> you want: three replicas of this image, with these labels. Each controller owns one kind of gap and keeps closing it, whether the cause was a crash, a node failure or your own edit. It also makes changes safe to retry. Applying the same manifest twice is harmless, because the second pass finds nothing to do.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A controller watches the desired replica count, compares it with the running shortlink pods, and acts to close the gap.">
+  
+    <rect x="10" y="14" width="96" height="34" rx="7"/><text x="58" y="36">Spec: 3</text>
+    <rect x="10" y="98" width="96" height="34" rx="7"/><text x="58" y="120">Pods: 2</text>
+    <rect x="200" y="56" width="110" height="38" rx="7"/><text x="255" y="80">Controller</text>
+    <path d="M106 31h149v25l-5-6m5 6 5-6M106 115h149V94l-5 6m5-6 5 6"/>
+    <path d="M200 80H58v18l-5-6m5 6 5-6" stroke-dasharray="5 4"/>
+    <text x="180" y="24">watch</text><text x="180" y="108">observe</text>
+    <text x="132" y="72">create 1</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows a controller between the desired state (<code>spec.replicas: 3</code>) and the running <code>shortlink</code> Pods. It cycles through three steps.</p>
+<h3 id="Watch-compare-act"><a href="#Watch-compare-act" class="headerlink" title="Watch, compare, act"></a>Watch, compare, act</h3><ol>
+<li><strong>Watch.</strong> The controller uses an <strong>informer</strong>, which lists objects once and then watches the API server for changes. The informer keeps a local cache and pushes the keys of changed objects, such as <code>default/shortlink</code>, into a work queue. The queue deduplicates keys, so ten rapid changes become one reconcile.</li>
+<li><strong>Compare.</strong> A worker takes a key, reads the object from the cache, and compares its <code>spec</code> with what exists: how many Pods match the selector right now?</li>
+<li><strong>Act.</strong> It creates, updates or deletes objects through the API server to close the gap, then writes what it saw to <code>status</code>. If something fails, the key goes back on the queue with a backoff.</li>
+</ol>
+<h3 id="Level-triggered-not-edge-triggered"><a href="#Level-triggered-not-edge-triggered" class="headerlink" title="Level-triggered, not edge-triggered"></a>Level-triggered, not edge-triggered</h3><p>An edge-triggered system reacts to events: “Pod deleted, so create one”. If it misses that event, during a restart for example, the Pod is never replaced. A level-triggered controller reacts to state: “the selector matches two Pods and I want three”. It doesn’t matter which events it missed or how many happened. Informers also resync periodically, so every object gets reconsidered even without new events.</p>
+<h3 id="Spec-status-and-ownership"><a href="#Spec-status-and-ownership" class="headerlink" title="Spec, status and ownership"></a>Spec, status and ownership</h3><p><code>spec</code> belongs to you; <code>status</code> belongs to the controller. Every change to <code>spec</code> increments <code>metadata.generation</code>, and controllers record <code>status.observedGeneration</code> so you can tell whether your latest change has been processed.</p>
+<p>Objects a controller creates carry an <strong>owner reference</strong> back to their parent. That lets the controller find its children and lets the garbage collector delete them when the parent is deleted.</p>
+<h3 id="Deployment-ReplicaSet-and-Pod"><a href="#Deployment-ReplicaSet-and-Pod" class="headerlink" title="Deployment, ReplicaSet and Pod"></a>Deployment, ReplicaSet and Pod</h3><p>Built-in controllers in <code>kube-controller-manager</code> cooperate only through the API server:</p>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Watches</th>
+<th>Creates or updates</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Deployment controller</td>
+<td>Deployments, ReplicaSets</td>
+<td>One ReplicaSet per Pod template version; scales new up and old down during a rollout</td>
+</tr>
+<tr>
+<td>ReplicaSet controller</td>
+<td>ReplicaSets, Pods</td>
+<td>Pods until the count matches <code>replicas</code></td>
+</tr>
+<tr>
+<td>Scheduler</td>
+<td>Unscheduled Pods</td>
+<td><code>spec.nodeName</code> on each Pod</td>
+</tr>
+<tr>
+<td>kubelet</td>
+<td>Pods bound to its node</td>
+<td>Running containers, plus Pod <code>status</code></td>
+</tr>
+</tbody></table>
+<p>When you change the <code>shortlink</code> image, the Deployment controller creates a new ReplicaSet and shifts replicas between the old and new ones within <code>maxSurge</code> and <code>maxUnavailable</code>. Neither controller knows about the other’s internals. Each just reconciles its own objects.</p>
+<h3 id="Operators-and-CRDs"><a href="#Operators-and-CRDs" class="headerlink" title="Operators and CRDs"></a>Operators and CRDs</h3><p>A <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/">Custom Resource Definition</a> adds a new object type to the API. An <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/extend-kubernetes/operator/">operator</a> is a controller that reconciles it. For example, a <code>ShortlinkCache</code> resource could declare a Redis cluster size, and its operator would create the StatefulSet, Service and backups. Frameworks such as controller-runtime and Kubebuilder provide the informers, queue and retries, so you write only the reconcile function.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This Deployment declares the desired state for <code>shortlink</code>. The image name is a placeholder:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">apiVersion:</span> <span class="string">apps/v1</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">Deployment</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">shortlink</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">replicas:</span> <span class="number">3</span></span><br><span class="line">  <span class="attr">selector:</span></span><br><span class="line">    <span class="attr">matchLabels:</span></span><br><span class="line">      <span class="attr">app:</span> <span class="string">shortlink</span></span><br><span class="line">  <span class="attr">template:</span></span><br><span class="line">    <span class="attr">metadata:</span></span><br><span class="line">      <span class="attr">labels:</span></span><br><span class="line">        <span class="attr">app:</span> <span class="string">shortlink</span></span><br><span class="line">    <span class="attr">spec:</span></span><br><span class="line">      <span class="attr">containers:</span></span><br><span class="line">        <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">api</span></span><br><span class="line">          <span class="attr">image:</span> <span class="string">registry.example.com/shortlink:1.4.0</span></span><br><span class="line">          <span class="attr">ports:</span></span><br><span class="line">            <span class="bullet">-</span> <span class="attr">containerPort:</span> <span class="number">8080</span></span><br></pre></td></tr></table></figure>
+
+<p>After <code>kubectl apply -f shortlink.yaml</code>, deleting one Pod with <code>kubectl delete pod &lt;name&gt;</code> triggers the ReplicaSet controller to create a replacement, and <code>kubectl get pod &lt;name&gt; -o jsonpath=&#39;&#123;.metadata.ownerReferences[0].kind&#125;&#39;</code> on any of the Pods prints <code>ReplicaSet</code>.</p>
+<p>To see the level-triggered idea without a cluster, here’s a tiny simulation of a ReplicaSet controller. Save it as <code>reconcile.py</code> and run <code>python reconcile.py</code> with Python 3.8 or later:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> itertools</span><br><span class="line"></span><br><span class="line">ids = itertools.count(<span class="number">1</span>)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">Cluster</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self</span>):</span><br><span class="line">        self.spec = &#123;<span class="string">&quot;replicas&quot;</span>: <span class="number">3</span>&#125;      <span class="comment"># desired state, written by you</span></span><br><span class="line">        self.pods = []                   <span class="comment"># actual state, observed by the controller</span></span><br><span class="line">        self.status = &#123;&#125;                 <span class="comment"># what the controller reports back</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">reconcile</span>(<span class="params">self</span>):</span><br><span class="line">        desired = self.spec[<span class="string">&quot;replicas&quot;</span>]</span><br><span class="line">        actual = <span class="built_in">len</span>(self.pods)</span><br><span class="line">        <span class="keyword">if</span> actual &lt; desired:</span><br><span class="line">            <span class="keyword">for</span> _ <span class="keyword">in</span> <span class="built_in">range</span>(desired - actual):</span><br><span class="line">                self.pods.append(<span class="string">f&quot;shortlink-<span class="subst">&#123;<span class="built_in">next</span>(ids)&#125;</span>&quot;</span>)</span><br><span class="line">            action = <span class="string">f&quot;created <span class="subst">&#123;desired - actual&#125;</span>&quot;</span></span><br><span class="line">        <span class="keyword">elif</span> actual &gt; desired:</span><br><span class="line">            removed = self.pods[desired:]</span><br><span class="line">            self.pods = self.pods[:desired]</span><br><span class="line">            action = <span class="string">f&quot;deleted <span class="subst">&#123;<span class="string">&#x27;, &#x27;</span>.join(removed)&#125;</span>&quot;</span></span><br><span class="line">        <span class="keyword">else</span>:</span><br><span class="line">            action = <span class="string">&quot;nothing to do&quot;</span></span><br><span class="line">        self.status = &#123;<span class="string">&quot;readyReplicas&quot;</span>: <span class="built_in">len</span>(self.pods)&#125;</span><br><span class="line">        <span class="keyword">return</span> action</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">cluster = Cluster()</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;1:&quot;</span>, cluster.reconcile(), cluster.pods)</span><br><span class="line"></span><br><span class="line">cluster.pods.remove(<span class="string">&quot;shortlink-2&quot;</span>)       <span class="comment"># a node dies; we never saw the event</span></span><br><span class="line">cluster.pods.remove(<span class="string">&quot;shortlink-3&quot;</span>)       <span class="comment"># a second pod is lost as well</span></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;2:&quot;</span>, cluster.reconcile(), cluster.pods)</span><br><span class="line"></span><br><span class="line">cluster.spec[<span class="string">&quot;replicas&quot;</span>] = <span class="number">2</span>             <span class="comment"># you scale down</span></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;3:&quot;</span>, cluster.reconcile(), cluster.pods)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;4:&quot;</span>, cluster.reconcile(), cluster.status)</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">1: created 3 [&#x27;shortlink-1&#x27;, &#x27;shortlink-2&#x27;, &#x27;shortlink-3&#x27;]</span><br><span class="line">2: created 2 [&#x27;shortlink-1&#x27;, &#x27;shortlink-4&#x27;, &#x27;shortlink-5&#x27;]</span><br><span class="line">3: deleted shortlink-5 [&#x27;shortlink-1&#x27;, &#x27;shortlink-4&#x27;]</span><br><span class="line">4: nothing to do &#123;&#x27;readyReplicas&#x27;: 2&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Step 2 is the point: the controller never saw the two deletions, yet it recovers by comparing counts. Step 4 shows that reconciling a converged state does nothing.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Use the pattern whenever you manage something that can drift from a declared target: workloads, DNS records, cloud resources or certificates. Write your own operator when a system needs domain-specific operational steps, such as ordered failover or backups, that built-in resources don’t capture.</p>
+<p>Think twice when:</p>
+<ul>
+<li>A one-off task fits a Job or a pipeline step better than a long-running controller.</li>
+<li>The external system has no reliable way to read its current state; you can’t reconcile what you can’t observe.</li>
+<li>A Helm chart or plain manifests already express the desired state; an operator adds code you must maintain.</li>
+</ul>
+<p>Pitfalls when writing controllers:</p>
+<ul>
+<li><strong>Acting on events instead of state.</strong> Always recompute from the current objects.</li>
+<li><strong>Non-idempotent actions.</strong> Reconcile may run many times for the same state; creating “one more” each time leaks resources.</li>
+<li><strong>Writing <code>spec</code> from the controller.</strong> Report through <code>status</code> and leave <code>spec</code> to users.</li>
+<li><strong>Forgetting owner references or finalizers.</strong> Children leak, or external resources outlive their parent.</li>
+<li><strong>Hot loops.</strong> Updating <code>status</code> on every pass can trigger another reconcile. Only write when something changed.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Kubernetes works by storing desired state and running many small controllers that compare it with reality and act. Because they’re level-triggered, they recover from missed events, crashes and manual edits by simply looking again.</p>
+<p>For <code>shortlink</code>, you declare three replicas once. The Deployment, ReplicaSet, scheduler and kubelet loops then keep three Pods running, each controller reconciling only its own part of the chain.</p>
+<p><strong>Related:</strong> <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes cheat sheet</a> · <a href="/handbook/best-practices/kubernetes-production-readiness/">Kubernetes Production Readiness</a> · <a href="/handbook/concepts/containers/">Containers: Namespaces and cgroups</a> · <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/concepts/service-mesh/">Service Mesh</a></p>
+<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/architecture/controller/">Kubernetes: Controllers</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/extend-kubernetes/operator/">Kubernetes: Operator pattern</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/">Kubernetes: Owners and dependents</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-the-Reconciliation-Loop"><span class="toc-text">What Is the Reconciliation Loop?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Watch-compare-act"><span class="toc-text">Watch, compare, act</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Level-triggered-not-edge-triggered"><span class="toc-text">Level-triggered, not edge-triggered</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Spec-status-and-ownership"><span class="toc-text">Spec, status and ownership</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Deployment-ReplicaSet-and-Pod"><span class="toc-text">Deployment, ReplicaSet and Pod</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Operators-and-CRDs"><span class="toc-text">Operators and CRDs</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

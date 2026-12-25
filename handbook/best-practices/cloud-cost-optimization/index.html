@@ -1,0 +1,264 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cloud Cost Optimization | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight FinOps practices that apply across AWS, Azure and Google Cloud, covering shared cost allocation, unit economics, idle resources, right-sizing, commitment and spot discounts, data transfer, stora">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cloud Cost Optimization">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/cloud-cost-optimization/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight FinOps practices that apply across AWS, Azure and Google Cloud, covering shared cost allocation, unit economics, idle resources, right-sizing, commitment and spot discounts, data transfer, stora">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Cloud Cost Optimization</h1>
+    
+    <div class="meta">Cloud &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>Cloud cost optimization is the practice of getting the most business value for each unit of cloud spend. The services and discount names differ between providers, but the levers are the same everywhere: know who spends what, stop paying for what you don’t use, buy the rest at the right price, and keep data from travelling further than it needs to. This guide applies those levers across AWS, Azure and Google Cloud. For a deeper, AWS-only walkthrough, see <a href="/handbook/best-practices/aws-cost-optimization/">AWS Cost Optimization</a>.</p>
+<p>Our example is a retail analytics company. Store transactions land in Azure, where the point-of-sale integration runs on AKS and Azure SQL. Every hour, data is copied to Google Cloud for BigQuery reports and machine learning demand forecasts. The monthly bill across both clouds has grown 40% in six months while the number of stores grew 10%.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Allocate every cost with one shared scheme</td>
+<td>The same tag and label keys everywhere; billing exports in one place.</td>
+<td>You can’t compare or own costs you can’t attribute.</td>
+</tr>
+<tr>
+<td>2. Track unit economics</td>
+<td>Cost per store, transaction or report.</td>
+<td>Separates growth from waste.</td>
+</tr>
+<tr>
+<td>3. Remove idle and orphaned resources</td>
+<td>Unattached disks, old snapshots, idle IPs and environments.</td>
+<td>You pay for them every hour and get nothing.</td>
+</tr>
+<tr>
+<td>4. Right-size and modernize</td>
+<td>Size from utilization; newer and Arm-based instance families.</td>
+<td>Over-provisioning is the default.</td>
+</tr>
+<tr>
+<td>5. Buy the baseline, rent the bursts</td>
+<td>Commitments for steady use; spot for interruptible work.</td>
+<td>On-demand prices for everything waste the biggest discounts.</td>
+</tr>
+<tr>
+<td>6. Design data placement to limit egress</td>
+<td>Keep compute near data; move less, less often, compressed.</td>
+<td>Data transfer between regions and clouds adds up fast.</td>
+</tr>
+<tr>
+<td>7. Optimize storage and analytics</td>
+<td>Lifecycle tiers, partitioned tables, query limits.</td>
+<td>Data grows forever unless you decide otherwise.</td>
+</tr>
+<tr>
+<td>8. Automate guardrails</td>
+<td>Budgets, anomaly alerts, policies and schedules with owners.</td>
+<td>Manual reviews find problems a month late.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Allocate-Every-Cost-With-One-Shared-Scheme"><a href="#1-Allocate-Every-Cost-With-One-Shared-Scheme" class="headerlink" title="1. Allocate Every Cost With One Shared Scheme"></a>1. Allocate Every Cost With One Shared Scheme</h2><p>AWS and Azure call them tags; Google Cloud calls them labels. Each has its own billing format. Without a common scheme, nobody can answer “what does the forecasting product cost?”</p>
+<p>✅ <strong>Good:</strong> the same keys in every cloud: <code>product</code>, <code>environment</code>, <code>team</code> and <code>cost-center</code>, enforced by policy (AWS tag policies, Azure Policy, Google Cloud organization policies or CI checks). Billing data from both clouds is exported in the <a target="_blank" rel="noopener" href="https://focus.finops.org/">FOCUS</a> format into one analytics dataset, so costs can be compared line by line.</p>
+<p>❌ <strong>Bad:</strong> <code>Team</code> on Azure, <code>owner</code> on Google Cloud, half the resources untagged, and two separate billing consoles that nobody reconciles.</p>
+<p>Shared costs, such as the cross-cloud network link, need an agreed split rule, for example by data volume per product.</p>
+<h2 id="2-Track-Unit-Economics"><a href="#2-Track-Unit-Economics" class="headerlink" title="2. Track Unit Economics"></a>2. Track Unit Economics</h2><p>A total bill can’t tell you whether you’re efficient. Divide cost by the unit the business cares about.</p>
+<p>✅ <strong>Good</strong></p>
+<table>
+<thead>
+<tr>
+<th>Month</th>
+<th align="right">Cloud cost</th>
+<th align="right">Active stores</th>
+<th align="right">Cost per store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>January</td>
+<td align="right">$84,000</td>
+<td align="right">1,000</td>
+<td align="right">$84</td>
+</tr>
+<tr>
+<td>June</td>
+<td align="right">$117,600</td>
+<td align="right">1,100</td>
+<td align="right">$107</td>
+</tr>
+</tbody></table>
+<p>Cost per store rose 27% while the service did the same work. That’s the signal to investigate, and the number to report after each fix.</p>
+<p>❌ <strong>Bad:</strong> celebrating a 5% cut in the total bill in a month when 15% of stores were closed for renovation.</p>
+<p>Pick units that teams can influence, such as cost per thousand transactions processed or per forecast generated.</p>
+<h2 id="3-Remove-Idle-and-Orphaned-Resources"><a href="#3-Remove-Idle-and-Orphaned-Resources" class="headerlink" title="3. Remove Idle and Orphaned Resources"></a>3. Remove Idle and Orphaned Resources</h2><p>Deleting a VM often leaves its disks, snapshots and public IP behind. Test environments outlive the projects that created them.</p>
+<p>✅ <strong>Good:</strong> a weekly report of unattached managed disks and persistent disks, unused public IP addresses, snapshots older than their retention policy, idle load balancers and environments with no deployments in 30 days. Owners get a week to object; then the resources are deleted. Non-production clusters scale to zero outside working hours.</p>
+<p>❌ <strong>Bad:</strong> 200 snapshots from a migration two years ago, and a staging AKS cluster with GPU nodes that nobody has logged into since the last proof of concept.</p>
+<p>Each provider offers recommendations for this: AWS Trusted Advisor and Compute Optimizer, Azure Advisor, and Google Cloud Recommender. Review them on a schedule rather than once.</p>
+<h2 id="4-Right-Size-and-Modernize"><a href="#4-Right-Size-and-Modernize" class="headerlink" title="4. Right-Size and Modernize"></a>4. Right-Size and Modernize</h2><p>Instance sizes are usually chosen at launch, under uncertainty, and never revisited.</p>
+<p>✅ <strong>Good:</strong> compare CPU and memory use over at least two weeks, including peaks, with what’s provisioned, and resize in steps while watching latency. Move to newer instance generations, which usually give more performance per dollar, and test Arm-based families (AWS Graviton, Azure Cobalt, Google Axion) for workloads that compile cleanly on Arm. In Kubernetes, set requests from measured usage so nodes aren’t reserved for capacity that’s never used.</p>
+<p>❌ <strong>Bad:</strong> every AKS node pool on the size the tutorial suggested, at 15% average CPU, and Pod requests copied between services.</p>
+<p>Memory-bound services can look idle on CPU. Check both before shrinking anything.</p>
+<h2 id="5-Buy-the-Baseline-Rent-the-Bursts"><a href="#5-Buy-the-Baseline-Rent-the-Bursts" class="headerlink" title="5. Buy the Baseline, Rent the Bursts"></a>5. Buy the Baseline, Rent the Bursts</h2><p>All three providers give large discounts for commitment and for interruptible capacity. The trick is to commit only to usage you’re sure of, after the earlier steps.</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>AWS</th>
+<th>Azure</th>
+<th>Google Cloud</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Flexible commitment</td>
+<td>Compute Savings Plans</td>
+<td>Azure savings plan for compute</td>
+<td>Spend-based committed use discounts</td>
+</tr>
+<tr>
+<td>Specific commitment</td>
+<td>Reserved Instances, EC2 Instance Savings Plans</td>
+<td>Reservations</td>
+<td>Resource-based committed use discounts</td>
+</tr>
+<tr>
+<td>Automatic discount</td>
+<td>—</td>
+<td>—</td>
+<td>Sustained use discounts on eligible machine types</td>
+</tr>
+<tr>
+<td>Interruptible capacity</td>
+<td>Spot Instances</td>
+<td>Spot Virtual Machines</td>
+<td>Spot VMs</td>
+</tr>
+<tr>
+<td>Licence reuse</td>
+<td>Bring your own licence</td>
+<td>Azure Hybrid Benefit</td>
+<td>Bring your own licence</td>
+</tr>
+</tbody></table>
+<p>✅ <strong>Good:</strong> cover the steady database and API baseline with one-year commitments sized from the last three months after right-sizing. Run batch forecasting on spot capacity with checkpoints, so an interruption costs minutes of rework. Apply Azure Hybrid Benefit to SQL Server licences the company already owns.</p>
+<p>❌ <strong>Bad:</strong> a three-year commitment bought from last year’s peak usage, then a migration that leaves half of it unused, or business-critical, non-restartable jobs on spot.</p>
+<p>Track commitment utilization and coverage monthly. Unused commitments are pure waste.</p>
+<h2 id="6-Design-Data-Placement-to-Limit-Egress"><a href="#6-Design-Data-Placement-to-Limit-Egress" class="headerlink" title="6. Design Data Placement to Limit Egress"></a>6. Design Data Placement to Limit Egress</h2><p>Data moving into a cloud is usually free; moving out, between regions or between clouds usually isn’t. In multi-cloud designs, transfer can become one of the largest line items.</p>
+<p>✅ <strong>Good:</strong> send aggregated and compressed data to BigQuery hourly instead of copying every raw transaction twice; keep compute in the same region as the data it reads; use private endpoints and gateway endpoints where they avoid NAT processing charges; and serve public content through a CDN.</p>
+<p>❌ <strong>Bad:</strong> a forecasting job in Google Cloud that reads raw tables from Azure SQL across the internet every 15 minutes, paying egress on the same rows again and again.</p>
+<p>Before adding a second cloud for a workload, price the data movement it needs. It often decides the architecture.</p>
+<h2 id="7-Optimize-Storage-and-Analytics"><a href="#7-Optimize-Storage-and-Analytics" class="headerlink" title="7. Optimize Storage and Analytics"></a>7. Optimize Storage and Analytics</h2><p>Storage costs grow quietly, and analytics engines bill for how much data you scan or how much capacity you reserve.</p>
+<p>✅ <strong>Good:</strong> lifecycle policies that move raw files to cooler tiers after 30 days and delete them when they’re no longer needed (S3 lifecycle rules, Azure Blob lifecycle management, Cloud Storage lifecycle rules). In BigQuery, partition tables by date and cluster them by store, so a daily report scans one partition. Set a maximum bytes billed on ad hoc queries, and compare on-demand pricing with reserved capacity once usage is steady.</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> store_id, <span class="built_in">SUM</span>(amount) <span class="keyword">AS</span> revenue</span><br><span class="line"><span class="keyword">FROM</span> retail.transactions</span><br><span class="line"><span class="keyword">WHERE</span> transaction_date <span class="operator">=</span> <span class="string">&#x27;2026-03-01&#x27;</span></span><br><span class="line"><span class="keyword">GROUP</span> <span class="keyword">BY</span> store_id;</span><br></pre></td></tr></table></figure>
+
+<p>On a table partitioned by <code>transaction_date</code>, this reads one day instead of the whole history.</p>
+<p>❌ <strong>Bad:</strong> <code>SELECT *</code> over an unpartitioned three-year table behind a dashboard that refreshes every five minutes.</p>
+<p>Set retention for logs and backups in every cloud. Many log services keep data indefinitely unless you say otherwise.</p>
+<h2 id="8-Automate-Guardrails"><a href="#8-Automate-Guardrails" class="headerlink" title="8. Automate Guardrails"></a>8. Automate Guardrails</h2><p>A cost surprise found at month end is a month of spending. Automation catches it within hours and prevents some of it entirely.</p>
+<p>✅ <strong>Good:</strong> budgets per product and environment in each cloud, with alerts at forecasted thresholds routed to the owning team; anomaly detection (AWS Cost Anomaly Detection, Azure cost anomaly alerts, Google Cloud’s cost anomaly detection); policies that block very large or GPU instance types outside approved projects; and schedules that stop development environments at night.</p>
+<p>❌ <strong>Bad:</strong> one company-wide budget email to the finance team, who can’t tell which of 300 projects caused the spike.</p>
+<p>Review costs in a regular FinOps meeting between engineering, finance and product. The <a target="_blank" rel="noopener" href="https://www.finops.org/framework/">FinOps Framework</a> describes how to grow that practice over time.</p>
+<p>Try it with your own data: export last month’s billing from each cloud into one table, group by your <code>product</code> tag and divide by a business unit. The largest unexplained number is your first target. The <a href="/handbook/cheat-sheets/aws-services/">AWS</a>, <a href="/handbook/cheat-sheets/azure-services/">Azure</a> and <a href="/handbook/cheat-sheets/gcp-services/">GCP</a> Services cheat sheets list each provider’s cost tools.</p>
+<p><a target="_blank" rel="noopener" href="https://www.finops.org/framework/">FinOps Framework</a> · <a target="_blank" rel="noopener" href="https://focus.finops.org/">FOCUS specification</a> · <a target="_blank" rel="noopener" href="https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html">AWS Cost Optimization Pillar</a> · <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/well-architected/cost-optimization/">Azure Well-Architected cost optimization</a> · <a target="_blank" rel="noopener" href="https://cloud.google.com/architecture/framework/cost-optimization">Google Cloud cost optimization</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Enforce the same tag and label keys in every cloud and export billing in one format.</li>
+<li>Report cost per business unit alongside the total.</li>
+<li>Find and remove unattached disks, old snapshots, idle IPs and abandoned environments.</li>
+<li>Right-size from utilization data and evaluate newer and Arm-based instance families.</li>
+<li>Commit to the optimized baseline, use spot for interruptible work and reuse licences.</li>
+<li>Keep compute near data and reduce cross-region and cross-cloud transfer.</li>
+<li>Apply storage lifecycle and retention rules, and partition and limit analytics queries.</li>
+<li>Automate budgets, anomaly alerts, policies and schedules, each with a named owner.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Allocate-Every-Cost-With-One-Shared-Scheme"><span class="toc-text">1. Allocate Every Cost With One Shared Scheme</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Track-Unit-Economics"><span class="toc-text">2. Track Unit Economics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Remove-Idle-and-Orphaned-Resources"><span class="toc-text">3. Remove Idle and Orphaned Resources</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Right-Size-and-Modernize"><span class="toc-text">4. Right-Size and Modernize</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Buy-the-Baseline-Rent-the-Bursts"><span class="toc-text">5. Buy the Baseline, Rent the Bursts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Design-Data-Placement-to-Limit-Egress"><span class="toc-text">6. Design Data Placement to Limit Egress</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Optimize-Storage-and-Analytics"><span class="toc-text">7. Optimize Storage and Analytics</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Automate-Guardrails"><span class="toc-text">8. Automate Guardrails</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

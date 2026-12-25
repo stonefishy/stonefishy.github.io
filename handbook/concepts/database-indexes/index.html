@@ -1,0 +1,204 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Database Indexes: B-Tree and LSM | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how B-tree and LSM-tree indexes find rows, how composite and covering indexes speed up queries, and which structure suits read-heavy or write-heavy workloads.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Database Indexes: B-Tree and LSM">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/database-indexes/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how B-tree and LSM-tree indexes find rows, how composite and covering indexes speed up queries, and which structure suits read-heavy or write-heavy workloads.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Database Indexes: B-Tree and LSM</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>The CI dashboard was fast when the team had a few hundred builds. Now the <code>builds</code> table has millions of rows, and the “last 10 builds for this repository” panel takes seconds. The query didn’t change; the table grew.</p>
+<p>That’s when you need an index. We’ll look at how the B-tree behind most relational indexes answers lookups and range scans, how LSM trees trade read speed for write speed, and how to confirm with <code>EXPLAIN</code> that PostgreSQL uses your index. Our running example is the build history of a CI service.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>An index is a sorted structure mapping column values to row locations, so the database avoids reading the whole table.</li>
+<li>B-trees keep keys sorted in shallow, balanced pages; they serve equality lookups, range scans and <code>ORDER BY</code> with few page reads, at the cost of extra work on every write.</li>
+<li>A composite index on <code>(a, b)</code> helps queries that filter on <code>a</code>, or on <code>a</code> and <code>b</code>; a covering index lets the database answer from the index alone.</li>
+<li>LSM trees buffer writes in memory and flush sorted, immutable files, which makes writes cheap and reads more expensive; bloom filters and compaction keep reads manageable.</li>
+</ul>
+<h2 id="What-Is-a-Database-Index"><a href="#What-Is-a-Database-Index" class="headerlink" title="What Is a Database Index?"></a>What Is a Database Index?</h2><p>A database index is an auxiliary structure that lets the database find rows by the value of one or more columns without scanning the table. It’s the same idea as the index at the back of a book: sorted terms with page numbers.</p>
+<p>Without an index, <code>WHERE repo_id = 42</code> forces a <strong>sequential scan</strong>: read every row, keep the matches. With an index on <code>repo_id</code>, the database searches the index and then fetches only the matching rows.</p>
+<p>Two structures dominate. The <strong>B-tree</strong>, published by Bayer and McCreight in 1972, is the default index in PostgreSQL, MySQL InnoDB, SQL Server and Oracle. The <strong>log-structured merge tree (LSM tree)</strong>, described by O’Neil and colleagues in 1996, underpins RocksDB, LevelDB, Cassandra and many other write-heavy stores.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>A sequential scan costs time proportional to the table’s size: fine for a thousand builds, painful for fifty million. An index lookup costs roughly the depth of the tree, which grows very slowly.</p>
+<p>Indexes aren’t free. Every write must update each index, and each index uses disk and memory. The goal is to speed up the queries that matter without slowing writes too much.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A B-tree root page points to three sorted leaf pages of repository IDs, and each leaf links to the next for range scans.">
+  
+    <rect x="115" y="10" width="90" height="34" rx="7"/>
+    <text x="160" y="32">250 | 400</text><text x="262" y="32">root page</text>
+    <rect x="10" y="104" width="90" height="34" rx="7"/><rect x="115" y="104" width="90" height="34" rx="7"/><rect x="220" y="104" width="90" height="34" rx="7"/>
+    <text x="55" y="126">1–249</text><text x="160" y="126">250–399</text><text x="265" y="126">400–499</text>
+    <path d="M135 44L55 104M160 44v60M185 44l80 60"/>
+    <path d="M100 121h13l-5-4m5 4-5 4M205 121h13l-5-4m5 4-5 4"/>
+    <text x="44" y="72">leaf pages</text>
+  
+</svg>
+
+      
+      <h3 id="B-trees"><a href="#B-trees" class="headerlink" title="B-trees"></a>B-trees</h3><p>The diagram above shows a small B-tree on <code>repo_id</code>. Each box is a <strong>page</strong>, a fixed-size block (8 kB by default in PostgreSQL). The root page holds separator keys, <code>250</code> and <code>400</code>, that say which child to follow. Leaf pages hold sorted keys and pointers to table rows. Real pages hold hundreds of keys, so even huge tables need only a few levels.</p>
+<p>A lookup for <code>repo_id = 42</code> reads the root, follows the left pointer and reads one leaf. A range query such as <code>repo_id BETWEEN 240 AND 260</code> finds the first key and then walks the leaf links, the arrows in the diagram, in sorted order. That’s why a B-tree can return rows already sorted for <code>ORDER BY</code>, or scan backwards for <code>DESC</code>.</p>
+<p>When an insert fills a page, the page splits and pushes a separator key up to the parent, so every leaf stays the same distance from the root.</p>
+<h3 id="Composite-and-covering-indexes"><a href="#Composite-and-covering-indexes" class="headerlink" title="Composite and covering indexes"></a>Composite and covering indexes</h3><p>A <strong>composite index</strong> on <code>(repo_id, started_at)</code> sorts by <code>repo_id</code> first, then by <code>started_at</code> within each repository. It serves:</p>
+<ul>
+<li><code>WHERE repo_id = 42</code></li>
+<li><code>WHERE repo_id = 42 ORDER BY started_at DESC</code></li>
+<li><code>WHERE repo_id = 42 AND started_at &gt; &#39;2026-03-01&#39;</code></li>
+</ul>
+<p>It’s much less useful for <code>WHERE started_at &gt; ...</code> alone, because matching rows are spread across every repository. This is the “leftmost prefix” rule. PostgreSQL 18 added <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/18/release-18.html">skip scan</a> for multicolumn B-trees, which helps in some of these cases, but column order still matters.</p>
+<p>A <strong>covering index</strong> contains every column the query needs. PostgreSQL’s <code>INCLUDE</code> clause adds non-key columns to the leaves, so an <strong>index-only scan</strong> can answer without visiting the table.</p>
+<h3 id="LSM-trees"><a href="#LSM-trees" class="headerlink" title="LSM trees"></a>LSM trees</h3><p>An LSM tree is built for write-heavy workloads:</p>
+<ol>
+<li>A write goes to a write-ahead log for durability and into an in-memory sorted structure, the <strong>memtable</strong>.</li>
+<li>When the memtable is full, it’s flushed to disk as an immutable, sorted file, an <strong>SSTable</strong>.</li>
+<li>Background <strong>compaction</strong> merges SSTables, discards overwritten and deleted values, and keeps the number of files under control.</li>
+</ol>
+<p>Writes are sequential and never modify files in place, which makes them fast. Reads pay for it: a key might be in the memtable or in any SSTable. Each SSTable therefore keeps a <strong>bloom filter</strong>, a compact structure that says “definitely not here” or “maybe here”, so most files can be skipped.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>B-tree</th>
+<th>LSM tree</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Writes</td>
+<td>Update pages in place; random I&#x2F;O</td>
+<td>Append and flush; mostly sequential I&#x2F;O</td>
+</tr>
+<tr>
+<td>Point reads</td>
+<td>Predictable, a few page reads</td>
+<td>May check several levels; bloom filters help</td>
+</tr>
+<tr>
+<td>Range scans</td>
+<td>Excellent, walk sorted leaves</td>
+<td>Good, but merges several sorted files</td>
+</tr>
+<tr>
+<td>Background work</td>
+<td>Page splits, vacuum or purge</td>
+<td>Compaction, which can cause latency spikes</td>
+</tr>
+<tr>
+<td>Typical systems</td>
+<td>PostgreSQL, MySQL InnoDB</td>
+<td>RocksDB, Cassandra, LevelDB</td>
+</tr>
+</tbody></table>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s index the build history. Save this as <code>builds.sql</code> and run <code>psql -f builds.sql</code> against a scratch PostgreSQL database.</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CREATE</span> <span class="keyword">TABLE</span> builds (</span><br><span class="line">  id          bigserial <span class="keyword">PRIMARY</span> KEY,</span><br><span class="line">  repo_id     <span class="type">int</span>         <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  status      text        <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  started_at  timestamptz <span class="keyword">NOT</span> <span class="keyword">NULL</span>,</span><br><span class="line">  duration_ms <span class="type">int</span>         <span class="keyword">NOT</span> <span class="keyword">NULL</span></span><br><span class="line">);</span><br><span class="line"></span><br><span class="line"><span class="keyword">INSERT</span> <span class="keyword">INTO</span> builds (repo_id, status, started_at, duration_ms)</span><br><span class="line"><span class="keyword">SELECT</span> g <span class="operator">%</span> <span class="number">500</span>,</span><br><span class="line">       <span class="keyword">CASE</span> <span class="keyword">WHEN</span> g <span class="operator">%</span> <span class="number">10</span> <span class="operator">=</span> <span class="number">0</span> <span class="keyword">THEN</span> <span class="string">&#x27;failed&#x27;</span> <span class="keyword">ELSE</span> <span class="string">&#x27;passed&#x27;</span> <span class="keyword">END</span>,</span><br><span class="line">       timestamptz <span class="string">&#x27;2026-01-01&#x27;</span> <span class="operator">+</span> g <span class="operator">*</span> <span class="type">interval</span> <span class="string">&#x27;1 minute&#x27;</span>,</span><br><span class="line">       <span class="number">60000</span> <span class="operator">+</span> g <span class="operator">%</span> <span class="number">240000</span></span><br><span class="line"><span class="keyword">FROM</span> generate_series(<span class="number">1</span>, <span class="number">200000</span>) <span class="keyword">AS</span> g;</span><br><span class="line">ANALYZE builds;</span><br><span class="line"></span><br><span class="line">EXPLAIN (COSTS OFF)</span><br><span class="line"><span class="keyword">SELECT</span> started_at, status <span class="keyword">FROM</span> builds</span><br><span class="line"><span class="keyword">WHERE</span> repo_id <span class="operator">=</span> <span class="number">42</span> <span class="keyword">ORDER</span> <span class="keyword">BY</span> started_at <span class="keyword">DESC</span> LIMIT <span class="number">10</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">CREATE</span> INDEX builds_repo_started <span class="keyword">ON</span> builds (repo_id, started_at);</span><br><span class="line"></span><br><span class="line">EXPLAIN (COSTS OFF)</span><br><span class="line"><span class="keyword">SELECT</span> started_at, status <span class="keyword">FROM</span> builds</span><br><span class="line"><span class="keyword">WHERE</span> repo_id <span class="operator">=</span> <span class="number">42</span> <span class="keyword">ORDER</span> <span class="keyword">BY</span> started_at <span class="keyword">DESC</span> LIMIT <span class="number">10</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">CREATE</span> INDEX builds_repo_started_cov <span class="keyword">ON</span> builds (repo_id, started_at) INCLUDE (status);</span><br><span class="line">VACUUM ANALYZE builds;</span><br><span class="line"></span><br><span class="line">EXPLAIN (COSTS OFF)</span><br><span class="line"><span class="keyword">SELECT</span> started_at, status <span class="keyword">FROM</span> builds</span><br><span class="line"><span class="keyword">WHERE</span> repo_id <span class="operator">=</span> <span class="number">42</span> <span class="keyword">ORDER</span> <span class="keyword">BY</span> started_at <span class="keyword">DESC</span> LIMIT <span class="number">10</span>;</span><br></pre></td></tr></table></figure>
+
+<p>On PostgreSQL 17 the three plans were:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line">Limit</span><br><span class="line">  -&gt;  Sort</span><br><span class="line">        Sort Key: started_at DESC</span><br><span class="line">        -&gt;  Seq Scan on builds</span><br><span class="line">              Filter: (repo_id = 42)</span><br><span class="line"></span><br><span class="line">Limit</span><br><span class="line">  -&gt;  Index Scan Backward using builds_repo_started on builds</span><br><span class="line">        Index Cond: (repo_id = 42)</span><br><span class="line"></span><br><span class="line">Limit</span><br><span class="line">  -&gt;  Index Only Scan Backward using builds_repo_started_cov on builds</span><br><span class="line">        Index Cond: (repo_id = 42)</span><br></pre></td></tr></table></figure>
+
+<p>Without an index, PostgreSQL reads all 200,000 rows, filters and sorts. With the composite index, it jumps to <code>repo_id = 42</code> and walks the leaves backwards, already in <code>started_at DESC</code> order, stopping after ten rows. The covering index keeps <code>status</code> in the leaves, so the table isn’t touched; <code>VACUUM</code> matters because index-only scans rely on the visibility map.</p>
+<p>A one-hour <code>started_at</code> range without <code>repo_id</code> still got a sequential scan on PostgreSQL 17: the leftmost prefix rule in action. Plans vary with version and statistics, so check yours with <code>EXPLAIN ANALYZE</code>.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Add an index when a frequent or latency-sensitive query filters, joins or sorts on a column and reads a small fraction of the table.</p>
+<ul>
+<li><strong>Index</strong> foreign keys used in joins, columns in frequent <code>WHERE</code> clauses, and <code>ORDER BY ... LIMIT</code> patterns like our dashboard.</li>
+<li><strong>Skip</strong> indexes on tiny tables, on columns where most rows match, and on write-heavy tables that are rarely queried.</li>
+<li><strong>Prefer an LSM-based store</strong> when the workload is dominated by inserts, such as event logs or metrics, and reads are mostly by key or recent time ranges.</li>
+</ul>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Wrong column order.</strong> Put equality columns first, then range or sort columns.</li>
+<li><strong>Functions on indexed columns.</strong> <code>WHERE date(started_at) = ...</code> can’t use a plain index on <code>started_at</code>; use a range or an expression index.</li>
+<li><strong>Too many indexes.</strong> Each one slows writes. Drop indexes that <code>pg_stat_user_indexes</code> shows are never scanned.</li>
+<li><strong>Testing on toy data.</strong> On a small table the planner rightly prefers a sequential scan.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>An index is a sorted structure that lets the database find rows without scanning the table. B-trees serve lookups, ranges and sorted output with a few page reads and are the default in relational databases. LSM trees make writes cheap by buffering and merging sorted files, and pay for it with compaction and more work per read.</p>
+<p>For our CI dashboard, one composite index on <code>(repo_id, started_at)</code> turned a full scan and sort into a short backward walk through the index.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/mvcc/">MVCC</a> · <a href="/handbook/concepts/isolation-levels/">Database Isolation Levels</a> · <a href="/handbook/concepts/sharding-and-partitioning/">Sharding and Partitioning</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a> · <a href="/handbook/cheat-sheets/sql/">SQL Cheat Sheet</a> · <a href="/handbook/comparisons/mysql-vs-postgresql/">MySQL vs PostgreSQL</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/indexes.html">PostgreSQL: Indexes</a> · <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/indexes-index-only-scans.html">PostgreSQL: Index-Only Scans and Covering Indexes</a> · <a target="_blank" rel="noopener" href="https://doi.org/10.1007/s002360050048">O’Neil et al.: The Log-Structured Merge-Tree</a> · <a target="_blank" rel="noopener" href="https://doi.org/10.1007/BF00288683">Bayer and McCreight: Organization and Maintenance of Large Ordered Indices</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Database-Index"><span class="toc-text">What Is a Database Index?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#B-trees"><span class="toc-text">B-trees</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Composite-and-covering-indexes"><span class="toc-text">Composite and covering indexes</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#LSM-trees"><span class="toc-text">LSM trees</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

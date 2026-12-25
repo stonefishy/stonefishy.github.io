@@ -1,0 +1,203 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event-Driven Design | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for event-driven systems, covering event naming, payload design, schema evolution, partition keys, reliable publishing, idempotent consumers, failure handling and observability.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Event-Driven Design">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/event-driven-design/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for event-driven systems, covering event naming, payload design, schema evolution, partition keys, reliable publishing, idempotent consumers, failure handling and observability.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Event-Driven Design</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>In an event-driven system, services announce what happened as events, and other services react to them without the publisher knowing who is listening. That loose coupling makes it easy to add consumers, but it moves complexity into the events themselves: their names, their contents, their order and what happens when one is delivered twice or not processed at all. This guide covers designing events, publishing them reliably and consuming them safely.</p>
+<p>Our example is a food delivery platform. When a customer places an order, the kitchen app shows it to the restaurant, the dispatch service finds a courier, the loyalty service awards points and the notifications service sends updates. Orders flow through Kafka.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Name events as past-tense business facts</td>
+<td><code>OrderPlaced</code>, not <code>SendToKitchen</code>.</td>
+<td>Publishers state facts; consumers decide what to do.</td>
+</tr>
+<tr>
+<td>2. Design the payload deliberately</td>
+<td>Standard envelope plus the data consumers need.</td>
+<td>Thin events cause call-backs; fat events leak internals.</td>
+</tr>
+<tr>
+<td>3. Evolve schemas compatibly</td>
+<td>Registered schemas, additive changes, compatibility checks.</td>
+<td>Producers and consumers deploy independently.</td>
+</tr>
+<tr>
+<td>4. Choose keys for the ordering you need</td>
+<td>Key by the entity whose order matters.</td>
+<td>Ordering only holds within a partition.</td>
+</tr>
+<tr>
+<td>5. Publish only what was committed</td>
+<td>Outbox or CDC, never a separate publish after commit.</td>
+<td>Otherwise events and data disagree after a crash.</td>
+</tr>
+<tr>
+<td>6. Make consumers idempotent and order-aware</td>
+<td>Deduplicate by event ID; ignore stale versions.</td>
+<td>Delivery is at least once and sometimes out of order.</td>
+</tr>
+<tr>
+<td>7. Plan for poison events and replay</td>
+<td>Bounded retries, dead-letter topic, safe reprocessing.</td>
+<td>One bad event shouldn’t stop a partition.</td>
+</tr>
+<tr>
+<td>8. Make flows observable and documented</td>
+<td>Correlation IDs, lag alerts, AsyncAPI catalogue.</td>
+<td>Nobody can see an event flow by reading one service.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Name-Events-as-Past-Tense-Business-Facts"><a href="#1-Name-Events-as-Past-Tense-Business-Facts" class="headerlink" title="1. Name Events as Past-Tense Business Facts"></a>1. Name Events as Past-Tense Business Facts</h2><p>An event records something that has already happened in the business. It isn’t an instruction to a particular consumer.</p>
+<p>✅ <strong>Good:</strong> <code>OrderPlaced</code>, <code>OrderAcceptedByRestaurant</code>, <code>CourierAssigned</code>, <code>OrderDelivered</code>.</p>
+<p>❌ <strong>Bad:</strong> <code>SendOrderToKitchen</code>, <code>NotifyCustomer</code>, or a generic <code>OrderUpdated</code> with a <code>type</code> field that every consumer has to inspect.</p>
+<p>A command names one recipient and expects it to act; an event lets anyone react. If the ordering service publishes <code>NotifyCustomer</code>, it now owns the notification decision, and adding the loyalty service means changing the publisher. With <code>OrderPlaced</code>, the loyalty team just subscribes.</p>
+<h2 id="2-Design-the-Payload-Deliberately"><a href="#2-Design-the-Payload-Deliberately" class="headerlink" title="2. Design the Payload Deliberately"></a>2. Design the Payload Deliberately</h2><p>Every event needs the same envelope so it can be routed, traced and deduplicated. The <a target="_blank" rel="noopener" href="https://cloudevents.io/">CloudEvents</a> specification defines common attributes you can reuse. The body then carries the business data.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;specversion&quot;</span><span class="punctuation">:</span> <span class="string">&quot;1.0&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;evt-01HZX4K7Q9&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;source&quot;</span><span class="punctuation">:</span> <span class="string">&quot;/ordering&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;com.fooddash.order.placed.v1&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;time&quot;</span><span class="punctuation">:</span> <span class="string">&quot;2026-03-02T18:04:11Z&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;subject&quot;</span><span class="punctuation">:</span> <span class="string">&quot;order-88213&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;data&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;order_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;order-88213&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;restaurant_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;rest-412&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;customer_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;cust-9035&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;items&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="punctuation">&#123;</span><span class="attr">&quot;sku&quot;</span><span class="punctuation">:</span> <span class="string">&quot;pad-thai&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;qty&quot;</span><span class="punctuation">:</span> <span class="number">2</span><span class="punctuation">&#125;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;total_cents&quot;</span><span class="punctuation">:</span> <span class="number">3180</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;currency&quot;</span><span class="punctuation">:</span> <span class="string">&quot;SGD&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;order_version&quot;</span><span class="punctuation">:</span> <span class="number">1</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>&#123;&quot;order_id&quot;: &quot;order-88213&quot;&#125;</code> and nothing else, so the kitchen, dispatch and loyalty services all call the ordering API to find out what was ordered. That’s tight coupling with extra steps, and a load spike on the ordering service at dinner time.</p>
+<p>The opposite mistake is publishing the whole internal <code>Order</code> entity, including columns other teams should never depend on. Include what consumers need to act, and leave out personal data they don’t need, such as the customer’s phone number.</p>
+<h2 id="3-Evolve-Schemas-Compatibly"><a href="#3-Evolve-Schemas-Compatibly" class="headerlink" title="3. Evolve Schemas Compatibly"></a>3. Evolve Schemas Compatibly</h2><p>Producers and consumers deploy on their own schedules. An event written today may be read by a consumer deployed last month, or replayed next year.</p>
+<p>✅ <strong>Good:</strong> register the schema (Avro, Protobuf or JSON Schema) in a schema registry with backward compatibility enforced. Add new fields as optional with defaults; never reuse a field name for a different meaning. For a breaking change, publish <code>order.placed.v2</code> alongside <code>v1</code> until every consumer has moved.</p>
+<p>❌ <strong>Bad:</strong> renaming <code>total_cents</code> to <code>amount</code> in place. The loyalty service reads <code>null</code>, awards zero points and logs nothing, because the JSON still parses.</p>
+<p>Write consumers as tolerant readers: ignore fields you don’t know, and treat missing optional fields as their defaults.</p>
+<h2 id="4-Choose-Keys-for-the-Ordering-You-Need"><a href="#4-Choose-Keys-for-the-Ordering-You-Need" class="headerlink" title="4. Choose Keys for the Ordering You Need"></a>4. Choose Keys for the Ordering You Need</h2><p>Kafka keeps order only within a partition, and records with the same key go to the same partition. The key decides which events are guaranteed to arrive in order.</p>
+<p>✅ <strong>Good:</strong> key every order event by <code>order_id</code>. <code>OrderPlaced</code>, <code>OrderAcceptedByRestaurant</code> and <code>OrderDelivered</code> for one order are always consumed in that order, while different orders are processed in parallel.</p>
+<p>❌ <strong>Bad:</strong> no key, so events for one order are spread across partitions and dispatch can see <code>OrderCancelled</code> before <code>OrderPlaced</code>; or keying by <code>restaurant_id</code>, so one popular restaurant’s partition becomes a hot spot.</p>
+<p>If you need ordering across different entities, rethink the design before reaching for a single partition. A single partition caps your throughput at one consumer.</p>
+<h2 id="5-Publish-Only-What-Was-Committed"><a href="#5-Publish-Only-What-Was-Committed" class="headerlink" title="5. Publish Only What Was Committed"></a>5. Publish Only What Was Committed</h2><p>The ordering service saves the order and publishes <code>OrderPlaced</code>. Those are two separate systems, and the service can crash between them.</p>
+<p>✅ <strong>Good:</strong> write the event to an outbox table in the same database transaction as the order. A relay, or change data capture with a tool such as Debezium, publishes outbox rows to Kafka. The event exists if and only if the order does.</p>
+<p>❌ <strong>Bad:</strong> <code>db.commit()</code> followed by <code>producer.send()</code>. A crash in between leaves an order that the kitchen never sees; sending first and committing second creates a kitchen ticket for an order that doesn’t exist.</p>
+<p>The relay may publish the same row twice after a restart, which is fine if rule 6 holds. <a href="/handbook/best-practices/microservices-design-principles/">Microservices Design Principles</a> walks through the outbox in more detail.</p>
+<h2 id="6-Make-Consumers-Idempotent-and-Order-Aware"><a href="#6-Make-Consumers-Idempotent-and-Order-Aware" class="headerlink" title="6. Make Consumers Idempotent and Order-Aware"></a>6. Make Consumers Idempotent and Order-Aware</h2><p>Most brokers deliver at least once. A consumer that crashes after processing but before committing its offset will see the same event again.</p>
+<p>✅ <strong>Good:</strong> record each processed event ID in the same transaction as the consumer’s own change, and skip IDs already seen. Use <code>order_version</code> to ignore stale updates:</p>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">INSERT</span> <span class="keyword">INTO</span> loyalty_award (event_id, customer_id, points)</span><br><span class="line"><span class="keyword">VALUES</span> (<span class="string">&#x27;evt-01HZX4K7Q9&#x27;</span>, <span class="string">&#x27;cust-9035&#x27;</span>, <span class="number">31</span>)</span><br><span class="line"><span class="keyword">ON</span> CONFLICT (event_id) DO NOTHING;</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> <code>UPDATE customer SET points = points + 31</code> on every delivery, so a redelivered event awards double points.</p>
+<p>Natural idempotency is even better when it’s available: “set status to Delivered” is safe to repeat; “add 31 points” isn’t.</p>
+<h2 id="7-Plan-for-Poison-Events-and-Replay"><a href="#7-Plan-for-Poison-Events-and-Replay" class="headerlink" title="7. Plan for Poison Events and Replay"></a>7. Plan for Poison Events and Replay</h2><p>Some events will fail every time: a malformed payload, an unknown restaurant, a bug in a new consumer version. With ordered partitions, one stuck event blocks everything behind it.</p>
+<p>✅ <strong>Good:</strong> retry transient errors a bounded number of times with backoff, then move the event to a dead-letter topic with the error and original offset in headers. Alert on dead-letter volume, fix the cause, and replay the dead letters. Keep enough retention on the main topic to reprocess from a known offset after a consumer bug.</p>
+<p>❌ <strong>Bad:</strong> retrying forever on the main partition, so a single bad order stops every courier assignment in that partition; or logging the error and committing the offset, so the order silently disappears.</p>
+<p>Make sure replays are safe before you need them: that’s what rule 6 buys you.</p>
+<h2 id="8-Make-Flows-Observable-and-Documented"><a href="#8-Make-Flows-Observable-and-Documented" class="headerlink" title="8. Make Flows Observable and Documented"></a>8. Make Flows Observable and Documented</h2><p>In a request&#x2F;response system you can read the call chain. In an event-driven system, the flow exists only in the topics and subscriptions, so you have to make it visible.</p>
+<p>✅ <strong>Good:</strong> propagate a correlation or trace ID in event headers and log it in every consumer. Alert on consumer lag and on the age of the oldest unprocessed event, not just on errors. Document topics, schemas, producers and consumers in a catalogue, for example with <a target="_blank" rel="noopener" href="https://www.asyncapi.com/">AsyncAPI</a>.</p>
+<p>❌ <strong>Bad:</strong> a customer asks why their order was never assigned a courier, and nobody can tell whether dispatch received the event, failed on it or is still 40 minutes behind.</p>
+<p>Monitor business outcomes too: “orders placed but not accepted within 10 minutes” catches failures that no single service sees.</p>
+<p>Try it in a test environment: stop the dispatch consumer, place ten orders, restart it with one deliberately malformed event in the batch. Every valid order should get exactly one courier, and the bad one should land in the dead-letter topic with an alert. The <a href="/handbook/cheat-sheets/kafka/">Kafka</a> and <a href="/handbook/cheat-sheets/microservice-patterns/">Microservice Patterns</a> cheat sheets summarize the concepts used here.</p>
+<p><a target="_blank" rel="noopener" href="https://cloudevents.io/">CloudEvents specification</a> · <a target="_blank" rel="noopener" href="https://www.asyncapi.com/">AsyncAPI</a> · <a target="_blank" rel="noopener" href="https://kafka.apache.org/documentation/">Apache Kafka documentation</a> · <a target="_blank" rel="noopener" href="https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html">Debezium outbox event router</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Name events as past-tense business facts, one type per meaningful change.</li>
+<li>Use a standard envelope with event ID, type, source, time and subject.</li>
+<li>Include the data consumers need, and leave out internals and unneeded personal data.</li>
+<li>Register schemas, enforce compatibility and version breaking changes.</li>
+<li>Key events by the entity whose order matters, and watch for hot keys.</li>
+<li>Publish through an outbox or CDC in the same transaction as the change.</li>
+<li>Deduplicate by event ID and ignore stale versions in every consumer.</li>
+<li>Use bounded retries, a dead-letter topic and tested replay.</li>
+<li>Propagate trace IDs, alert on lag and document flows in a catalogue.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Name-Events-as-Past-Tense-Business-Facts"><span class="toc-text">1. Name Events as Past-Tense Business Facts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Design-the-Payload-Deliberately"><span class="toc-text">2. Design the Payload Deliberately</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Evolve-Schemas-Compatibly"><span class="toc-text">3. Evolve Schemas Compatibly</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Choose-Keys-for-the-Ordering-You-Need"><span class="toc-text">4. Choose Keys for the Ordering You Need</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Publish-Only-What-Was-Committed"><span class="toc-text">5. Publish Only What Was Committed</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Make-Consumers-Idempotent-and-Order-Aware"><span class="toc-text">6. Make Consumers Idempotent and Order-Aware</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Plan-for-Poison-Events-and-Replay"><span class="toc-text">7. Plan for Poison Events and Replay</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Make-Flows-Observable-and-Documented"><span class="toc-text">8. Make Flows Observable and Documented</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,202 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Consensus and Raft | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn what distributed consensus solves, how Raft elects a leader and replicates a log with majorities, and why it prevents split brain.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Consensus and Raft">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/consensus-and-raft/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn what distributed consensus solves, how Raft elects a leader and replicates a log with majorities, and why it prevents split brain.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Consensus and Raft</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>You run three copies of a service so one can fail. Then the network between them hiccups, two copies each decide the other is dead, and both start accepting writes. When the network recovers you have two histories and no way to know which one is right.</p>
+<p>That’s split brain, and preventing it is the job of a <strong>consensus</strong> algorithm. Let’s look at what consensus means, how <strong>Raft</strong> implements it, and walk through a five-node feature-flag store that decides whether features such as dark mode are on.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Consensus lets a group of nodes agree on one ordered log of commands, even when some nodes crash or the network splits.</li>
+<li>Raft and Paxos both rely on majorities: any two majorities overlap, so two conflicting decisions can’t both win.</li>
+<li>Raft elects one leader per term; the leader appends entries and commits them once a majority has stored them.</li>
+<li>A cluster of <code>2f + 1</code> nodes tolerates <code>f</code> failures. The minority side of a partition stops accepting writes.</li>
+<li>You rarely implement Raft yourself. You use it through etcd, Consul, Kafka KRaft and similar systems.</li>
+</ul>
+<h2 id="What-Is-Consensus"><a href="#What-Is-Consensus" class="headerlink" title="What Is Consensus?"></a>What Is Consensus?</h2><p>Consensus is the problem of getting several processes to agree on a single value, so that every non-faulty process decides the same value and that value was actually proposed by someone. Practical systems repeat this for every slot in a log. If every replica applies the same commands in the same order, they all end up in the same state. This is called <strong>state machine replication</strong>.</p>
+<p>Leslie Lamport’s <strong>Paxos</strong> was the classic solution, but it is notoriously hard to understand and to turn into a complete system. Diego Ongaro and John Ousterhout designed <a target="_blank" rel="noopener" href="https://raft.github.io/raft.pdf">Raft</a> in 2014 with understandability as an explicit goal. It provides the same safety under the same failure assumptions: nodes may crash and messages may be delayed, lost or reordered, but nodes don’t lie.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Many things in a distributed system need one authoritative answer:</p>
+<ul>
+<li>Which node is the current leader or lock holder?</li>
+<li>What’s the cluster membership and configuration?</li>
+<li>What’s the next offset, ID or version?</li>
+</ul>
+<p>You can’t get that from “whoever answers first” or from timestamps, because clocks drift and a node can’t tell a slow peer from a dead one. A consensus log gives you a linearizable source of truth, the strongest of the <a href="/handbook/concepts/consistency-models/">consistency models</a>. In <a href="/handbook/concepts/cap-theorem/">CAP</a> terms it’s a CP design: during a partition, the minority side becomes unavailable rather than inconsistent.</p>
+<p>That’s why coordination services are built on it. <a target="_blank" rel="noopener" href="https://etcd.io/docs/v3.5/faq/">etcd</a> uses Raft and stores all Kubernetes cluster state. <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/consul/docs/concept/consensus">Consul servers</a> use Raft for their catalog and key-value data. Kafka’s KRaft mode uses a Raft-based quorum of controllers for metadata, and <a target="_blank" rel="noopener" href="https://kafka.apache.org/40/getting-started/upgrade/">Kafka 4.0 removed ZooKeeper mode</a> entirely.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A network partition cuts nodes n1 and n2 off, while n3 leads term 2 and replicates to n4 and n5 as the majority.">
+  
+    <circle cx="40" cy="42" r="20"/><circle cx="40" cy="104" r="20"/>
+    <text x="40" y="47">n1</text><text x="40" y="109">n2</text><text x="40" y="144">minority</text>
+    <path d="M95 8v134" stroke-dasharray="5 5"/>
+    <rect x="125" y="58" width="80" height="34" rx="7"/><text x="165" y="80">n3 leader</text><text x="165" y="40">term 2</text>
+    <circle cx="275" cy="40" r="20"/><circle cx="275" cy="110" r="20"/>
+    <text x="275" y="45">n4</text><text x="275" y="115">n5</text>
+    <path d="M205 66h30v-26h18l-6-5m6 5-6 5M205 84h30v26h18l-6-5m6 5-6 5"/>
+    <text x="165" y="132">majority 3/5</text>
+  
+</svg>
+
+      
+      <p>Raft splits the problem into leader election, log replication and safety.</p>
+<h3 id="Terms-and-leader-election"><a href="#Terms-and-leader-election" class="headerlink" title="Terms and leader election"></a>Terms and leader election</h3><p>Time is divided into <strong>terms</strong>, numbered 1, 2, 3 and so on. Each term starts with an election and has at most one leader. Every node is a follower, a candidate or a leader.</p>
+<p>A follower expects regular heartbeats from the leader. If none arrives within its <strong>election timeout</strong>, it becomes a candidate, increments the term, votes for itself and asks the others for votes. Each node votes for at most one candidate per term, and only for a candidate whose log is at least as up to date as its own. A candidate with votes from a majority becomes leader. Timeouts are randomized (the paper uses 150–300 ms as an example) so that nodes rarely start elections at the same moment.</p>
+<p>Any message carrying a higher term makes a node update its term and step back to follower. That’s how an old leader finds out it has been replaced.</p>
+<h3 id="Log-replication-and-the-commit-index"><a href="#Log-replication-and-the-commit-index" class="headerlink" title="Log replication and the commit index"></a>Log replication and the commit index</h3><p>Clients send commands to the leader. The leader appends each command to its log with the current term, then sends <code>AppendEntries</code> to the followers. Once a majority, counting the leader, has stored an entry, the entry is <strong>committed</strong>. The leader advances its <strong>commit index</strong>, applies the entry to its state machine and replies to the client. Followers learn the commit index from later messages and apply the same entries in the same order.</p>
+<p>Each <code>AppendEntries</code> also carries the index and term of the entry just before the new ones. A follower rejects the request if its log doesn’t match there, and the leader backs up until it finds the point where the logs agree, then overwrites the follower’s conflicting suffix.</p>
+<h3 id="Safety-and-split-brain"><a href="#Safety-and-split-brain" class="headerlink" title="Safety and split brain"></a>Safety and split brain</h3><p>The diagram above shows a partition in our five-node feature-flag store. n1 and n2 can’t reach the other three. n3, n4 and n5 form a majority, so n3 wins the election for term 2 and keeps committing changes.</p>
+<p>On the other side, even if n1 still believes it leads term 1, it can only reach two of five nodes. Its writes never reach a majority, so they’re never committed and the clients never get a success. That’s how Raft avoids split brain: two leaders may briefly exist in different terms, but only one of them can commit.</p>
+<p>The voting rule adds the final guarantee. A committed entry is on a majority, and a candidate needs votes from a majority, so at least one voter has the entry and refuses to vote for a candidate missing it. Every new leader therefore holds every committed entry.</p>
+<table>
+<thead>
+<tr>
+<th>Cluster size</th>
+<th>Majority</th>
+<th>Failures tolerated</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>3</td>
+<td>2</td>
+<td>1</td>
+</tr>
+<tr>
+<td>4</td>
+<td>3</td>
+<td>1</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3</td>
+<td>2</td>
+</tr>
+<tr>
+<td>7</td>
+<td>4</td>
+<td>3</td>
+</tr>
+</tbody></table>
+<p>Notice that four nodes tolerate no more failures than three. That’s why you’ll see odd cluster sizes.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This Python script is a simplified model, not a full Raft implementation: replication copies the leader’s log in one step and there are no timers. It’s enough to show majorities, terms and what happens to an uncommitted write. Save it as <code>raft.py</code> and run <code>python raft.py</code>.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">class</span> <span class="title class_">Node</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self, name</span>):</span><br><span class="line">        self.name = name</span><br><span class="line">        self.log = []          <span class="comment"># list of (term, command)</span></span><br><span class="line">        self.current_term = <span class="number">0</span></span><br><span class="line">        self.voted_for = <span class="literal">None</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">request_vote</span>(<span class="params">self, term, candidate, last_index, last_term</span>):</span><br><span class="line">        <span class="keyword">if</span> term &lt; self.current_term:</span><br><span class="line">            <span class="keyword">return</span> <span class="literal">False</span></span><br><span class="line">        <span class="keyword">if</span> term &gt; self.current_term:</span><br><span class="line">            self.current_term, self.voted_for = term, <span class="literal">None</span></span><br><span class="line">        my_last_term = self.log[-<span class="number">1</span>][<span class="number">0</span>] <span class="keyword">if</span> self.log <span class="keyword">else</span> <span class="number">0</span></span><br><span class="line">        up_to_date = (last_term, last_index) &gt;= (my_last_term, <span class="built_in">len</span>(self.log))</span><br><span class="line">        <span class="keyword">if</span> self.voted_for <span class="keyword">in</span> (<span class="literal">None</span>, candidate) <span class="keyword">and</span> up_to_date:</span><br><span class="line">            self.voted_for = candidate</span><br><span class="line">            <span class="keyword">return</span> <span class="literal">True</span></span><br><span class="line">        <span class="keyword">return</span> <span class="literal">False</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">Cluster</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self, names</span>):</span><br><span class="line">        self.nodes = &#123;n: Node(n) <span class="keyword">for</span> n <span class="keyword">in</span> names&#125;</span><br><span class="line">        self.majority = <span class="built_in">len</span>(names) // <span class="number">2</span> + <span class="number">1</span></span><br><span class="line">        self.reachable = <span class="built_in">set</span>(names)</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">elect</span>(<span class="params">self, candidate_name</span>):</span><br><span class="line">        candidate = self.nodes[candidate_name]</span><br><span class="line">        candidate.current_term += <span class="number">1</span></span><br><span class="line">        candidate.voted_for = candidate_name</span><br><span class="line">        last_term = candidate.log[-<span class="number">1</span>][<span class="number">0</span>] <span class="keyword">if</span> candidate.log <span class="keyword">else</span> <span class="number">0</span></span><br><span class="line">        votes = <span class="number">1</span> + <span class="built_in">sum</span>(</span><br><span class="line">            node.request_vote(candidate.current_term, candidate_name,</span><br><span class="line">                              <span class="built_in">len</span>(candidate.log), last_term)</span><br><span class="line">            <span class="keyword">for</span> name, node <span class="keyword">in</span> self.nodes.items()</span><br><span class="line">            <span class="keyword">if</span> name != candidate_name <span class="keyword">and</span> name <span class="keyword">in</span> self.reachable)</span><br><span class="line">        won = votes &gt;= self.majority</span><br><span class="line">        <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;candidate_name&#125;</span> term <span class="subst">&#123;candidate.current_term&#125;</span>: &quot;</span></span><br><span class="line">              <span class="string">f&quot;<span class="subst">&#123;votes&#125;</span> votes -&gt; <span class="subst">&#123;<span class="string">&#x27;leader&#x27;</span> <span class="keyword">if</span> won <span class="keyword">else</span> <span class="string">&#x27;not leader&#x27;</span>&#125;</span>&quot;</span>)</span><br><span class="line">        <span class="keyword">return</span> won</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">append</span>(<span class="params">self, leader_name, command</span>):</span><br><span class="line">        leader = self.nodes[leader_name]</span><br><span class="line">        leader.log.append((leader.current_term, command))</span><br><span class="line">        acks = <span class="number">1</span></span><br><span class="line">        <span class="keyword">for</span> name, node <span class="keyword">in</span> self.nodes.items():</span><br><span class="line">            <span class="keyword">if</span> name != leader_name <span class="keyword">and</span> name <span class="keyword">in</span> self.reachable:</span><br><span class="line">                node.log = <span class="built_in">list</span>(leader.log)</span><br><span class="line">                node.current_term = leader.current_term</span><br><span class="line">                acks += <span class="number">1</span></span><br><span class="line">        committed = acks &gt;= self.majority</span><br><span class="line">        <span class="built_in">print</span>(<span class="string">f&quot;  append <span class="subst">&#123;command!r&#125;</span>: <span class="subst">&#123;acks&#125;</span>/<span class="subst">&#123;<span class="built_in">len</span>(self.nodes)&#125;</span> acks -&gt; &quot;</span></span><br><span class="line">              <span class="string">f&quot;<span class="subst">&#123;<span class="string">&#x27;committed&#x27;</span> <span class="keyword">if</span> committed <span class="keyword">else</span> <span class="string">&#x27;NOT committed&#x27;</span>&#125;</span>&quot;</span>)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">cluster = Cluster([<span class="string">&quot;n1&quot;</span>, <span class="string">&quot;n2&quot;</span>, <span class="string">&quot;n3&quot;</span>, <span class="string">&quot;n4&quot;</span>, <span class="string">&quot;n5&quot;</span>])</span><br><span class="line">cluster.elect(<span class="string">&quot;n1&quot;</span>)</span><br><span class="line">cluster.append(<span class="string">&quot;n1&quot;</span>, <span class="string">&quot;dark-mode=on&quot;</span>)</span><br><span class="line"></span><br><span class="line">cluster.reachable = &#123;<span class="string">&quot;n1&quot;</span>, <span class="string">&quot;n2&quot;</span>&#125;        <span class="comment"># n1 and n2 are cut off from the rest</span></span><br><span class="line">cluster.append(<span class="string">&quot;n1&quot;</span>, <span class="string">&quot;dark-mode=off&quot;</span>)</span><br><span class="line"></span><br><span class="line">cluster.reachable = &#123;<span class="string">&quot;n3&quot;</span>, <span class="string">&quot;n4&quot;</span>, <span class="string">&quot;n5&quot;</span>&#125;  <span class="comment"># the majority side elects a new leader</span></span><br><span class="line">cluster.elect(<span class="string">&quot;n3&quot;</span>)</span><br><span class="line">cluster.append(<span class="string">&quot;n3&quot;</span>, <span class="string">&quot;beta-banner=on&quot;</span>)</span><br><span class="line"></span><br><span class="line">cluster.reachable = <span class="built_in">set</span>(cluster.nodes)  <span class="comment"># the partition heals</span></span><br><span class="line">cluster.append(<span class="string">&quot;n3&quot;</span>, <span class="string">&quot;beta-banner=off&quot;</span>)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;n1 log:&quot;</span>, [command <span class="keyword">for</span> _, command <span class="keyword">in</span> cluster.nodes[<span class="string">&quot;n1&quot;</span>].log])</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">n1 term 1: 5 votes -&gt; leader</span><br><span class="line">  append &#x27;dark-mode=on&#x27;: 5/5 acks -&gt; committed</span><br><span class="line">  append &#x27;dark-mode=off&#x27;: 2/5 acks -&gt; NOT committed</span><br><span class="line">n3 term 2: 3 votes -&gt; leader</span><br><span class="line">  append &#x27;beta-banner=on&#x27;: 3/5 acks -&gt; committed</span><br><span class="line">  append &#x27;beta-banner=off&#x27;: 5/5 acks -&gt; committed</span><br><span class="line">n1 log: [&#x27;dark-mode=on&#x27;, &#x27;beta-banner=on&#x27;, &#x27;beta-banner=off&#x27;]</span><br></pre></td></tr></table></figure>
+
+<p>The <code>dark-mode=off</code> write on the minority side never commits, and after the partition heals n1’s log is overwritten by the term-2 leader. The client that sent it must have seen a timeout, never a success, so nothing it was told is lost.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Use a consensus system when you need a single source of truth that survives node failures:</p>
+<ul>
+<li>Leader election and distributed locks with fencing tokens.</li>
+<li>Cluster membership, configuration and service discovery.</li>
+<li>Metadata for larger systems, such as Kafka’s controllers or Kubernetes’ API state.</li>
+</ul>
+<p>It’s a poor fit when:</p>
+<ul>
+<li><strong>You need high write throughput across regions.</strong> Every commit waits for a majority round trip, so latency follows the distance between nodes.</li>
+<li><strong>The data is large.</strong> etcd, for example, is designed for small amounts of data that fit in memory. Keep bulk data elsewhere and store only pointers or metadata.</li>
+<li><strong>Stale reads are fine.</strong> A cache or eventually consistent store is cheaper.</li>
+</ul>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Even cluster sizes and spreading nodes across two zones.</strong> With 2 + 2 across two zones, losing either zone loses the majority. Use three zones.</li>
+<li><strong>Reading from followers.</strong> Follower reads can be stale. etcd and Consul offer linearizable reads through the leader; check which mode your client uses.</li>
+<li><strong>Locks without fencing.</strong> A paused process may still think it holds a lock after its lease expired. Pass the term or revision as a fencing token and have the protected resource reject older tokens.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Consensus lets a group of nodes agree on one ordered log despite crashes and partitions. Raft does it with terms, a single elected leader per term, and majority commits, and the overlap between majorities is what makes it safe.</p>
+<p>You’ll mostly meet Raft inside etcd, Consul and Kafka KRaft. Size clusters with odd numbers across three failure domains, and remember that the minority side stops writing by design.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/consistency-models/">Consistency Models</a> · <a href="/handbook/concepts/cap-theorem/">CAP Theorem</a> · <a href="/handbook/concepts/kubernetes-reconciliation-loop/">Kubernetes Reconciliation Loop</a> · <a href="/handbook/comparisons/kafka-vs-rabbitmq/">Kafka vs RabbitMQ</a> · <a href="/handbook/cheat-sheets/kafka/">Kafka Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://raft.github.io/raft.pdf">Ongaro and Ousterhout: In Search of an Understandable Consensus Algorithm</a> · <a target="_blank" rel="noopener" href="https://lamport.azurewebsites.net/pubs/paxos-simple.pdf">Lamport: Paxos Made Simple</a> · <a target="_blank" rel="noopener" href="https://etcd.io/docs/v3.5/faq/">etcd FAQ</a> · <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/consul/docs/concept/consensus">Consul: Consensus</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Consensus"><span class="toc-text">What Is Consensus?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Terms-and-leader-election"><span class="toc-text">Terms and leader election</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Log-replication-and-the-commit-index"><span class="toc-text">Log replication and the commit index</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Safety-and-split-brain"><span class="toc-text">Safety and split brain</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

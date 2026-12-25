@@ -1,0 +1,217 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sharding and Partitioning | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how partitioning splits a table inside one database, how sharding spreads data across servers, and how shard keys, hot spots and resharding shape the design.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sharding and Partitioning">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/sharding-and-partitioning/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how partitioning splits a table inside one database, how sharding spreads data across servers, and how shard keys, hot spots and resharding shape the design.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.414Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Sharding and Partitioning</h1>
+    
+    <div class="meta">Databases &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Your <code>readings</code> table has grown to billions of rows. Vacuum runs for hours, the nightly delete of old data drags on, and the primary’s disk and write throughput are close to their limits.</p>
+<p>Someone suggests partitioning, someone else says sharding. They’re related but solve different problems. Let’s look at both through one running example: an electricity utility that collects a reading from every smart meter every 15 minutes.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><strong>Partitioning</strong> splits one logical table into smaller pieces. <strong>Table partitioning</strong> keeps those pieces inside one database server; <strong>sharding</strong> puts them on different servers.</li>
+<li>The <strong>shard key</strong> decides where each row lives. It should spread load evenly and appear in most queries.</li>
+<li><strong>Range</strong>, <strong>hash</strong> and <strong>directory</strong> strategies trade query locality against even distribution and flexibility.</li>
+<li>Queries and transactions that span shards are slower and harder to keep correct, so design the key around your main access paths.</li>
+<li>Plan <strong>resharding</strong> from day one; naive <code>hash % N</code> moves most rows when N changes.</li>
+</ul>
+<h2 id="What-Is-Sharding-and-Partitioning"><a href="#What-Is-Sharding-and-Partitioning" class="headerlink" title="What Is Sharding and Partitioning?"></a>What Is Sharding and Partitioning?</h2><p>Partitioning means dividing a dataset into disjoint subsets, so each row belongs to exactly one partition. There are two directions:</p>
+<ul>
+<li><strong>Vertical partitioning</strong> splits columns. You might move a large <code>firmware_log</code> column out of the <code>meters</code> table into its own table, so the hot columns fit in fewer pages.</li>
+<li><strong>Horizontal partitioning</strong> splits rows. Readings from January go in one partition and February in another, but every partition has the same columns.</li>
+</ul>
+<p><strong>Table partitioning</strong> is horizontal partitioning inside one database. <a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/ddl-partitioning.html">PostgreSQL’s declarative partitioning</a>, for example, supports range, list and hash partitions behind a single parent table. The planner can skip partitions that can’t match a query, and you can remove a whole month by detaching or dropping its partition instead of running a slow <code>DELETE</code>.</p>
+<p><strong>Sharding</strong> is horizontal partitioning across database servers. Each shard is a separate database with its own CPU, memory, disk and failure domain. Something above the shards, such as a router, a driver library or the database itself, has to know which shard holds which rows.</p>
+<p>Both solve a size problem: partitioning keeps a large table manageable on one machine, and sharding helps when one machine can no longer hold the data or absorb the writes.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>A single database server has hard ceilings: disk capacity, write throughput, memory for the working set, and connections. Read replicas help with reads, but every write still lands on the primary.</p>
+<p>Our utility has two different pains. Retention is the first: dropping readings older than three years should be cheap. Table partitioning by month fixes that without any new servers. The second is write volume. When the meter fleet grows past what one primary can ingest, only sharding helps, because it multiplies the number of machines accepting writes.</p>
+<p>So start with table partitioning when the issue is maintenance, and move to sharding when the issue is capacity.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A router hashes each meter_id and sends the reading to one of three database shards.">
+  
+    <rect x="10" y="58" width="90" height="34" rx="7"/><text x="55" y="80">Router</text>
+    <text x="55" y="44">meter_id</text>
+    <rect x="214" y="8" width="96" height="30" rx="7"/><rect x="214" y="60" width="96" height="30" rx="7"/><rect x="214" y="112" width="96" height="30" rx="7"/>
+    <text x="262" y="28">Shard 0</text><text x="262" y="80">Shard 1</text><text x="262" y="132">Shard 2</text>
+    <path d="M100 75h40V23h68l-6-5m6 5-6 5M100 75h108l-6-5m6 5-6 5M140 75v52h68l-6-5m6 5-6 5"/>
+    <text x="176" y="62">hash</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the sharded setup. Every reading carries a <code>meter_id</code>, the router hashes it, and the result picks one of three shards. All readings for one meter end up on the same shard, so “show the last week for meter 42” touches one server.</p>
+<h3 id="Choosing-a-Shard-Key"><a href="#Choosing-a-Shard-Key" class="headerlink" title="Choosing a Shard Key"></a>Choosing a Shard Key</h3><p>A good shard key has three properties:</p>
+<ol>
+<li><strong>High cardinality</strong>, so data can be split finely. <code>meter_id</code> has millions of values; <code>region</code> has five.</li>
+<li><strong>Even load</strong>. No single key value should attract a large share of reads or writes.</li>
+<li><strong>Present in hot queries</strong>, so most requests go to one shard instead of all of them.</li>
+</ol>
+<h3 id="Strategies"><a href="#Strategies" class="headerlink" title="Strategies"></a>Strategies</h3><table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How a row is placed</th>
+<th>Good at</th>
+<th>Watch out for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Range</td>
+<td>Contiguous key ranges per shard</td>
+<td>Range scans, time-based retention</td>
+<td>Hot spots on the newest range</td>
+</tr>
+<tr>
+<td>Hash</td>
+<td><code>hash(key)</code> decides the shard</td>
+<td>Even spread of writes</td>
+<td>Range scans hit every shard</td>
+</tr>
+<tr>
+<td>Directory</td>
+<td>A lookup table maps key to shard</td>
+<td>Moving single tenants, uneven sizes</td>
+<td>The directory is a critical dependency</td>
+</tr>
+</tbody></table>
+<p><a target="_blank" rel="noopener" href="https://www.mongodb.com/docs/manual/sharding/">MongoDB</a> supports ranged and hashed shard keys. <a target="_blank" rel="noopener" href="https://vitess.io/docs/reference/features/sharding/">Vitess</a> uses “vindexes”, which can be hash functions or lookup tables.</p>
+<h3 id="Hot-Spots"><a href="#Hot-Spots" class="headerlink" title="Hot Spots"></a>Hot Spots</h3><p>A hot spot is a shard that receives far more traffic than the others. Range-sharding readings by timestamp is the classic mistake: every new reading belongs to “now”, so one shard takes all the writes while the rest sit idle. Monotonically increasing IDs cause the same problem. One huge customer on a tenant key is the hash-sharding version.</p>
+<h3 id="Resharding"><a href="#Resharding" class="headerlink" title="Resharding"></a>Resharding</h3><p>Eventually you add shards. With <code>hash(key) % N</code>, changing N reassigns most keys, which means copying most of your data. Systems avoid this with <a href="/handbook/concepts/consistent-hashing/">consistent hashing</a>, with many small virtual partitions that move between servers as whole units, or with a directory that can move keys one at a time.</p>
+<h3 id="Cross-Shard-Queries-and-Transactions"><a href="#Cross-Shard-Queries-and-Transactions" class="headerlink" title="Cross-Shard Queries and Transactions"></a>Cross-Shard Queries and Transactions</h3><p>A query that doesn’t include the shard key, such as “all meters in district 3”, has to scatter to every shard and gather the results. Fine for a nightly report, not for a request path. Writes that touch two shards need a <a href="/handbook/concepts/distributed-transactions/">distributed transaction</a>, such as two-phase commit or a saga, or a design that avoids them.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This Python 3 script compares range and hash placement for 10,000 meters, measures resharding cost and runs a scatter-gather query. Save it as <code>sharding.py</code> and run <code>python sharding.py</code>.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> zlib</span><br><span class="line"><span class="keyword">from</span> collections <span class="keyword">import</span> Counter</span><br><span class="line"></span><br><span class="line">METERS = [<span class="string">f&quot;meter-<span class="subst">&#123;n:05d&#125;</span>&quot;</span> <span class="keyword">for</span> n <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">10_000</span>)]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">hash_shard</span>(<span class="params">meter_id, shards</span>):</span><br><span class="line">    <span class="keyword">return</span> zlib.crc32(meter_id.encode()) % shards</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">range_shard</span>(<span class="params">meter_id, bounds</span>):</span><br><span class="line">    number = <span class="built_in">int</span>(meter_id.split(<span class="string">&quot;-&quot;</span>)[<span class="number">1</span>])</span><br><span class="line">    <span class="keyword">for</span> shard, upper <span class="keyword">in</span> <span class="built_in">enumerate</span>(bounds):</span><br><span class="line">        <span class="keyword">if</span> number &lt; upper:</span><br><span class="line">            <span class="keyword">return</span> shard</span><br><span class="line">    <span class="keyword">return</span> <span class="built_in">len</span>(bounds)</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="comment"># Range strategy: the newest meters (installed this year) all live on shard 3.</span></span><br><span class="line">bounds = [<span class="number">2_500</span>, <span class="number">5_000</span>, <span class="number">7_500</span>]</span><br><span class="line">new_meters = METERS[<span class="number">9_000</span>:]</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Range, readings from new meters:&quot;</span>, <span class="built_in">dict</span>(<span class="built_in">sorted</span>(Counter(range_shard(m, bounds) <span class="keyword">for</span> m <span class="keyword">in</span> new_meters).items())))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Hash,  readings from new meters:&quot;</span>, <span class="built_in">dict</span>(<span class="built_in">sorted</span>(Counter(hash_shard(m, <span class="number">4</span>) <span class="keyword">for</span> m <span class="keyword">in</span> new_meters).items())))</span><br><span class="line"></span><br><span class="line"><span class="comment"># Resharding with modulo: how many meters change shard going from 4 to 5 shards?</span></span><br><span class="line">moved = <span class="built_in">sum</span>(hash_shard(m, <span class="number">4</span>) != hash_shard(m, <span class="number">5</span>) <span class="keyword">for</span> m <span class="keyword">in</span> METERS)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">f&quot;Modulo 4 -&gt; 5 shards: <span class="subst">&#123;moved / <span class="built_in">len</span>(METERS):<span class="number">.0</span>%&#125;</span> of meters move&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="comment"># A query without the shard key must ask every shard (scatter-gather).</span></span><br><span class="line">shards = &#123;s: [] <span class="keyword">for</span> s <span class="keyword">in</span> <span class="built_in">range</span>(<span class="number">4</span>)&#125;</span><br><span class="line"><span class="keyword">for</span> m <span class="keyword">in</span> METERS:</span><br><span class="line">    shards[hash_shard(m, <span class="number">4</span>)].append(&#123;<span class="string">&quot;meter&quot;</span>: m, <span class="string">&quot;district&quot;</span>: <span class="built_in">int</span>(m.split(<span class="string">&quot;-&quot;</span>)[<span class="number">1</span>]) % <span class="number">7</span>&#125;)</span><br><span class="line">hits = [r <span class="keyword">for</span> rows <span class="keyword">in</span> shards.values() <span class="keyword">for</span> r <span class="keyword">in</span> rows <span class="keyword">if</span> r[<span class="string">&quot;district&quot;</span>] == <span class="number">3</span>]</span><br><span class="line"><span class="built_in">print</span>(<span class="string">f&quot;District 3 query touched <span class="subst">&#123;<span class="built_in">len</span>(shards)&#125;</span> shards, found <span class="subst">&#123;<span class="built_in">len</span>(hits)&#125;</span> meters&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">Range, readings from new meters: &#123;3: 1000&#125;</span><br><span class="line">Hash,  readings from new meters: &#123;0: 250, 1: 250, 2: 250, 3: 250&#125;</span><br><span class="line">Modulo 4 -&gt; 5 shards: 80% of meters move</span><br><span class="line">District 3 query touched 4 shards, found 1429 meters</span><br></pre></td></tr></table></figure>
+
+<p>Range sharding sends every new meter to one shard, a hot spot; hashing spreads them evenly. Plain modulo moves 80% of the meters when a fifth shard arrives, and the district query can’t be routed, so it asks every shard.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Use table partitioning when a single table is hard to maintain: time-based retention, huge indexes, or queries that naturally filter on one column. It’s cheap and mostly invisible to applications.</p>
+<p>Use sharding when one primary can’t hold the data or the write rate, and when most requests can be answered by one shard. Multi-tenant SaaS, per-user data and per-device telemetry fit well.</p>
+<p>Avoid sharding when the data still fits on one tuned server, when most queries join across entities with no common key, or when you need frequent multi-row transactions across arbitrary keys.</p>
+<p>Checklist before you shard:</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Which key appears in nearly every hot query?</td>
+<td>That’s your shard key candidate.</td>
+</tr>
+<tr>
+<td>Can any single key value become huge or busy?</td>
+<td>Predicts hot spots.</td>
+</tr>
+<tr>
+<td>How will you add shards later?</td>
+<td>Avoids a full data reshuffle.</td>
+</tr>
+<tr>
+<td>Which operations must span shards?</td>
+<td>They need scatter-gather or distributed transactions.</td>
+</tr>
+</tbody></table>
+<p>Common pitfalls:</p>
+<ul>
+<li><strong>Sharding by time or a sequence</strong> and creating a permanent write hot spot.</li>
+<li><strong>Choosing a low-cardinality key</strong> that can’t be split further.</li>
+<li><strong>Forgetting unique constraints and foreign keys</strong>, which usually only hold within a shard.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Partitioning splits a table into pieces. Inside one database it makes maintenance and pruning cheaper; across servers, as sharding, it multiplies write and storage capacity at the cost of routing, resharding and cross-shard work.</p>
+<p>For our meter readings, monthly table partitions handle retention, and hash sharding by <code>meter_id</code> handles fleet growth while keeping each meter’s history on one shard.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/consistent-hashing/">Consistent Hashing</a> · <a href="/handbook/concepts/distributed-transactions/">Distributed Transactions</a> · <a href="/handbook/concepts/database-indexes/">Database Indexes</a> · <a href="/handbook/concepts/cap-theorem/">CAP Theorem</a> · <a href="/handbook/best-practices/database-design-principles/">Database Design Principles</a> · <a href="/handbook/cheat-sheets/system-design/">System Design Cheat Sheet</a></p>
+<p><a target="_blank" rel="noopener" href="https://www.postgresql.org/docs/current/ddl-partitioning.html">PostgreSQL: Table Partitioning</a> · <a target="_blank" rel="noopener" href="https://www.mongodb.com/docs/manual/sharding/">MongoDB: Sharding</a> · <a target="_blank" rel="noopener" href="https://vitess.io/docs/reference/features/sharding/">Vitess: Sharding</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Sharding-and-Partitioning"><span class="toc-text">What Is Sharding and Partitioning?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Choosing-a-Shard-Key"><span class="toc-text">Choosing a Shard Key</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Strategies"><span class="toc-text">Strategies</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Hot-Spots"><span class="toc-text">Hot Spots</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Resharding"><span class="toc-text">Resharding</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Cross-Shard-Queries-and-Transactions"><span class="toc-text">Cross-Shard Queries and Transactions</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

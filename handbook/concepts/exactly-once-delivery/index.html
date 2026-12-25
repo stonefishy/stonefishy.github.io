@@ -1,0 +1,207 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exactly-Once Delivery | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn why exactly-once delivery is impossible over an unreliable network, and how idempotency, deduplication and transactions give you exactly-once processing in Kafka and beyond.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Exactly-Once Delivery">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/exactly-once-delivery/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn why exactly-once delivery is impossible over an unreliable network, and how idempotency, deduplication and transactions give you exactly-once processing in Kafka and beyond.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.413Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Exactly-Once Delivery</h1>
+    
+    <div class="meta">Distributed Systems &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Your consumer crashed, restarted, and now a customer’s electricity bill shows the same reading twice. Or the opposite: the consumer committed its position before it finished, crashed, and a reading vanished. Every message pipeline eventually hits one of these two bugs.</p>
+<p>The fix people ask for is “exactly-once delivery”. In this entry we’ll see why that guarantee can’t exist in its literal form, what systems such as Kafka actually provide, and how to get the effect you want. Our running example is a utility that collects smart electricity meter readings and adds them to each meter’s monthly kWh total.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Over a network that can lose messages or crash nodes, a sender can’t know whether a message arrived, so it must choose between possibly losing it and possibly sending it twice.</li>
+<li>At-least-once delivery plus idempotent or deduplicated processing gives you <strong>exactly-once processing</strong>: the <em>effect</em> happens once, even if the message arrives twice.</li>
+<li>Kafka’s idempotent producer and transactions make read-process-write pipelines inside Kafka exactly-once; consumers must read with <code>isolation.level=read_committed</code>.</li>
+<li>Once a side effect leaves the broker (a database, an email, a payment), you need your own dedup key, usually stored in the same transaction as the effect.</li>
+</ul>
+<h2 id="What-Is-Exactly-Once-Delivery"><a href="#What-Is-Exactly-Once-Delivery" class="headerlink" title="What Is Exactly-Once Delivery?"></a>What Is Exactly-Once Delivery?</h2><p>Message systems describe their guarantees in three levels:</p>
+<table>
+<thead>
+<tr>
+<th>Guarantee</th>
+<th>What can happen</th>
+<th>How it’s built</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>At-most-once</td>
+<td>Messages can be lost, never duplicated</td>
+<td>Send or commit progress first, then process; never retry</td>
+</tr>
+<tr>
+<td>At-least-once</td>
+<td>Messages are never lost, can be duplicated</td>
+<td>Retry until acknowledged; commit progress after processing</td>
+</tr>
+<tr>
+<td>Exactly-once</td>
+<td>Each message affects the result once</td>
+<td>At-least-once plus deduplication or atomic commits</td>
+</tr>
+</tbody></table>
+<p>“Exactly-once delivery” literally means the receiver gets each message exactly one time. The problem it promises to solve is simple to state: no lost meter readings and no double-counted ones.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>Retries are everywhere. Producers retry when an acknowledgement times out, brokers redeliver when a consumer doesn’t commit, and Kubernetes restarts crashed pods mid-batch. Each retry is reasonable on its own, and each can turn one reading into two.</p>
+<p>The literal guarantee is impossible, though. Picture the meter gateway sending reading <code>r-2</code> and waiting for an acknowledgement that never comes. Either the reading was lost, or it arrived and the acknowledgement was lost. The sender can’t tell those cases apart. If it resends, it might duplicate; if it doesn’t, it might lose. This is the same uncertainty as the classic Two Generals problem, and no protocol on top of an unreliable network removes it.</p>
+<p>So we stop asking for exactly-once <em>delivery</em> and ask for exactly-once <em>processing</em>, sometimes called “effectively once”: deliver at least once, and make the second arrival harmless.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A meter reading flows from the meter through the broker to a consumer, the broker redelivers it, and the consumer records the reading ID and the kWh total in one transaction.">
+  
+    <rect x="10" y="14" width="90" height="34" rx="7"/><rect x="115" y="14" width="90" height="34" rx="7"/><rect x="220" y="14" width="90" height="34" rx="7"/>
+    <text x="55" y="36">Meter</text><text x="160" y="36">Broker</text><text x="265" y="36">Consumer</text>
+    <path d="M100 31h13l-5-4m5 4-5 4M205 31h13l-5-4m5 4-5 4"/>
+    <path d="M234 48c0 24-44 24-44 0" stroke-dasharray="4 3"/><path d="M186 55l4-7 4 7"/>
+    <text x="212" y="84">redeliver</text>
+    <rect x="108" y="94" width="208" height="50" rx="9" stroke-dasharray="5 4"/>
+    <rect x="114" y="102" width="92" height="34" rx="7"/><rect x="218" y="102" width="92" height="34" rx="7"/>
+    <text x="160" y="124">Seen IDs</text><text x="264" y="124">kWh total</text>
+    <path d="M290 48v44l-5-6m5 6 5-6"/>
+    <text x="55" y="124">one txn</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the pipeline. The meter sends readings to a broker, and a consumer applies them to a usage table. When the consumer crashes after updating the total but before committing its offset, the broker redelivers <code>r-2</code>. The consumer survives that because it writes two things in <strong>one transaction</strong>: the reading ID into a “seen IDs” table and the new kWh total. If the ID is already there, the transaction skips the update.</p>
+<p>Three building blocks make this work, alone or combined.</p>
+<h3 id="Idempotent-operations"><a href="#Idempotent-operations" class="headerlink" title="Idempotent operations"></a>Idempotent operations</h3><p>Some updates are naturally safe to repeat. “Set meter M-7’s reading for 10:00 to 2.0 kWh” can run twice with the same result. “Add 2.0 kWh to the total” can’t. Where you can, model the effect as an idempotent write keyed by a stable ID. The <a href="/handbook/concepts/idempotency/">Idempotency</a> entry covers this in depth.</p>
+<h3 id="Deduplication"><a href="#Deduplication" class="headerlink" title="Deduplication"></a>Deduplication</h3><p>When the operation isn’t idempotent, remember what you’ve already processed. Store the message ID with a unique constraint, and check it in the same transaction as the side effect. If the dedup record and the side effect commit separately, a crash between them brings the duplicate back.</p>
+<h3 id="Transactions-in-Kafka"><a href="#Transactions-in-Kafka" class="headerlink" title="Transactions in Kafka"></a>Transactions in Kafka</h3><p>Kafka added exactly-once semantics in <a target="_blank" rel="noopener" href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging">KIP-98</a> with two features:</p>
+<ul>
+<li><strong>Idempotent producer.</strong> The broker gives each producer an ID and tracks sequence numbers per partition, so a retried send is written once. Kafka 3.0 changed the producer defaults to <code>enable.idempotence=true</code> and <code>acks=all</code> (<a target="_blank" rel="noopener" href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-679%3A+Producer+will+enable+the+strongest+delivery+guarantee+by+default">KIP-679</a>); set them explicitly so older clients and overridden configs don’t surprise you.</li>
+<li><strong>Transactions.</strong> A producer with a <code>transactional.id</code> can write to several partitions <em>and</em> commit the consumer’s offsets in one atomic transaction. Either the output records and the offset move together, or neither does. Consumers that set <code>isolation.level=read_committed</code> only see committed transactions; the default, <code>read_uncommitted</code>, can also return records from aborted ones.</li>
+</ul>
+<p>Kafka Streams wraps this up as <code>processing.guarantee=exactly_once_v2</code>. Note the scope: it’s exactly-once for data that starts and ends in Kafka. As soon as the consumer writes to PostgreSQL or calls an email API, Kafka’s transaction doesn’t cover that write.</p>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Here’s the meter consumer in Python, using SQLite from the standard library so it runs anywhere. It simulates a broker that redelivers <code>r-2</code> after a crash. Save it as <code>meters.py</code> and run <code>python meters.py</code> with Python 3.8 or later.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">import</span> sqlite3</span><br><span class="line"></span><br><span class="line">db = sqlite3.connect(<span class="string">&quot;:memory:&quot;</span>)</span><br><span class="line">db.executescript(<span class="string">&quot;&quot;&quot;</span></span><br><span class="line"><span class="string">CREATE TABLE usage (meter_id TEXT PRIMARY KEY, kwh REAL NOT NULL);</span></span><br><span class="line"><span class="string">CREATE TABLE processed (reading_id TEXT PRIMARY KEY);</span></span><br><span class="line"><span class="string">&quot;&quot;&quot;</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">apply_naive</span>(<span class="params">reading</span>):</span><br><span class="line">    <span class="keyword">with</span> db:</span><br><span class="line">        db.execute(</span><br><span class="line">            <span class="string">&quot;INSERT INTO usage VALUES (?, ?) &quot;</span></span><br><span class="line">            <span class="string">&quot;ON CONFLICT(meter_id) DO UPDATE SET kwh = kwh + excluded.kwh&quot;</span>,</span><br><span class="line">            (reading[<span class="string">&quot;meter&quot;</span>], reading[<span class="string">&quot;kwh&quot;</span>]),</span><br><span class="line">        )</span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">apply_once</span>(<span class="params">reading</span>):</span><br><span class="line">    <span class="keyword">with</span> db:  <span class="comment"># one transaction: dedup record and side effect commit together</span></span><br><span class="line">        inserted = db.execute(</span><br><span class="line">            <span class="string">&quot;INSERT OR IGNORE INTO processed VALUES (?)&quot;</span>, (reading[<span class="string">&quot;id&quot;</span>],)</span><br><span class="line">        ).rowcount</span><br><span class="line">        <span class="keyword">if</span> inserted == <span class="number">0</span>:</span><br><span class="line">            <span class="keyword">return</span> <span class="string">&quot;duplicate, skipped&quot;</span></span><br><span class="line">        db.execute(</span><br><span class="line">            <span class="string">&quot;INSERT INTO usage VALUES (?, ?) &quot;</span></span><br><span class="line">            <span class="string">&quot;ON CONFLICT(meter_id) DO UPDATE SET kwh = kwh + excluded.kwh&quot;</span>,</span><br><span class="line">            (reading[<span class="string">&quot;meter&quot;</span>], reading[<span class="string">&quot;kwh&quot;</span>]),</span><br><span class="line">        )</span><br><span class="line">        <span class="keyword">return</span> <span class="string">&quot;applied&quot;</span></span><br><span class="line"></span><br><span class="line"><span class="comment"># The broker redelivers r-2 because the consumer crashed before committing its offset.</span></span><br><span class="line">deliveries = [</span><br><span class="line">    &#123;<span class="string">&quot;id&quot;</span>: <span class="string">&quot;r-1&quot;</span>, <span class="string">&quot;meter&quot;</span>: <span class="string">&quot;M-7&quot;</span>, <span class="string">&quot;kwh&quot;</span>: <span class="number">1.5</span>&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;id&quot;</span>: <span class="string">&quot;r-2&quot;</span>, <span class="string">&quot;meter&quot;</span>: <span class="string">&quot;M-7&quot;</span>, <span class="string">&quot;kwh&quot;</span>: <span class="number">2.0</span>&#125;,</span><br><span class="line">    &#123;<span class="string">&quot;id&quot;</span>: <span class="string">&quot;r-2&quot;</span>, <span class="string">&quot;meter&quot;</span>: <span class="string">&quot;M-7&quot;</span>, <span class="string">&quot;kwh&quot;</span>: <span class="number">2.0</span>&#125;,</span><br><span class="line">]</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> handler <span class="keyword">in</span> (apply_naive, apply_once):</span><br><span class="line">    db.execute(<span class="string">&quot;DELETE FROM usage&quot;</span>)</span><br><span class="line">    db.execute(<span class="string">&quot;DELETE FROM processed&quot;</span>)</span><br><span class="line">    db.commit()</span><br><span class="line">    <span class="keyword">for</span> reading <span class="keyword">in</span> deliveries:</span><br><span class="line">        result = handler(reading)</span><br><span class="line">        <span class="keyword">if</span> result:</span><br><span class="line">            <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;handler.__name__&#125;</span> <span class="subst">&#123;reading[<span class="string">&#x27;id&#x27;</span>]&#125;</span>: <span class="subst">&#123;result&#125;</span>&quot;</span>)</span><br><span class="line">    total = db.execute(<span class="string">&quot;SELECT kwh FROM usage WHERE meter_id = &#x27;M-7&#x27;&quot;</span>).fetchone()[<span class="number">0</span>]</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;handler.__name__&#125;</span> total for M-7: <span class="subst">&#123;total&#125;</span> kWh&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>You should see:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">apply_naive total for M-7: 5.5 kWh</span><br><span class="line">apply_once r-1: applied</span><br><span class="line">apply_once r-2: applied</span><br><span class="line">apply_once r-2: duplicate, skipped</span><br><span class="line">apply_once total for M-7: 3.5 kWh</span><br></pre></td></tr></table></figure>
+
+<p>The naive handler bills 5.5 kWh for 3.5 kWh of usage. The deduplicating handler gets the right total because the <code>processed</code> row and the usage update commit or roll back together. In production, the same pattern works with a <code>processed_readings</code> table in PostgreSQL next to the usage table, and you commit the Kafka offset after the database transaction. If the offset commit fails, the redelivered message hits the unique constraint and is skipped.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Reach for exactly-once processing when a duplicate or a loss changes money, inventory, or other state people rely on. Billing totals, ledger entries and stock levels are good fits. Metrics dashboards and log shipping usually aren’t worth the cost; a duplicate log line rarely hurts.</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Recommended approach</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kafka topic → Kafka topic</td>
+<td>Kafka transactions or Kafka Streams <code>exactly_once_v2</code></td>
+</tr>
+<tr>
+<td>Kafka → your database</td>
+<td>At-least-once consumer, dedup table or upsert in the same DB transaction</td>
+</tr>
+<tr>
+<td>Kafka → external API (payments, email)</td>
+<td>Send an idempotency key the API honours; store your own outcome</td>
+</tr>
+<tr>
+<td>Lossy telemetry</td>
+<td>At-most-once or at-least-once is often fine</td>
+</tr>
+</tbody></table>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Trusting “exactly-once” on a product page.</strong> Ask what the boundary is. Most guarantees end at the broker.</li>
+<li><strong>Dedup records with no expiry plan.</strong> A <code>processed</code> table grows forever. Keep IDs at least as long as redelivery is possible, for example the topic’s retention period, then prune.</li>
+<li><strong>Unstable message IDs.</strong> If the producer generates a new ID on each retry, deduplication can’t match them. Derive the ID from the source, such as meter ID plus reading timestamp.</li>
+<li><strong>Forgetting <code>read_committed</code>.</strong> Transactional producers don’t help consumers that read aborted records.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Exactly-once <em>delivery</em> can’t be guaranteed over an unreliable network, because a sender can never be sure whether a message arrived. What you can build is exactly-once <em>processing</em>: deliver at least once, then make repeats harmless with idempotent writes, deduplication, or atomic transactions.</p>
+<p>For our meters, the consumer stores each reading ID and the updated total in one transaction, so a redelivered reading is skipped instead of billed twice. Kafka transactions do the same within Kafka; outside it, the dedup key is your job.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/idempotency/">Idempotency</a> · <a href="/handbook/concepts/distributed-transactions/">Distributed Transactions</a> · <a href="/handbook/comparisons/kafka-vs-rabbitmq/">Kafka vs RabbitMQ</a> · <a href="/handbook/cheat-sheets/kafka/">Kafka Cheat Sheet</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a></p>
+<p><a target="_blank" rel="noopener" href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging">KIP-98: Exactly Once Delivery and Transactional Messaging</a> · <a target="_blank" rel="noopener" href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-679%3A+Producer+will+enable+the+strongest+delivery+guarantee+by+default">KIP-679: Producer defaults</a> · <a target="_blank" rel="noopener" href="https://kafka.apache.org/documentation/#semantics">Apache Kafka documentation: message delivery semantics</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Exactly-Once-Delivery"><span class="toc-text">What Is Exactly-Once Delivery?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Idempotent-operations"><span class="toc-text">Idempotent operations</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Deduplication"><span class="toc-text">Deduplication</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Transactions-in-Kafka"><span class="toc-text">Transactions in Kafka</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn what the Java Memory Model guarantees, how happens-before makes one thread&#39;s writes visible to another, and when a volatile flag is enough.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/java-memory-model-happens-before.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2026-05-24T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.413Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/java-memory-model-happens-before.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>Java Memory Model</h1>
     
-    <div class="meta">Programming &middot; Updated May 24, 2026</div>
+    <div class="meta">Programming &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>Let’s say your server reloads its configuration when someone edits a file. A background thread reads the new limits, changes <code>maxConnections</code> from 100 to 250 and sets a <code>reloaded</code> flag. Request threads check the flag and pick up the new limit.</p>
 <p>Will a request thread see 250, or could it still read 100 after it has seen the flag? The answer doesn’t depend on your CPU or on luck. It’s defined by the Java Memory Model, and that’s what we’ll look at here.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>The Java Memory Model (JMM) defines which writes a thread is allowed to see; visibility comes from happens-before edges, not from timing.</li>
+<li>A <code>volatile</code> write followed by a read that sees it is the simplest edge, and it also publishes the plain writes made before it.</li>
+<li>Use a <code>volatile</code> flag for one-way signals and a <code>volatile</code> reference to an immutable snapshot for related values.</li>
+<li><code>volatile</code> doesn’t make read-modify-write steps atomic; use atomics, locks or <code>java.util.concurrent</code> classes.</li>
+<li>Passing tests prove little about races, and the same rules apply to virtual threads.</li>
+</ul>
 <h2 id="What-Is-the-Java-Memory-Model"><a href="#What-Is-the-Java-Memory-Model" class="headerlink" title="What Is the Java Memory Model?"></a>What Is the Java Memory Model?</h2><p>The Java Memory Model (JMM) is the part of the Java Language Specification, <a target="_blank" rel="noopener" href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4">Chapter 17.4</a>, that defines which values a read of a shared variable is allowed to return when several threads access it. The current model arrived in Java 5 through JSR-133, which replaced an original model that was hard to reason about and too weak in places such as <code>final</code> fields.</p>
 <p>The problem it solves is portability. Compilers, the JIT and processors all reorder and cache memory operations to run faster. Without a contract, the same multithreaded program could behave differently on every JVM and CPU. The JMM gives you that contract: if your program has no <em>data races</em>, it behaves as if all threads’ actions ran in one interleaved order.</p>
 <p>A data race is two accesses to the same variable from different threads, where at least one is a write and nothing orders them. That’s the situation the JMM asks you to avoid.</p>
@@ -133,13 +140,13 @@
 <li><strong>Double-checked locking needs <code>volatile</code>.</strong> Without it, another thread can see a non-null reference to a partly constructed object.</li>
 <li><strong>Virtual threads follow the same rules.</strong> The JMM applies to all threads, including the <a href="/2025/12/06/exploring-java-21-new-features/">virtual threads in Java 21</a>.</li>
 </ul>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>The Java Memory Model defines which writes a thread is allowed to see. Visibility comes from happens-before edges, not from timing. A <code>volatile</code> write followed by a read that sees it is the simplest edge, and it also publishes the plain writes made before it.</p>
-<p>Next time a request thread acts on a flag, trace the chain back to the write you care about. If you can’t draw it, use a <code>volatile</code> snapshot or a <code>java.util.concurrent</code> class.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Next time a request thread acts on a flag, trace the chain back to the write you care about. If you can’t draw it, use a <code>volatile</code> snapshot or a <code>java.util.concurrent</code> class.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/jvm-garbage-collection/">JVM Garbage Collection</a> · <a href="/handbook/concepts/event-loop/">Event Loop</a> · <a href="/handbook/concepts/dependency-injection/">Dependency Injection</a> · <a href="/handbook/cheat-sheets/design-patterns/">Design Patterns</a> · <a href="/handbook/best-practices/code-review-checklist/">Code Review Checklist</a></p>
 <p><a target="_blank" rel="noopener" href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5">JLS: Happens-before order</a> · <a target="_blank" rel="noopener" href="https://www.cs.umd.edu/~pugh/java/memoryModel/jsr-133-faq.html">JSR-133 FAQ</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-the-Java-Memory-Model"><span class="toc-text">What Is the Java Memory Model?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-the-Java-Memory-Model"><span class="toc-text">What Is the Java Memory Model?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

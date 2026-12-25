@@ -1,0 +1,238 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caching Best Practices | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for caches that make systems faster without serving wrong data, covering what to cache, key design, TTLs, invalidation, stampede protection, HTTP caching, failure handling and monitori">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Caching Best Practices">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/caching/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for caches that make systems faster without serving wrong data, covering what to cache, key design, TTLs, invalidation, stampede protection, HTTP caching, failure handling and monitori">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Caching Best Practices</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>A cache keeps a copy of data closer to where it’s needed so that repeated reads are faster and cheaper. Every cache trades freshness for speed, and the hard part is deciding how much staleness you can tolerate and what happens when the cache is wrong, cold or down. This guide covers deciding what to cache, naming keys, choosing lifetimes, invalidating, protecting the origin, using HTTP caches and running the cache in production.</p>
+<p>Our example is a public transit app. Riders look up timetables, live departure boards and their saved journeys. Timetables change a few times a year, live departures change every 30 seconds, and saved journeys belong to one rider.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Cache what’s expensive and tolerates staleness</td>
+<td>Decide freshness per kind of data.</td>
+<td>Caching the wrong data adds bugs without speed.</td>
+</tr>
+<tr>
+<td>2. Put everything that changes the result in the key</td>
+<td>Include version, locale and user scope.</td>
+<td>Incomplete keys serve one user’s data to another.</td>
+</tr>
+<tr>
+<td>3. Match TTLs to how stale data may be</td>
+<td>Per data type, with jitter.</td>
+<td>One global TTL is wrong for most data.</td>
+</tr>
+<tr>
+<td>4. Invalidate on write</td>
+<td>Update the source, then delete or version the key.</td>
+<td>Otherwise readers see old data until expiry.</td>
+</tr>
+<tr>
+<td>5. Protect the origin from stampedes</td>
+<td>Single-flight rebuilds, serve stale while refreshing.</td>
+<td>A popular key expiring can flood the database.</td>
+</tr>
+<tr>
+<td>6. Use HTTP caching deliberately</td>
+<td><code>Cache-Control</code>, <code>ETag</code>, <code>private</code> vs <code>public</code>, <code>Vary</code>.</td>
+<td>Browsers and CDNs cache for free when told how.</td>
+</tr>
+<tr>
+<td>7. Treat the cache as optional</td>
+<td>Short timeouts and fallback; never the only copy.</td>
+<td>A cache outage shouldn’t become a full outage.</td>
+</tr>
+<tr>
+<td>8. Measure and bound the cache</td>
+<td>Hit ratio, latency, evictions, memory, value size.</td>
+<td>A cache with a 10% hit ratio is just extra latency.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Cache-What’s-Expensive-and-Tolerates-Staleness"><a href="#1-Cache-What’s-Expensive-and-Tolerates-Staleness" class="headerlink" title="1. Cache What’s Expensive and Tolerates Staleness"></a>1. Cache What’s Expensive and Tolerates Staleness</h2><p>Start from a measured problem: a slow query, an expensive upstream call or a hot read path. Then decide, for each kind of data, how old an answer may be before it’s wrong.</p>
+<p>✅ <strong>Good</strong></p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Acceptable staleness</th>
+<th>Cache?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Timetables</td>
+<td>Hours; invalidate on publish</td>
+<td>Yes, in a CDN and Redis</td>
+</tr>
+<tr>
+<td>Live departures</td>
+<td>About 30 seconds</td>
+<td>Yes, short TTL</td>
+</tr>
+<tr>
+<td>Saved journeys</td>
+<td>None after an edit</td>
+<td>Per rider, invalidated on write</td>
+</tr>
+<tr>
+<td>Ticket balance</td>
+<td>None</td>
+<td>No: read from the source</td>
+</tr>
+</tbody></table>
+<p>❌ <strong>Bad:</strong> caching every API response for five minutes because “Redis is fast”, including the rider’s ticket balance right after a top-up.</p>
+<p>If a stale value could cost someone money or access, don’t cache it, or cache it only with explicit invalidation.</p>
+<h2 id="2-Put-Everything-That-Changes-the-Result-in-the-Key"><a href="#2-Put-Everything-That-Changes-the-Result-in-the-Key" class="headerlink" title="2. Put Everything That Changes the Result in the Key"></a>2. Put Everything That Changes the Result in the Key</h2><p>The key must identify exactly one answer. Anything that changes the response, such as language, filters, API version or the user, belongs in the key.</p>
+<p>✅ <strong>Good:</strong> <code>timetable:v3:line-42:2026-03-02:en</code>, <code>departures:stop-1187</code>, and <code>journeys:rider-5521</code>. The <code>v3</code> prefix lets a deployment that changes the cached format start with fresh keys.</p>
+<p>❌ <strong>Bad:</strong> <code>journeys</code> as the key for “my saved journeys”. The first rider’s list is cached and returned to everyone.</p>
+<p>User-specific data in a shared key is a privacy incident, not just a bug. Keep keys short but readable, and use a consistent <code>type:id:qualifier</code> pattern.</p>
+<h2 id="3-Match-TTLs-to-How-Stale-Data-May-Be"><a href="#3-Match-TTLs-to-How-Stale-Data-May-Be" class="headerlink" title="3. Match TTLs to How Stale Data May Be"></a>3. Match TTLs to How Stale Data May Be</h2><p>The time to live is a promise about the maximum staleness. Set it per kind of data, and add a little randomness so keys created together don’t expire together.</p>
+<p>✅ <strong>Good:</strong> departures for 30 seconds, timetables for 6 hours plus invalidation on publish, and a random ±10% jitter on long TTLs.</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">ttl = <span class="built_in">int</span>(<span class="number">6</span> * <span class="number">3600</span> * random.uniform(<span class="number">0.9</span>, <span class="number">1.1</span>))</span><br><span class="line">redis.<span class="built_in">set</span>(key, payload, ex=ttl)</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> one TTL of 24 hours for everything, warmed by a job at 03:00, so every key expires at 03:00 the next day and the database takes the full load at once.</p>
+<p>Every cached value should have a TTL, even when you also invalidate explicitly. It limits the damage of a missed invalidation.</p>
+<h2 id="4-Invalidate-on-Write"><a href="#4-Invalidate-on-Write" class="headerlink" title="4. Invalidate on Write"></a>4. Invalidate on Write</h2><p>With the cache-aside pattern, the application reads the cache, falls back to the database on a miss and fills the cache. When data changes, update the database first, then delete the key.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">rename_saved_journey</span>(<span class="params">rider_id, journey_id, name</span>):</span><br><span class="line">    db.update_journey_name(rider_id, journey_id, name)</span><br><span class="line">    redis.delete(<span class="string">f&quot;journeys:<span class="subst">&#123;rider_id&#125;</span>&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>The next read rebuilds the list from the database. For data published in bulk, such as a new timetable, bump a version (<code>timetable:v4:...</code>) instead of deleting thousands of keys.</p>
+<p>❌ <strong>Bad:</strong> writing the new value into the cache and then updating the database. If the database write fails, or two writers interleave, the cache holds a value the database never had.</p>
+<p>When many services write the same data, publish change events (or use change data capture) and let a consumer invalidate keys, rather than expecting every writer to remember.</p>
+<h2 id="5-Protect-the-Origin-From-Stampedes"><a href="#5-Protect-the-Origin-From-Stampedes" class="headerlink" title="5. Protect the Origin From Stampedes"></a>5. Protect the Origin From Stampedes</h2><p>When a popular key expires, every request that misses at that moment goes to the database together. For a busy departure board, that can be hundreds of identical queries in the same second.</p>
+<p>✅ <strong>Good:</strong> let one request rebuild while the others wait briefly or get the previous value:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">get_departures</span>(<span class="params">stop_id</span>):</span><br><span class="line">    key = <span class="string">f&quot;departures:<span class="subst">&#123;stop_id&#125;</span>&quot;</span></span><br><span class="line">    cached = redis.get(key)</span><br><span class="line">    <span class="keyword">if</span> cached:</span><br><span class="line">        <span class="keyword">return</span> json.loads(cached)</span><br><span class="line">    <span class="keyword">if</span> redis.<span class="built_in">set</span>(<span class="string">f&quot;lock:<span class="subst">&#123;key&#125;</span>&quot;</span>, <span class="string">&quot;1&quot;</span>, nx=<span class="literal">True</span>, ex=<span class="number">5</span>):</span><br><span class="line">        <span class="keyword">try</span>:</span><br><span class="line">            fresh = load_departures(stop_id)</span><br><span class="line">            redis.<span class="built_in">set</span>(key, json.dumps(fresh), ex=<span class="number">30</span>)</span><br><span class="line">            <span class="keyword">return</span> fresh</span><br><span class="line">        <span class="keyword">finally</span>:</span><br><span class="line">            redis.delete(<span class="string">f&quot;lock:<span class="subst">&#123;key&#125;</span>&quot;</span>)</span><br><span class="line">    time.sleep(<span class="number">0.05</span>)</span><br><span class="line">    <span class="keyword">return</span> json.loads(redis.get(key) <span class="keyword">or</span> <span class="string">&quot;null&quot;</span>) <span class="keyword">or</span> load_departures(stop_id)</span><br></pre></td></tr></table></figure>
+
+<p>For very hot keys, refresh in the background before expiry, or keep a “soft” expiry inside the value and serve the stale copy while one worker refreshes it.</p>
+<p>❌ <strong>Bad:</strong> no protection, and a cold start after a deployment that sends the full read load to a database sized for the cache-hit case.</p>
+<p>The <a href="/handbook/cheat-sheets/redis/">Redis cheat sheet</a> lists the related failure modes: penetration, breakdown and avalanche.</p>
+<h2 id="6-Use-HTTP-Caching-Deliberately"><a href="#6-Use-HTTP-Caching-Deliberately" class="headerlink" title="6. Use HTTP Caching Deliberately"></a>6. Use HTTP Caching Deliberately</h2><p>Browsers, CDNs and proxies will cache for you, for free, if your responses say what’s safe. <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111</a> defines the rules.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"># Timetable for a line and date: the same for everyone</span><br><span class="line"><span class="attribute">Cache-Control</span><span class="punctuation">: </span>public, max-age=3600, stale-while-revalidate=60</span><br><span class="line"><span class="attribute">ETag</span><span class="punctuation">: </span>&quot;tt-42-20260302-v3&quot;</span><br><span class="line"></span><br><span class="line"># A rider&#x27;s saved journeys</span><br><span class="line"><span class="attribute">Cache-Control</span><span class="punctuation">: </span>private, no-cache</span><br><span class="line"><span class="attribute">ETag</span><span class="punctuation">: </span>&quot;j-5521-17&quot;</span><br></pre></td></tr></table></figure>
+
+<p>The timetable can be cached by the CDN and served slightly stale while it revalidates. Saved journeys are cached only by the rider’s browser, which revalidates with <code>If-None-Match</code> and gets a cheap <code>304 Not Modified</code> when nothing changed. Add <code>Vary: Accept-Language</code> when the response depends on language.</p>
+<p>❌ <strong>Bad:</strong> no cache headers on static timetables, so every request reaches your servers, or <code>public</code> on a response that contains a rider’s name.</p>
+<p>Fingerprint static assets (<code>app.3f9c1.js</code>) and cache them for a year with <code>immutable</code>; a new release gets a new file name.</p>
+<h2 id="7-Treat-the-Cache-as-Optional"><a href="#7-Treat-the-Cache-as-Optional" class="headerlink" title="7. Treat the Cache as Optional"></a>7. Treat the Cache as Optional</h2><p>The cache will be cold after a restart, partly unavailable during a failover and occasionally wrong. The system must stay correct, and ideally available, without it.</p>
+<p>✅ <strong>Good:</strong> a short timeout on cache calls (tens of milliseconds), falling back to the database when the cache doesn’t answer, with a circuit breaker so a dead cache isn’t retried on every request. The database stays the source of truth.</p>
+<p>❌ <strong>Bad:</strong> the only copy of a rider’s in-progress ticket purchase stored in Redis with eviction enabled, or a 5-second cache timeout that makes every request 5 seconds slower when Redis is down.</p>
+<p>Load-test the origin with the cache disabled at least once, so you know what a cold start or cache outage really does.</p>
+<h2 id="8-Measure-and-Bound-the-Cache"><a href="#8-Measure-and-Bound-the-Cache" class="headerlink" title="8. Measure and Bound the Cache"></a>8. Measure and Bound the Cache</h2><p>You can only tell whether a cache helps by measuring it. Watch both the cache and the effect on the origin.</p>
+<p>✅ <strong>Good:</strong> dashboards for hit ratio per key prefix, cache latency, evictions, memory use and origin query rate. A <code>maxmemory</code> limit with an eviction policy such as <code>allkeys-lru</code>, and a maximum size for cached values.</p>
+<p>❌ <strong>Bad:</strong> caching an entire 20 MB timetable bundle under one key that every request fetches, or a cache that’s full and evicting constantly while everyone assumes it’s working.</p>
+<p>A low hit ratio usually means keys are too specific (a timestamp in the key) or TTLs are too short. Rising evictions mean the cache is too small for the working set.</p>
+<p>Try it before your next release: restart the cache in a test environment under realistic load and watch the database. If it falls over, rule 5 and rule 7 need work. See also <a href="/handbook/comparisons/redis-vs-memcached/">Redis vs Memcached</a> and the caching section of the <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a>.</p>
+<p><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111 HTTP Caching</a> · <a target="_blank" rel="noopener" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching">MDN HTTP caching</a> · <a target="_blank" rel="noopener" href="https://redis.io/docs/latest/develop/reference/eviction/">Redis eviction policies</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Decide the acceptable staleness for each kind of data before caching it.</li>
+<li>Include version, locale, filters and user scope in every cache key.</li>
+<li>Set a TTL on every key, matched to the data and with jitter.</li>
+<li>Update the source first, then delete or version the cache key.</li>
+<li>Ensure only one request rebuilds a hot key, or serve stale while refreshing.</li>
+<li>Send correct <code>Cache-Control</code>, <code>ETag</code> and <code>Vary</code> headers, using <code>private</code> for personal data.</li>
+<li>Keep cache timeouts short and fall back to the source when the cache fails.</li>
+<li>Monitor hit ratio, evictions, memory and origin load, and cap value sizes.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Cache-What%E2%80%99s-Expensive-and-Tolerates-Staleness"><span class="toc-text">1. Cache What’s Expensive and Tolerates Staleness</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Put-Everything-That-Changes-the-Result-in-the-Key"><span class="toc-text">2. Put Everything That Changes the Result in the Key</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Match-TTLs-to-How-Stale-Data-May-Be"><span class="toc-text">3. Match TTLs to How Stale Data May Be</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Invalidate-on-Write"><span class="toc-text">4. Invalidate on Write</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Protect-the-Origin-From-Stampedes"><span class="toc-text">5. Protect the Origin From Stampedes</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Use-HTTP-Caching-Deliberately"><span class="toc-text">6. Use HTTP Caching Deliberately</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Treat-the-Cache-as-Optional"><span class="toc-text">7. Treat the Cache as Optional</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Measure-and-Bound-the-Cache"><span class="toc-text">8. Measure and Bound the Cache</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

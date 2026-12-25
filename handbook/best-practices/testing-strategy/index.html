@@ -1,0 +1,236 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Testing Strategy | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for a test suite you can trust, covering behaviour-focused tests, the test pyramid, real dependencies, contract tests, determinism, edge cases, isolation and meaningful coverage.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Testing Strategy">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/testing-strategy/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for a test suite you can trust, covering behaviour-focused tests, the test pyramid, real dependencies, contract tests, determinism, edge cases, isolation and meaningful coverage.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.407Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Testing Strategy</h1>
+    
+    <div class="meta">Engineering &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>A testing strategy decides which kinds of tests you write, how many of each and what each one is allowed to depend on. The goal isn’t the highest number of tests. It’s a suite that fails when behaviour breaks, passes when it doesn’t, and runs fast enough that people actually run it. This guide covers what to test, at which level, with which dependencies, and how to tell whether the suite is any good.</p>
+<p>Our example is a parcel tracking service. Couriers scan parcels at each depot, the service stores tracking events in PostgreSQL, calculates the estimated delivery date and publishes status changes that a notifications service consumes.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Test behaviour, not implementation</td>
+<td>Assert on outputs and effects through public APIs.</td>
+<td>Refactoring shouldn’t break correct tests.</td>
+</tr>
+<tr>
+<td>2. Shape the suite like a pyramid</td>
+<td>Many fast unit tests, fewer integration tests, few end-to-end tests.</td>
+<td>Balances confidence, speed and maintenance.</td>
+</tr>
+<tr>
+<td>3. Use real dependencies where it matters</td>
+<td>Testcontainers for databases and brokers.</td>
+<td>Mocks can’t catch SQL, mapping or migration bugs.</td>
+</tr>
+<tr>
+<td>4. Check service contracts in CI</td>
+<td>Consumer-driven contract tests.</td>
+<td>Catches breaking API changes before deployment.</td>
+</tr>
+<tr>
+<td>5. Make tests deterministic</td>
+<td>Inject clocks and randomness; no fixed sleeps.</td>
+<td>Flaky tests teach people to ignore failures.</td>
+</tr>
+<tr>
+<td>6. Test boundaries and failure paths</td>
+<td>Edges, invalid input, timeouts; generate inputs.</td>
+<td>Bugs cluster at boundaries.</td>
+</tr>
+<tr>
+<td>7. Keep tests fast and independent</td>
+<td>Each test creates and owns its data.</td>
+<td>Shared state causes order-dependent failures.</td>
+</tr>
+<tr>
+<td>8. Use coverage as a signal</td>
+<td>Look for untested risk; mutation testing for quality.</td>
+<td>High coverage can still assert nothing.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Test-Behaviour-Not-Implementation"><a href="#1-Test-Behaviour-Not-Implementation" class="headerlink" title="1. Test Behaviour, Not Implementation"></a>1. Test Behaviour, Not Implementation</h2><p>A good test describes what the code promises: given these inputs, this result or side effect. It shouldn’t care which private methods were called on the way.</p>
+<p>✅ <strong>Good:</strong> “A parcel scanned at the destination depot before 10:00 is estimated for same-day delivery.” The test calls <code>estimateDelivery()</code> and checks the date.</p>
+<p>❌ <strong>Bad:</strong> verifying that <code>DepotLookup.findById()</code> was called exactly twice. Cache the lookup and the test fails, though nothing a customer sees has changed.</p>
+<p>Mocks are fine at real boundaries, such as an external carrier API. Mocking every class between the test and the result couples the test to today’s design.</p>
+<h2 id="2-Shape-the-Suite-Like-a-Pyramid"><a href="#2-Shape-the-Suite-Like-a-Pyramid" class="headerlink" title="2. Shape the Suite Like a Pyramid"></a>2. Shape the Suite Like a Pyramid</h2><p>Different tests buy different things. Unit tests are fast and precise; end-to-end tests prove the parts work together but are slow and fragile. Martin Fowler’s <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/practical-test-pyramid.html">Practical Test Pyramid</a> describes the balance.</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Covers</th>
+<th>Example for the tracking service</th>
+<th>Share</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unit</td>
+<td>Business rules in memory</td>
+<td>Delivery estimate, status transitions</td>
+<td>Most</td>
+</tr>
+<tr>
+<td>Integration</td>
+<td>One service with real infrastructure</td>
+<td>Repository queries, message publishing</td>
+<td>Some</td>
+</tr>
+<tr>
+<td>Contract</td>
+<td>Agreements between services</td>
+<td>Event schema the notifier relies on</td>
+<td>Per integration</td>
+</tr>
+<tr>
+<td>End-to-end</td>
+<td>A user journey across services</td>
+<td>Scan → status page shows “Out for delivery”</td>
+<td>Very few</td>
+</tr>
+</tbody></table>
+<p>✅ <strong>Good:</strong> hundreds of unit tests in seconds, dozens of integration tests in a few minutes, and a handful of end-to-end checks on the journeys that matter most.</p>
+<p>❌ <strong>Bad:</strong> an “ice-cream cone”: almost everything tested through the browser, a 90-minute suite and a red build nobody trusts.</p>
+<h2 id="3-Use-Real-Dependencies-Where-It-Matters"><a href="#3-Use-Real-Dependencies-Where-It-Matters" class="headerlink" title="3. Use Real Dependencies Where It Matters"></a>3. Use Real Dependencies Where It Matters</h2><p>A mocked repository always returns what you told it to. It can’t tell you that the SQL has a typo, the column is <code>timestamp</code> instead of <code>timestamptz</code>, or the migration hasn’t run.</p>
+<p>✅ <strong>Good:</strong> run integration tests against the same database engine and version as production, started by <a target="_blank" rel="noopener" href="https://testcontainers.com/">Testcontainers</a>:</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">@Testcontainers</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">TrackingEventRepositoryTest</span> &#123;</span><br><span class="line"></span><br><span class="line">    <span class="meta">@Container</span></span><br><span class="line">    <span class="keyword">static</span> PostgreSQLContainer&lt;?&gt; db = <span class="keyword">new</span> <span class="title class_">PostgreSQLContainer</span>&lt;&gt;(<span class="string">&quot;postgres:17&quot;</span>);</span><br><span class="line"></span><br><span class="line">    <span class="meta">@Test</span></span><br><span class="line">    <span class="keyword">void</span> <span class="title function_">returnsEventsInScanOrder</span><span class="params">()</span> &#123;</span><br><span class="line">        <span class="type">var</span> <span class="variable">repo</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">TrackingEventRepository</span>(dataSourceFor(db));</span><br><span class="line">        repo.save(scan(<span class="string">&quot;PCL-1&quot;</span>, <span class="string">&quot;2026-03-01T09:00:00Z&quot;</span>, <span class="string">&quot;Depot A&quot;</span>));</span><br><span class="line">        repo.save(scan(<span class="string">&quot;PCL-1&quot;</span>, <span class="string">&quot;2026-03-01T07:30:00Z&quot;</span>, <span class="string">&quot;Hub&quot;</span>));</span><br><span class="line"></span><br><span class="line">        assertThat(repo.history(<span class="string">&quot;PCL-1&quot;</span>)).extracting(TrackingEvent::location)</span><br><span class="line">            .containsExactly(<span class="string">&quot;Hub&quot;</span>, <span class="string">&quot;Depot A&quot;</span>);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p><code>dataSourceFor()</code> is your own helper that runs migrations against the container. Docker must be available where the tests run.</p>
+<p>❌ <strong>Bad:</strong> an in-memory database with a different SQL dialect, so the query passes in tests and fails in production.</p>
+<h2 id="4-Check-Service-Contracts-in-CI"><a href="#4-Check-Service-Contracts-in-CI" class="headerlink" title="4. Check Service Contracts in CI"></a>4. Check Service Contracts in CI</h2><p>The notifications service depends on the shape of <code>ParcelStatusChanged</code>. If the tracking team renames <code>status</code> to <code>state</code>, both test suites still pass on their own, and notifications break in production.</p>
+<p>✅ <strong>Good:</strong> the notifications team publishes a contract describing the fields it reads. The tracking service verifies every change against it in CI, using a tool such as <a target="_blank" rel="noopener" href="https://docs.pact.io/">Pact</a> or a schema registry with compatibility checks.</p>
+<p>❌ <strong>Bad:</strong> a shared staging environment as the only place where incompatible changes show up, usually the day before a release.</p>
+<p>Contract tests replace most cross-service end-to-end tests. They’re faster, and they point to exactly which field broke.</p>
+<h2 id="5-Make-Tests-Deterministic"><a href="#5-Make-Tests-Deterministic" class="headerlink" title="5. Make Tests Deterministic"></a>5. Make Tests Deterministic</h2><p>A test that fails one run in twenty trains the team to click “re-run”. Then a real failure gets re-run too.</p>
+<p>✅ <strong>Good:</strong> inject a clock instead of calling <code>Instant.now()</code>, seed random generators, and wait for conditions rather than fixed times:</p>
+<figure class="highlight java"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">var</span> <span class="variable">clock</span> <span class="operator">=</span> Clock.fixed(Instant.parse(<span class="string">&quot;2026-03-01T09:30:00Z&quot;</span>), ZoneId.of(<span class="string">&quot;Europe/London&quot;</span>));</span><br><span class="line"><span class="type">var</span> <span class="variable">estimator</span> <span class="operator">=</span> <span class="keyword">new</span> <span class="title class_">DeliveryEstimator</span>(clock);</span><br></pre></td></tr></table></figure>
+
+<p>For asynchronous code, poll until the expected state appears with a timeout, using a library such as Awaitility.</p>
+<p>❌ <strong>Bad:</strong> <code>Thread.sleep(2000)</code> before checking that the event was published, or a test that only passes before 10:00 local time.</p>
+<p>Track flaky tests explicitly. Quarantine them with an owner and a deadline instead of silently retrying.</p>
+<h2 id="6-Test-Boundaries-and-Failure-Paths"><a href="#6-Test-Boundaries-and-Failure-Paths" class="headerlink" title="6. Test Boundaries and Failure Paths"></a>6. Test Boundaries and Failure Paths</h2><p>Most bugs live at the edges: midnight, empty lists, maximum lengths, time zone changes and dependencies that time out.</p>
+<p>✅ <strong>Good:</strong> cases for a scan at 09:59:59 and 10:00:00, a parcel with no events, the day clocks change, a duplicate scan, and the carrier API timing out. For rules over many inputs, property-based testing generates hundreds of cases: “for any sequence of scans, the status never goes from Delivered back to In transit.”</p>
+<p>❌ <strong>Bad:</strong> one happy-path test per method, all using the same tidy example parcel.</p>
+<p>Every bug fix should arrive with a test that fails without it.</p>
+<h2 id="7-Keep-Tests-Fast-and-Independent"><a href="#7-Keep-Tests-Fast-and-Independent" class="headerlink" title="7. Keep Tests Fast and Independent"></a>7. Keep Tests Fast and Independent</h2><p>Tests that share data depend on the order they run in. They pass alone and fail together, or the other way round.</p>
+<p>✅ <strong>Good:</strong> each test creates the parcels it needs with unique IDs and cleans up, or runs in a transaction that rolls back. Tests can run in parallel and in any order.</p>
+<p>❌ <strong>Bad:</strong> a shared fixture parcel <code>PCL-TEST</code> that one test marks as delivered, breaking three others that expect it in transit.</p>
+<p>Watch the total time. If the unit suite takes more than a few minutes, developers stop running it before pushing.</p>
+<h2 id="8-Use-Coverage-as-a-Signal-Not-a-Target"><a href="#8-Use-Coverage-as-a-Signal-Not-a-Target" class="headerlink" title="8. Use Coverage as a Signal, Not a Target"></a>8. Use Coverage as a Signal, Not a Target</h2><p>Line coverage tells you what code ran during tests, not what was checked. A test with no assertions can produce 100% coverage.</p>
+<p>✅ <strong>Good:</strong> look at uncovered code in risky areas, such as status transitions and pricing, and ask whether it needs a test. Run mutation testing (for example PIT for Java) on core modules: it changes the code slightly and checks that some test fails.</p>
+<p>❌ <strong>Bad:</strong> a CI gate at 90% coverage, met by tests that call getters and assert nothing.</p>
+<p>A surviving mutant, such as <code>&lt;</code> changed to <code>&lt;=</code> in the 10:00 cutoff without any test failing, points to exactly the missing boundary test from rule 6.</p>
+<p>Try it on your own suite: pick the most important business rule, break it deliberately and see how many tests fail. If none do, start there. The <a href="/handbook/best-practices/code-review-checklist/">Code Review Checklist</a> covers reviewing the tests that arrive with each change.</p>
+<p><a target="_blank" rel="noopener" href="https://martinfowler.com/articles/practical-test-pyramid.html">Practical Test Pyramid</a> · <a target="_blank" rel="noopener" href="https://testcontainers.com/">Testcontainers</a> · <a target="_blank" rel="noopener" href="https://docs.pact.io/">Pact</a> · <a target="_blank" rel="noopener" href="https://pitest.org/">PIT mutation testing</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Assert on behaviour through public APIs, and mock only at real system boundaries.</li>
+<li>Keep most tests at the unit level and only a few end-to-end journeys.</li>
+<li>Run integration tests against the same database and broker versions as production.</li>
+<li>Verify contracts between services in CI.</li>
+<li>Inject clocks and randomness, and replace sleeps with condition waits.</li>
+<li>Cover boundaries, invalid input and dependency failures, and add a test with every bug fix.</li>
+<li>Give each test its own data so tests run in parallel and in any order.</li>
+<li>Review uncovered risky code and use mutation testing on core logic.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Test-Behaviour-Not-Implementation"><span class="toc-text">1. Test Behaviour, Not Implementation</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Shape-the-Suite-Like-a-Pyramid"><span class="toc-text">2. Shape the Suite Like a Pyramid</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Use-Real-Dependencies-Where-It-Matters"><span class="toc-text">3. Use Real Dependencies Where It Matters</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Check-Service-Contracts-in-CI"><span class="toc-text">4. Check Service Contracts in CI</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Make-Tests-Deterministic"><span class="toc-text">5. Make Tests Deterministic</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Test-Boundaries-and-Failure-Paths"><span class="toc-text">6. Test Boundaries and Failure Paths</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Keep-Tests-Fast-and-Independent"><span class="toc-text">7. Keep Tests Fast and Independent</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Use-Coverage-as-a-Signal-Not-a-Target"><span class="toc-text">8. Use Coverage as a Signal, Not a Target</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

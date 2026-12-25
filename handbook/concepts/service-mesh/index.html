@@ -1,0 +1,205 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service Mesh | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how a service mesh splits a data plane of proxies from a control plane, what it gives you for mTLS, traffic management and telemetry, and when its cost isn&#39;t worth paying.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Service Mesh">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/service-mesh/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how a service mesh splits a data plane of proxies from a control plane, what it gives you for mTLS, traffic management and telemetry, and when its cost isn&#39;t worth paying.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.414Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Service Mesh</h1>
+    
+    <div class="meta">Networking &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>Your microservices each have their own retry logic, timeouts written in three languages, TLS certificates someone renews by hand, and metrics that don’t line up. When the security team asks “is every call between services encrypted and authenticated?”, nobody can answer with confidence.</p>
+<p>A service mesh moves those concerns out of application code and into the infrastructure. In this entry we’ll look at what a mesh is and how it works, using a music streaming backend where a <code>player</code> service calls <code>playlist</code> and <code>catalog</code> services.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>A service mesh is a dedicated infrastructure layer for service-to-service traffic, made of a <strong>data plane</strong> (proxies) and a <strong>control plane</strong> (configuration and identity).</li>
+<li>Proxies run as a <strong>sidecar</strong> next to each workload, or in a <strong>sidecarless</strong> (ambient) model with shared per-node proxies.</li>
+<li>The mesh gives you <strong>mutual TLS</strong> with workload identities, <strong>traffic management</strong> such as retries, timeouts and canary splits, and uniform <strong>telemetry</strong>, without changing application code.</li>
+<li>It costs extra latency, memory and operational complexity. A handful of services often don’t need one.</li>
+</ul>
+<h2 id="What-Is-a-Service-Mesh"><a href="#What-Is-a-Service-Mesh" class="headerlink" title="What Is a Service Mesh?"></a>What Is a Service Mesh?</h2><p>A service mesh is a layer of network proxies that sits in the path of every request between services, plus a control plane that programs those proxies. Applications keep making plain calls such as <code>http://playlist:8080/playlists/42</code>; the proxies intercept the traffic and apply security, routing and observability policies.</p>
+<p>The idea grew out of libraries such as Twitter’s Finagle and Netflix’s Hystrix, which put resilience logic inside each service. Linkerd, launched in 2016, moved that logic into a separate proxy so it would work for any language. Istio, built around the Envoy proxy, followed in 2017. Today both are graduated projects of the Cloud Native Computing Foundation.</p>
+<p>The problem a mesh solves is consistency. Every service gets the same encryption, the same retry semantics and the same metrics, whoever wrote it and in whatever language.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>In our streaming backend, <code>player</code> is written in Go, <code>playlist</code> in Java and <code>catalog</code> in Node.js. Without a mesh, each team implements its own timeouts and retries, and they rarely agree. Certificates for internal TLS are often skipped because they’re painful to rotate. When a request is slow, you have three different metric formats to correlate.</p>
+<p>There’s also a security reason. In a <a href="/handbook/concepts/zero-trust/">zero trust</a> model, being inside the cluster network doesn’t grant trust. Each call should prove <em>which workload</em> is calling. A mesh issues every workload a cryptographic identity and checks it on every connection, which is very hard to do consistently by hand.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="A control plane configures the proxies beside the player and playlist services, and the proxies carry their traffic over mTLS.">
+  
+    <rect x="100" y="8" width="120" height="32" rx="7"/><text x="160" y="29">Control plane</text>
+    <rect x="6" y="90" width="144" height="46" rx="9" stroke-dasharray="5 4"/>
+    <rect x="170" y="90" width="144" height="46" rx="9" stroke-dasharray="5 4"/>
+    <rect x="12" y="96" width="72" height="34" rx="7"/><text x="48" y="118">player</text>
+    <rect x="90" y="96" width="54" height="34" rx="7"/><text x="117" y="118">proxy</text>
+    <rect x="176" y="96" width="54" height="34" rx="7"/><text x="203" y="118">proxy</text>
+    <rect x="236" y="96" width="72" height="34" rx="7"/><text x="272" y="118">playlist</text>
+    <path d="M140 40 117 96M180 40l23 56" stroke-dasharray="4 4"/>
+    <path d="M144 113h32l-6-5m6 5-6 5"/>
+    <text x="160" y="64">config</text><text x="160" y="86">mTLS</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the two halves: a control plane at the top and proxies beside the <code>player</code> and <code>playlist</code> services, carrying their traffic over mTLS.</p>
+<h3 id="Data-plane-and-control-plane"><a href="#Data-plane-and-control-plane" class="headerlink" title="Data plane and control plane"></a>Data plane and control plane</h3><p>The <strong>data plane</strong> is the set of proxies that actually handle bytes. Istio uses Envoy; Linkerd uses its own Rust proxy, <code>linkerd2-proxy</code>. Traffic is redirected into the proxy, usually with iptables rules or an eBPF program, so the application doesn’t know it’s there.</p>
+<p>The <strong>control plane</strong> (<code>istiod</code> in Istio; the destination and identity components in Linkerd) watches Kubernetes for services and endpoints, turns your routing and security resources into proxy configuration, and pushes it to every proxy. It also acts as a certificate authority, issuing short-lived certificates tied to each workload’s service account.</p>
+<h3 id="Sidecar-and-sidecarless-models"><a href="#Sidecar-and-sidecarless-models" class="headerlink" title="Sidecar and sidecarless models"></a>Sidecar and sidecarless models</h3><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Where proxies run</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Sidecar</td>
+<td>One proxy container in every Pod</td>
+<td>Full Layer 7 features per Pod, but every Pod pays proxy memory and CPU, and upgrades need Pod restarts.</td>
+</tr>
+<tr>
+<td>Sidecarless (ambient)</td>
+<td>A shared Layer 4 proxy per node, plus optional Layer 7 proxies per namespace or service</td>
+<td>Lower per-Pod overhead and no Pod restarts for mesh upgrades; Layer 7 features need an extra hop.</td>
+</tr>
+</tbody></table>
+<p>In <a target="_blank" rel="noopener" href="https://istio.io/latest/docs/ambient/overview/">Istio’s ambient mode</a>, a per-node <code>ztunnel</code> handles mTLS, L4 authorization and telemetry, and you deploy Envoy-based <strong>waypoint</strong> proxies only where you need HTTP-level routing. Linkerd uses the sidecar model.</p>
+<h3 id="What-the-proxies-do"><a href="#What-the-proxies-do" class="headerlink" title="What the proxies do"></a>What the proxies do</h3><ul>
+<li><strong>mTLS.</strong> Both sides present certificates, so the <code>playlist</code> proxy knows the caller really is <code>player</code>. Authorization policies can then allow <code>player → playlist</code> and deny everything else. <a target="_blank" rel="noopener" href="https://linkerd.io/docs/features/automatic-mtls/">Linkerd enables mTLS by default</a> between meshed Pods; Istio starts in permissive mode and can be switched to strict.</li>
+<li><strong>Traffic management.</strong> Timeouts, retries with budgets, circuit breaking, and weighted routing for canary releases.</li>
+<li><strong>Telemetry.</strong> Request rate, error rate and latency for every hop in a uniform format, plus trace headers propagated for distributed tracing. Your services still need to forward trace headers for traces to join up.</li>
+</ul>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>Let’s ship <code>playlist</code> v2 as a canary to 10% of traffic, with a timeout and retries, and require strict mTLS. This is illustrative Istio configuration (<code>networking.istio.io/v1</code> and <code>security.istio.io/v1</code>); it wasn’t applied to a cluster for this entry. It assumes <code>playlist</code> Pods are labeled <code>version: v1</code> or <code>version: v2</code>.</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">apiVersion:</span> <span class="string">networking.istio.io/v1</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">DestinationRule</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">playlist</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">host:</span> <span class="string">playlist</span></span><br><span class="line">  <span class="attr">subsets:</span></span><br><span class="line">    <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">v1</span></span><br><span class="line">      <span class="attr">labels:</span></span><br><span class="line">        <span class="attr">version:</span> <span class="string">v1</span></span><br><span class="line">    <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">v2</span></span><br><span class="line">      <span class="attr">labels:</span></span><br><span class="line">        <span class="attr">version:</span> <span class="string">v2</span></span><br><span class="line"><span class="meta">---</span></span><br><span class="line"><span class="attr">apiVersion:</span> <span class="string">networking.istio.io/v1</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">VirtualService</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">playlist</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">hosts:</span></span><br><span class="line">    <span class="bullet">-</span> <span class="string">playlist</span></span><br><span class="line">  <span class="attr">http:</span></span><br><span class="line">    <span class="bullet">-</span> <span class="attr">timeout:</span> <span class="string">2s</span></span><br><span class="line">      <span class="attr">retries:</span></span><br><span class="line">        <span class="attr">attempts:</span> <span class="number">2</span></span><br><span class="line">        <span class="attr">perTryTimeout:</span> <span class="string">800ms</span></span><br><span class="line">        <span class="attr">retryOn:</span> <span class="string">5xx,connect-failure,reset</span></span><br><span class="line">      <span class="attr">route:</span></span><br><span class="line">        <span class="bullet">-</span> <span class="attr">destination:</span></span><br><span class="line">            <span class="attr">host:</span> <span class="string">playlist</span></span><br><span class="line">            <span class="attr">subset:</span> <span class="string">v1</span></span><br><span class="line">          <span class="attr">weight:</span> <span class="number">90</span></span><br><span class="line">        <span class="bullet">-</span> <span class="attr">destination:</span></span><br><span class="line">            <span class="attr">host:</span> <span class="string">playlist</span></span><br><span class="line">            <span class="attr">subset:</span> <span class="string">v2</span></span><br><span class="line">          <span class="attr">weight:</span> <span class="number">10</span></span><br><span class="line"><span class="meta">---</span></span><br><span class="line"><span class="attr">apiVersion:</span> <span class="string">security.istio.io/v1</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">PeerAuthentication</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">default</span></span><br><span class="line">  <span class="attr">namespace:</span> <span class="string">streaming</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">mtls:</span></span><br><span class="line">    <span class="attr">mode:</span> <span class="string">STRICT</span></span><br></pre></td></tr></table></figure>
+
+<p>Apply it with <code>kubectl apply -n streaming -f playlist-mesh.yaml</code>. The <code>player</code> code doesn’t change: it still calls <code>http://playlist:8080</code>. Its proxy now sends about one request in ten to v2, gives up after 2 seconds overall, and retries up to twice on server errors or reset connections. The <code>PeerAuthentication</code> makes proxies in the namespace reject plaintext connections. If v2’s error rate rises in the mesh dashboards, you set its weight back to 0.</p>
+<p>Retries are only safe for <a href="/handbook/concepts/idempotency/">idempotent</a> operations. Reading a playlist is fine; for “add track” requests, scope retries to connection failures or make the operation idempotent.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>A mesh tends to pay off when:</p>
+<ul>
+<li>You run many services in several languages and want uniform security and telemetry.</li>
+<li>Compliance or a zero trust policy requires authenticated, encrypted service-to-service traffic.</li>
+<li>You do frequent progressive delivery (canaries, traffic mirroring) at the network layer.</li>
+</ul>
+<p>It’s usually not worth it when:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Better option</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A few services in one language</td>
+<td>A resilience library and an <a href="/handbook/cheat-sheets/microservice-patterns/">API gateway</a></td>
+</tr>
+<tr>
+<td>Only need encryption in transit</td>
+<td>Cluster network encryption from your CNI</td>
+</tr>
+<tr>
+<td>Small team without platform capacity</td>
+<td>Managed tracing and plain Kubernetes Services</td>
+</tr>
+<tr>
+<td>Latency-critical hot paths measured in microseconds</td>
+<td>Direct connections, measured carefully</td>
+</tr>
+</tbody></table>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Retry storms.</strong> Retries at the client, the mesh and the gateway multiply. Retry in one layer and set budgets.</li>
+<li><strong>Hidden overhead.</strong> Every hop adds proxy processing, and sidecars add memory per Pod. Measure before and after.</li>
+<li><strong>Permissive mode forever.</strong> If you never switch to strict mTLS, plaintext traffic still works and the security benefit is partial.</li>
+<li><strong>Treating the mesh as authorization for users.</strong> It authenticates workloads, not end users; you still validate tokens such as <a href="/handbook/concepts/jwt/">JWTs</a>.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>A service mesh puts proxies in the path of every service call and gives them a central control plane. You get mTLS with workload identity, consistent retries, timeouts and canaries, and uniform telemetry, without touching application code.</p>
+<p>For our streaming backend, that means <code>player</code> keeps calling <code>playlist</code> as before while the mesh encrypts the call, routes 10% to v2 and records latency. Weigh that against the extra proxies you have to run and upgrade, and start without a mesh if you only have a few services.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/zero-trust/">Zero Trust</a> · <a href="/handbook/concepts/tls-handshake/">TLS Handshake</a> · <a href="/handbook/concepts/circuit-breaker/">Circuit Breaker</a> · <a href="/handbook/concepts/kubernetes-reconciliation-loop/">Kubernetes Reconciliation Loop</a> · <a href="/handbook/best-practices/microservices-design-principles/">Microservices Design Principles</a> · <a href="/handbook/best-practices/resilience/">Resilience</a></p>
+<p><a target="_blank" rel="noopener" href="https://istio.io/latest/docs/ambient/overview/">Istio: Ambient mode overview</a> · <a target="_blank" rel="noopener" href="https://istio.io/latest/docs/reference/config/networking/virtual-service/">Istio: VirtualService reference</a> · <a target="_blank" rel="noopener" href="https://linkerd.io/docs/features/automatic-mtls/">Linkerd: Automatic mTLS</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-a-Service-Mesh"><span class="toc-text">What Is a Service Mesh?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Data-plane-and-control-plane"><span class="toc-text">Data plane and control plane</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Sidecar-and-sidecarless-models"><span class="toc-text">Sidecar and sidecarless models</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#What-the-proxies-do"><span class="toc-text">What the proxies do</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

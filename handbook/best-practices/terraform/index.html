@@ -1,0 +1,210 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terraform Best Practices | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for Terraform you can change safely, covering remote state, environment separation, version pinning, module design, reviewed plans in CI, secrets, refactoring and drift detection.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Terraform Best Practices">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/terraform/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for Terraform you can change safely, covering remote state, environment separation, version pinning, module design, reviewed plans in CI, secrets, refactoring and drift detection.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.407Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Terraform Best Practices</h1>
+    
+    <div class="meta">Infrastructure &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>Terraform turns infrastructure into code you can review and repeat. That only pays off if every change is predictable: you know which state it touches, what the plan will do and who approved it. Most Terraform incidents aren’t Terraform bugs. They come from a local state file, a shared state for every environment, an unpinned provider upgrade or an <code>apply</code> run from someone’s laptop. This guide covers how to structure, version, review and refactor Terraform code safely.</p>
+<p>Our example is a survey platform on AWS with development, staging and production environments. Each environment has a VPC, an ECS service for the API, an RDS PostgreSQL database and an S3 bucket for uploaded files. Four engineers change the infrastructure every week.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Store state remotely, locked and protected</td>
+<td>Remote backend with locking, versioning, encryption and tight access.</td>
+<td>Local or shared-without-locks state gets lost or corrupted.</td>
+</tr>
+<tr>
+<td>2. Separate environments and blast radius</td>
+<td>One state per environment and component.</td>
+<td>A mistake in dev shouldn’t be able to touch production.</td>
+</tr>
+<tr>
+<td>3. Pin versions</td>
+<td>Terraform, providers and modules; commit the lock file.</td>
+<td>Upgrades should be deliberate, reviewed changes.</td>
+</tr>
+<tr>
+<td>4. Write small modules with clear contracts</td>
+<td>Typed, validated inputs; minimal outputs.</td>
+<td>Huge or leaky modules are hard to change.</td>
+</tr>
+<tr>
+<td>5. Apply only reviewed plans from CI</td>
+<td>Saved plan, reviewed, applied by the pipeline.</td>
+<td>What you approve should be exactly what runs.</td>
+</tr>
+<tr>
+<td>6. Keep secrets out of code and state</td>
+<td>Generate or fetch at runtime; ephemeral and write-only values.</td>
+<td>State files are read by many people and tools.</td>
+</tr>
+<tr>
+<td>7. Refactor in code, protect what matters</td>
+<td><code>moved</code>, <code>import</code> and <code>removed</code> blocks; <code>prevent_destroy</code>.</td>
+<td>Renames otherwise destroy and recreate resources.</td>
+</tr>
+<tr>
+<td>8. Check, test and watch for drift</td>
+<td>fmt, validate, lint, policy checks, tests, scheduled drift plans.</td>
+<td>Problems are cheapest before <code>apply</code>.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Store-State-Remotely-Locked-and-Protected"><a href="#1-Store-State-Remotely-Locked-and-Protected" class="headerlink" title="1. Store State Remotely, Locked and Protected"></a>1. Store State Remotely, Locked and Protected</h2><p>State maps every resource in your code to a real object. Lose it and Terraform forgets what it manages; corrupt it and the next plan may try to recreate production.</p>
+<p>✅ <strong>Good:</strong> a remote backend with locking, versioning and encryption, and access limited to the CI role and a few administrators:</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">terraform &#123;</span><br><span class="line">  backend &quot;s3&quot; &#123;</span><br><span class="line">    bucket       = &quot;survey-terraform-state&quot;</span><br><span class="line">    key          = &quot;prod/network/terraform.tfstate&quot;</span><br><span class="line">    region       = &quot;eu-west-1&quot;</span><br><span class="line">    encrypt      = true</span><br><span class="line">    use_lockfile = true</span><br><span class="line">  &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Enable versioning on the bucket so you can recover an earlier state. The S3 backend’s native lock file replaces the older DynamoDB locking, which is deprecated.</p>
+<p>❌ <strong>Bad:</strong> <code>terraform.tfstate</code> committed to Git, or a shared bucket without locking, where two engineers applying at the same time leave the state inconsistent.</p>
+<h2 id="2-Separate-Environments-and-Blast-Radius"><a href="#2-Separate-Environments-and-Blast-Radius" class="headerlink" title="2. Separate Environments and Blast Radius"></a>2. Separate Environments and Blast Radius</h2><p>The amount of infrastructure one state file controls is the most that one bad <code>apply</code> can damage.</p>
+<p>✅ <strong>Good:</strong> one directory and state per environment and per component, sharing modules:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">modules/</span><br><span class="line">  network/  service/  database/</span><br><span class="line">envs/</span><br><span class="line">  dev/      network/  service/  database/</span><br><span class="line">  staging/  network/  service/  database/</span><br><span class="line">  prod/     network/  service/  database/</span><br></pre></td></tr></table></figure>
+
+<p>Production uses a different AWS account and a different CI role from development. Changing the API service can’t touch the database’s state.</p>
+<p>❌ <strong>Bad:</strong> one root module and one state file for all three environments, or CLI workspaces with a <code>count = terraform.workspace == &quot;prod&quot; ? 1 : 0</code> sprinkled through the code. Workspaces share the backend and credentials, so selecting the wrong one is easy.</p>
+<p>Split along lines that change at different rates and have different owners. Network rarely changes; the service changes every day.</p>
+<h2 id="3-Pin-Versions"><a href="#3-Pin-Versions" class="headerlink" title="3. Pin Versions"></a>3. Pin Versions</h2><p>Provider releases add features and occasionally change behaviour. You want upgrades to happen when you choose, in a reviewed pull request.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">terraform &#123;</span><br><span class="line">  required_version = &quot;~&gt; 1.10&quot;</span><br><span class="line">  required_providers &#123;</span><br><span class="line">    aws = &#123;</span><br><span class="line">      source  = &quot;hashicorp/aws&quot;</span><br><span class="line">      version = &quot;~&gt; 6.0&quot;</span><br><span class="line">    &#125;</span><br><span class="line">  &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Commit <code>.terraform.lock.hcl</code>, pin registry modules to a version and Git modules to a tag, and let a tool such as Renovate propose upgrades one at a time.</p>
+<p>❌ <strong>Bad:</strong> no version constraints and an ignored lock file, so CI downloads a new major provider version on Monday morning and the plan suddenly wants to replace 40 resources.</p>
+<h2 id="4-Write-Small-Modules-With-Clear-Contracts"><a href="#4-Write-Small-Modules-With-Clear-Contracts" class="headerlink" title="4. Write Small Modules With Clear Contracts"></a>4. Write Small Modules With Clear Contracts</h2><p>A module is an API for infrastructure. Its inputs and outputs should be as deliberate as a function signature.</p>
+<p>✅ <strong>Good:</strong> a <code>database</code> module with typed, documented and validated inputs, sensible secure defaults and only the outputs callers need:</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">variable &quot;instance_class&quot; &#123;</span><br><span class="line">  type        = string</span><br><span class="line">  description = &quot;RDS instance class, for example db.t4g.medium.&quot;</span><br><span class="line">  validation &#123;</span><br><span class="line">    condition     = can(regex(&quot;^db\\.&quot;, var.instance_class))</span><br><span class="line">    error_message = &quot;instance_class must be an RDS class such as db.t4g.medium.&quot;</span><br><span class="line">  &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> a “platform” module with 120 variables that creates everything, or a thin wrapper that only passes every argument through to one resource.</p>
+<p>Prefer composition: the environment root module wires <code>network</code>, <code>database</code> and <code>service</code> together, passing outputs from one as inputs to the next. Follow HashiCorp’s <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/style">style guide</a> for naming and file layout.</p>
+<h2 id="5-Apply-Only-Reviewed-Plans-From-CI"><a href="#5-Apply-Only-Reviewed-Plans-From-CI" class="headerlink" title="5. Apply Only Reviewed Plans From CI"></a>5. Apply Only Reviewed Plans From CI</h2><p>The plan is what reviewers approve. Applying anything other than that exact plan defeats the review.</p>
+<p>✅ <strong>Good:</strong> on every pull request, CI runs <code>terraform plan -out=tfplan</code> and posts the human-readable plan as a comment. After approval and merge, the pipeline applies that saved plan with <code>terraform apply tfplan</code>, using a role only the pipeline can assume. Terraform refuses to apply a saved plan if the state has changed since it was created.</p>
+<p>❌ <strong>Bad:</strong> an engineer runs <code>terraform apply -auto-approve</code> from a laptop with administrator credentials, “just this once” to fix staging.</p>
+<p>Read plans for <code>-/+</code> (replacement) and <code>-</code> (destroy) above all. A replaced database is a new, empty database. The <a href="/handbook/cheat-sheets/terraform/">Terraform cheat sheet</a> explains every plan symbol.</p>
+<h2 id="6-Keep-Secrets-Out-of-Code-and-State"><a href="#6-Keep-Secrets-Out-of-Code-and-State" class="headerlink" title="6. Keep Secrets Out of Code and State"></a>6. Keep Secrets Out of Code and State</h2><p>Anything Terraform reads or writes can end up in the state file, in plain text, even if you mark it <code>sensitive</code>.</p>
+<p>✅ <strong>Good:</strong> let AWS manage the database master password with <code>manage_master_user_password = true</code>, so it’s stored in Secrets Manager and never in Terraform. Where Terraform must pass a secret, use ephemeral values and write-only arguments on Terraform versions and providers that support them, so the value isn’t persisted. Mark outputs <code>sensitive = true</code> to keep them out of logs.</p>
+<p>❌ <strong>Bad:</strong> <code>password = &quot;Survey2026!&quot;</code> in <code>main.tf</code>, or a <code>random_password</code> resource whose result is stored in state that 30 people can read.</p>
+<p>Treat state as sensitive regardless: restrict access to the bucket and audit who reads it.</p>
+<h2 id="7-Refactor-in-Code-and-Protect-What-Matters"><a href="#7-Refactor-in-Code-and-Protect-What-Matters" class="headerlink" title="7. Refactor in Code and Protect What Matters"></a>7. Refactor in Code and Protect What Matters</h2><p>Renaming a resource or moving it into a module changes its address. Without telling Terraform, the plan destroys the old object and creates a new one.</p>
+<p>✅ <strong>Good:</strong> record refactors in code, where they’re reviewed in the plan:</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">moved &#123;</span><br><span class="line">  from = aws_s3_bucket.uploads</span><br><span class="line">  to   = module.storage.aws_s3_bucket.uploads</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>Use <code>import</code> blocks to adopt existing resources and <code>removed</code> blocks to stop managing one without destroying it. Add <code>lifecycle &#123; prevent_destroy = true &#125;</code> to the production database and state bucket, and enable deletion protection on the database itself.</p>
+<p>❌ <strong>Bad:</strong> renaming <code>aws_db_instance.main</code> to <code>aws_db_instance.primary</code>, approving a plan with “1 to add, 1 to destroy” without reading it, and losing the production database.</p>
+<p>Prefer these blocks to <code>terraform state mv</code> and <code>state rm</code>, which change state immediately with no review.</p>
+<h2 id="8-Check-Test-and-Watch-for-Drift"><a href="#8-Check-Test-and-Watch-for-Drift" class="headerlink" title="8. Check, Test and Watch for Drift"></a>8. Check, Test and Watch for Drift</h2><p>Cheap checks catch most mistakes before a plan reaches a reviewer.</p>
+<p>✅ <strong>Good:</strong> CI runs <code>terraform fmt -check</code>, <code>terraform validate</code>, a linter such as TFLint and a policy scanner such as Checkov or Trivy (for example, “S3 buckets must block public access”). Modules have <code>terraform test</code> cases. A scheduled job runs <code>terraform plan -detailed-exitcode</code> against each environment and alerts on exit code 2, which means the real infrastructure has drifted from the code.</p>
+<p>❌ <strong>Bad:</strong> discovering three months later that someone opened port 5432 to the internet in the console, because nothing compares production with the code.</p>
+<p>When drift is found, decide deliberately: bring the change into code, or let the next apply revert it.</p>
+<p>Try it before your next refactor: rename one resource in a test environment without a <code>moved</code> block and read the plan. Then add the block and compare. See <a href="/handbook/comparisons/terraform-vs-aws-cdk/">Terraform vs AWS CDK</a> and <a href="/handbook/snippets/terraform-examples/">Terraform Examples</a> for related material.</p>
+<p><a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/style">Terraform style guide</a> · <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/backend/s3">S3 backend</a> · <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Refactoring with moved blocks</a> · <a target="_blank" rel="noopener" href="https://developer.hashicorp.com/terraform/language/state">Terraform state</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Store state in a remote backend with locking, versioning, encryption and restricted access.</li>
+<li>Give each environment and component its own state, account and CI role.</li>
+<li>Pin Terraform, provider and module versions and commit the lock file.</li>
+<li>Design modules with typed, validated inputs and minimal outputs.</li>
+<li>Plan in CI, review the saved plan and let only the pipeline apply it.</li>
+<li>Keep secrets out of code and state, using managed or ephemeral values.</li>
+<li>Use <code>moved</code>, <code>import</code> and <code>removed</code> blocks and protect critical resources.</li>
+<li>Run fmt, validate, lint, policy checks and tests, and schedule drift detection.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Store-State-Remotely-Locked-and-Protected"><span class="toc-text">1. Store State Remotely, Locked and Protected</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Separate-Environments-and-Blast-Radius"><span class="toc-text">2. Separate Environments and Blast Radius</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Pin-Versions"><span class="toc-text">3. Pin Versions</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Write-Small-Modules-With-Clear-Contracts"><span class="toc-text">4. Write Small Modules With Clear Contracts</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Apply-Only-Reviewed-Plans-From-CI"><span class="toc-text">5. Apply Only Reviewed Plans From CI</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Keep-Secrets-Out-of-Code-and-State"><span class="toc-text">6. Keep Secrets Out of Code and State</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Refactor-in-Code-and-Protect-What-Matters"><span class="toc-text">7. Refactor in Code and Protect What Matters</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Check-Test-and-Watch-for-Drift"><span class="toc-text">8. Check, Test and Watch for Drift</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

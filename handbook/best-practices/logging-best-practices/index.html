@@ -12,8 +12,8 @@
 <meta property="og:site_name" content="Andrewsy&#39;s Space">
 <meta property="og:description" content="Eight practices for logs you can query during an incident, covering structured wide events, naming, severity, trace correlation, sensitive data, sampling and retention.">
 <meta property="og:locale" content="en_US">
-<meta property="article:published_time" content="2026-12-25T04:38:46.128Z">
-<meta property="article:modified_time" content="2025-12-06T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
   <link rel="icon" href="/fish.svg">
@@ -68,7 +68,7 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
     <h1>Logging Best Practices</h1>
     
-    <div class="meta">Observability &middot; Updated Dec 6, 2025</div>
+    <div class="meta">Observability &middot; Updated Dec 25, 2026</div>
     
     <div class="prose best-practices">
       <p>Logs are the record you search when something has already gone wrong. Their value depends on whether you can answer a specific question quickly: which requests failed, for whom, on which release and why. This guide covers how to structure log events, what context to include, how to choose levels, how to connect logs to traces, what to keep out and how to manage volume.</p>
@@ -76,7 +76,56 @@
 
       
       
-      <h2 id="1-Log-Structured-Events-Not-Sentences"><a href="#1-Log-Structured-Events-Not-Sentences" class="headerlink" title="1. Log Structured Events, Not Sentences"></a>1. Log Structured Events, Not Sentences</h2><p>Free-text messages are easy to write and hard to query. A JSON object with named fields can be filtered, grouped and counted without fragile regular expressions.</p>
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Log structured events</td>
+<td>JSON with named fields, not sentences.</td>
+<td>Fields can be filtered, grouped and counted.</td>
+</tr>
+<tr>
+<td>2. One wide event per request</td>
+<td>Build it up and write it once, even on failure.</td>
+<td>No reassembling a request from fragments.</td>
+</tr>
+<tr>
+<td>3. Consistent names, types and units</td>
+<td>One shared schema; units in field names.</td>
+<td>Queries only work if every service agrees.</td>
+</tr>
+<tr>
+<td>4. Choose severity deliberately</td>
+<td><code>ERROR</code> only when someone may need to act.</td>
+<td>Levels drive alerts and sampling.</td>
+</tr>
+<tr>
+<td>5. Correlate with request and trace IDs</td>
+<td>Propagate <code>traceparent</code>; log <code>trace_id</code>.</td>
+<td>Lets you follow a request across services.</td>
+</tr>
+<tr>
+<td>6. Keep secrets and personal data out</td>
+<td>Allowlist fields; log IDs, not details.</td>
+<td>Logs are copied widely and kept for a long time.</td>
+</tr>
+<tr>
+<td>7. Calculate rates from metrics</td>
+<td>Unsampled counters for rates; logs for detail.</td>
+<td>Sampled logs distort rates.</td>
+</tr>
+<tr>
+<td>8. Control volume, retention and access</td>
+<td>Retention per destination, sampling, access limits.</td>
+<td>Logs cost money and become a liability.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Log-Structured-Events-Not-Sentences"><a href="#1-Log-Structured-Events-Not-Sentences" class="headerlink" title="1. Log Structured Events, Not Sentences"></a>1. Log Structured Events, Not Sentences</h2><p>Free-text messages are easy to write and hard to query. A JSON object with named fields can be filtered, grouped and counted without fragile regular expressions.</p>
 <p>✅ <strong>Good</strong></p>
 <figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span><span class="attr">&quot;event&quot;</span><span class="punctuation">:</span> <span class="string">&quot;ride.requested&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;request_id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;req-5d2&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;outcome&quot;</span><span class="punctuation">:</span> <span class="string">&quot;failed&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;error_type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;maps_timeout&quot;</span><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
 
@@ -141,7 +190,7 @@
 <h2 id="8-Control-Volume-Retention-and-Access"><a href="#8-Control-Volume-Retention-and-Access" class="headerlink" title="8. Control Volume, Retention and Access"></a>8. Control Volume, Retention and Access</h2><p>Logging costs money to ship, index and store, and old logs are a liability if they contain sensitive data. Decide up front how much you keep and for how long.</p>
 <p>✅ <strong>Good:</strong> a retention period per log group, sampling of successful <code>DEBUG</code> and <code>INFO</code> events where you have metrics for the rates, alerts on unusual volume and read access limited to the teams who need it.</p>
 <p>❌ <strong>Bad:</strong> <code>DEBUG</code> enabled in production for months, with logs that never expire.</p>
-<p>Before the next rollout, try the investigation above in a test environment. Can you go from a failed request to its trace and its release in two queries?</p>
+<p>Before the next rollout, try the investigation above in a test environment. Can you go from a failed request to its trace and its release in two queries? The observability section of the <a href="/handbook/cheat-sheets/system-design/">System Design cheat sheet</a> shows where logs fit next to metrics and traces.</p>
 <p><a target="_blank" rel="noopener" href="https://opentelemetry.io/docs/specs/otel/logs/data-model/">OpenTelemetry logs data model</a> · <a target="_blank" rel="noopener" href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a> · <a target="_blank" rel="noopener" href="https://stripe.com/blog/canonical-log-lines">Stripe canonical log lines</a> · <a target="_blank" rel="noopener" href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">OWASP Logging Cheat Sheet</a></p>
 <h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
 <li>Write logs as structured JSON events with named fields.</li>
@@ -156,7 +205,7 @@
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Log-Structured-Events-Not-Sentences"><span class="toc-text">1. Log Structured Events, Not Sentences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Emit-One-Wide-Event-per-Request"><span class="toc-text">2. Emit One Wide Event per Request</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Use-Consistent-Field-Names-Types-and-Units"><span class="toc-text">3. Use Consistent Field Names, Types and Units</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Choose-Severity-Levels-Deliberately"><span class="toc-text">4. Choose Severity Levels Deliberately</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Correlate-Logs-With-Request-and-Trace-IDs"><span class="toc-text">5. Correlate Logs With Request and Trace IDs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Keep-Secrets-and-Personal-Data-Out-of-Logs"><span class="toc-text">6. Keep Secrets and Personal Data Out of Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Calculate-Rates-From-Metrics-Not-Sampled-Logs"><span class="toc-text">7. Calculate Rates From Metrics, Not Sampled Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Control-Volume-Retention-and-Access"><span class="toc-text">8. Control Volume, Retention and Access</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Log-Structured-Events-Not-Sentences"><span class="toc-text">1. Log Structured Events, Not Sentences</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Emit-One-Wide-Event-per-Request"><span class="toc-text">2. Emit One Wide Event per Request</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Use-Consistent-Field-Names-Types-and-Units"><span class="toc-text">3. Use Consistent Field Names, Types and Units</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Choose-Severity-Levels-Deliberately"><span class="toc-text">4. Choose Severity Levels Deliberately</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Correlate-Logs-With-Request-and-Trace-IDs"><span class="toc-text">5. Correlate Logs With Request and Trace IDs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Keep-Secrets-and-Personal-Data-Out-of-Logs"><span class="toc-text">6. Keep Secrets and Personal Data Out of Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Calculate-Rates-From-Metrics-Not-Sampled-Logs"><span class="toc-text">7. Calculate Rates From Metrics, Not Sampled Logs</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Control-Volume-Retention-and-Access"><span class="toc-text">8. Control Volume, Retention and Access</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

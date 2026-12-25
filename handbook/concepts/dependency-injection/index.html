@@ -13,8 +13,8 @@
 <meta property="og:description" content="Learn what dependency injection is, how constructor injection and a composition root work, and how to test a clinic reminder service without sending real email.">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/dependency-injection-composition-root.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2026-01-24T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/dependency-injection-composition-root.svg">
@@ -70,11 +70,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>Dependency Injection</h1>
     
-    <div class="meta">Programming &middot; Updated Jan 24, 2026</div>
+    <div class="meta">Programming &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>Let’s say you’re working on a clinic’s reminder service. Every morning it emails patients who have an appointment tomorrow. You’d like a unit test that checks one thing: only tomorrow’s patients get a reminder.</p>
 <p>So why does the test need an SMTP server, and why does it pass on Monday and fail on Friday? Both problems have the same cause, and dependency injection is the usual fix. Let’s take a look at what it is and how it works in plain Java and in Spring.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>Dependency injection moves the choice of <em>which</em> implementation a class uses out of the class and into a composition root.</li>
+<li>Prefer constructor injection: it makes dependencies visible and lets tests pass in fakes without a framework.</li>
+<li>Inject anything that talks to the outside world or varies by environment, including clocks and random number generators.</li>
+<li>A framework like Spring is optional; it automates wiring you could write by hand in <code>main</code>.</li>
+<li>Avoid field injection, service locators and interfaces for plain values; a long constructor signals a class that does too much.</li>
+</ul>
 <h2 id="What-Is-Dependency-Injection"><a href="#What-Is-Dependency-Injection" class="headerlink" title="What Is Dependency Injection?"></a>What Is Dependency Injection?</h2><p>Dependency injection (DI) means an object receives the collaborators it needs from the outside instead of creating or looking them up itself. The collaborator is the <em>dependency</em>; passing it in, usually through the constructor, is the <em>injection</em>.</p>
 <p>Martin Fowler named the pattern in his 2004 article <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/injection.html">Inversion of Control Containers and the Dependency Injection pattern</a>, at a time when containers such as Spring and PicoContainer were popularizing it. The idea is older and simpler than any framework: a class says <em>what</em> it needs, and someone else decides <em>which</em> implementation it gets.</p>
 <p>The problem it solves is hidden, hard-wired dependencies. A class that calls <code>new SmtpClient()</code> or <code>LocalDate.now()</code> internally can’t be tested or reconfigured without changing its code.</p>
@@ -124,13 +131,13 @@
 <li><strong>Long constructors</strong> are a design signal. If a class needs eight collaborators, it probably does too much.</li>
 <li><strong>Interfaces for everything</strong> aren’t required. Introduce one when you have a second implementation or a test double that needs it.</li>
 </ul>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Dependency injection moves the decision about <em>which</em> implementation to use out of the class and into a composition root. Constructor injection makes those dependencies visible, and a framework like Spring is optional: it automates the wiring you could write by hand in <code>main</code>.</p>
-<p>Next time a unit test needs a network connection or depends on today’s date, look for a <code>new</code> or a <code>now()</code> inside the class and turn it into a constructor parameter.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Next time a unit test needs a network connection or depends on today’s date, look for a <code>new</code> or a <code>now()</code> inside the class and turn it into a constructor parameter.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/domain-driven-design/">Domain-Driven Design</a> · <a href="/handbook/concepts/java-memory-model/">Java Memory Model</a> · <a href="/handbook/cheat-sheets/design-patterns/">Design Patterns</a> · <a href="/handbook/best-practices/testing-strategy/">Testing Strategy</a> · <a href="/handbook/best-practices/code-review-checklist/">Code Review Checklist</a></p>
 <p><a target="_blank" rel="noopener" href="https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html">Spring Framework: Dependency injection</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Dependency-Injection"><span class="toc-text">What Is Dependency Injection?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Dependency-Injection"><span class="toc-text">What Is Dependency Injection?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>

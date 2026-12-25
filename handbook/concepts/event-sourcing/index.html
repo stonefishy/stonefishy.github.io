@@ -1,0 +1,211 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event Sourcing | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Learn how event sourcing stores every change as an immutable event, rebuilds state by replay, and uses snapshots, projections and event versioning in practice.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Event Sourcing">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/concepts/event-sourcing/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Learn how event sourcing stores every change as an immutable event, rebuilds state by replay, and uses snapshots, projections and event versioning in practice.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.413Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
+    <h1>Event Sourcing</h1>
+    
+    <div class="meta">Architecture &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose concepts">
+      <p>A warehouse system says SKU 7731 has 103 units on the shelf. An auditor asks a simple follow-up: how did it get to 103? If your database holds a single <code>quantity</code> column that each update overwrote, the honest answer is “we don’t know”. The history was thrown away one <code>UPDATE</code> at a time.</p>
+<p>Event sourcing keeps that history as the primary data. In this entry we’ll see what it is, how it works and where it fits, using stock movements in a warehouse as the running example.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li>In event sourcing, the <strong>events are the source of truth</strong>. Current state is derived from them, not stored as the master copy.</li>
+<li>Events go into an <strong>append-only</strong> store, one ordered stream per entity, and are never updated or deleted.</li>
+<li>You rebuild state by <strong>replaying</strong> a stream; <strong>snapshots</strong> keep that fast for long streams.</li>
+<li><strong>Projections</strong> turn the same events into read models shaped for specific queries, which is why event sourcing pairs naturally with CQRS.</li>
+<li>Old events live forever, so you need a plan for <strong>schema evolution</strong> from day one.</li>
+</ul>
+<h2 id="What-Is-Event-Sourcing"><a href="#What-Is-Event-Sourcing" class="headerlink" title="What Is Event Sourcing?"></a>What Is Event Sourcing?</h2><p>Event sourcing is a persistence pattern where every change to an entity is recorded as an immutable event, such as <code>ItemsReceived</code> or <code>ItemsShipped</code>, and the entity’s state is computed by applying those events in order. Martin Fowler <a target="_blank" rel="noopener" href="https://martinfowler.com/eaaDev/EventSourcing.html">described the pattern</a> in 2005, and Greg Young popularized it alongside CQRS in the late 2000s.</p>
+<p>The idea is much older than software. An accountant’s ledger never erases an entry; a correction is a new entry. The balance is just the sum of the ledger.</p>
+<p>The problem it solves is lost intent and history. A row that says <code>quantity = 103</code> tells you the <em>what</em>. A stream of events tells you the <em>what</em>, the <em>why</em> and the <em>when</em>, and lets you answer questions you didn’t think of when you designed the schema.</p>
+<h2 id="Why-Do-We-Need-It"><a href="#Why-Do-We-Need-It" class="headerlink" title="Why Do We Need It?"></a>Why Do We Need It?</h2><p>For our warehouse, the history matters for several reasons:</p>
+<ul>
+<li><strong>Audit.</strong> Every unit received, shipped or corrected by a cycle count is recorded with its reason.</li>
+<li><strong>Debugging.</strong> You can replay a stream up to any point and see exactly what state the system was in.</li>
+<li><strong>New questions.</strong> “How many units did we ship last quarter?” can be answered from existing events, even if nobody built that report before.</li>
+<li><strong>Integration.</strong> Other services can subscribe to the same events, which fits <a href="/handbook/best-practices/event-driven-design/">event-driven designs</a>.</li>
+</ul>
+<p>The cost is that reading current state is no longer a single row lookup, and the stored data is harder to change. The rest of this entry is mostly about managing that cost.</p>
+<h2 id="How-It-Works"><a href="#How-It-Works" class="headerlink" title="How It Works"></a>How It Works</h2>
+      <svg class="concept-art" viewBox="0 0 320 150" role="img" aria-label="Warehouse stock events are appended to a log, and both the current stock level and a shipping report are rebuilt by replaying them.">
+  
+    <rect x="10" y="58" width="80" height="34" rx="7"/><text x="50" y="80">Ship 10</text>
+    <rect x="118" y="58" width="18" height="34" rx="3"/><rect x="138" y="58" width="18" height="34" rx="3"/>
+    <rect x="158" y="58" width="18" height="34" rx="3"/><rect x="178" y="58" width="18" height="34" rx="3"/>
+    <text x="157" y="46">append-only</text><text x="157" y="114">events</text>
+    <path d="M90 75h22l-6-5m6 5-6 5"/>
+    <rect x="220" y="14" width="94" height="34" rx="7"/><text x="267" y="36">Stock 103</text>
+    <rect x="220" y="102" width="94" height="34" rx="7"/><text x="267" y="124">Shipped 55</text>
+    <path d="M196 66c12 0 12-35 24-35l-6-5m6 5-6 5M196 84c12 0 12 35 24 35l-6-5m6 5-6 5"/>
+    <text x="267" y="80">replay</text>
+  
+</svg>
+
+      
+      <p>The diagram above shows the flow: commands produce events, events are appended to the store, and state is rebuilt by replaying them into the current stock level or into other read models.</p>
+<h3 id="Commands-events-and-streams"><a href="#Commands-events-and-streams" class="headerlink" title="Commands, events and streams"></a>Commands, events and streams</h3><p>A <strong>command</strong> is a request that might be rejected, such as “ship 10 units”. The domain logic loads current state, checks the rules (you can’t ship stock you don’t have) and, if the command is valid, emits one or more <strong>events</strong> in the past tense. Each entity, here each SKU in a warehouse, has its own <strong>stream</strong> with versions 1, 2, 3 and so on.</p>
+<h3 id="The-append-only-event-store"><a href="#The-append-only-event-store" class="headerlink" title="The append-only event store"></a>The append-only event store</h3><p>The event store has two essential operations: append events to a stream and read a stream in order. Appends use <strong>optimistic concurrency</strong>: the writer says “I expect this stream to be at version 4”. If another writer got there first, the append fails, and the command is retried against fresh state. That’s how two pickers can’t both ship the last 10 units.</p>
+<p>You can use a purpose-built store such as EventStoreDB, or a table in a relational database with a unique key on <code>(stream_id, version)</code>. Kafka is often used to <em>distribute</em> events, but it lacks per-entity optimistic concurrency, so it’s a weak fit as the event store itself.</p>
+<h3 id="Replay-and-snapshots"><a href="#Replay-and-snapshots" class="headerlink" title="Replay and snapshots"></a>Replay and snapshots</h3><p>To get current state, start from an empty state and fold every event into it. For a stream with thousands of events, that gets slow, so you periodically save a <strong>snapshot</strong>: the state plus the version it reflects. Loading then means “read the snapshot, then replay only newer events”. Snapshots are a cache. You can delete them and rebuild from events at any time.</p>
+<h3 id="Projections-and-read-models"><a href="#Projections-and-read-models" class="headerlink" title="Projections and read models"></a>Projections and read models</h3><p>A <strong>projection</strong> subscribes to events and maintains a <strong>read model</strong> for a specific query, such as a table of shipments per month. Because the write side (events) and the read side (projections) are separate, this is <a href="/handbook/concepts/cqrs/">CQRS</a> by construction. Read models are usually updated asynchronously, so they are eventually consistent with the event store.</p>
+<h3 id="Schema-evolution"><a href="#Schema-evolution" class="headerlink" title="Schema evolution"></a>Schema evolution</h3><p>Events are immutable, but your understanding of the domain isn’t. Common techniques:</p>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>How it works</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tolerant reader</td>
+<td>Add optional fields; old consumers ignore unknown ones.</td>
+</tr>
+<tr>
+<td>Upcasting</td>
+<td>Convert old event versions to the new shape when reading.</td>
+</tr>
+<tr>
+<td>New event type</td>
+<td>Introduce <code>ItemsShippedV2</code> and handle both.</td>
+</tr>
+<tr>
+<td>Copy-and-transform</td>
+<td>Rewrite a stream into a new store; a last resort.</td>
+</tr>
+</tbody></table>
+<h2 id="Example"><a href="#Example" class="headerlink" title="Example"></a>Example</h2><p>This runnable Python example models stock for one SKU. It covers optimistic concurrency, replay, a snapshot, upcasting an old event schema and a projection. Save it as <code>stock_events.py</code> and run <code>python stock_events.py</code> with Python 3.8 or later:</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">from</span> dataclasses <span class="keyword">import</span> dataclass</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="meta">@dataclass(<span class="params">frozen=<span class="literal">True</span></span>)</span></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">Event</span>:</span><br><span class="line">    stream: <span class="built_in">str</span>      <span class="comment"># one stream per SKU in one warehouse</span></span><br><span class="line">    version: <span class="built_in">int</span>     <span class="comment"># position in the stream, starting at 1</span></span><br><span class="line">    <span class="built_in">type</span>: <span class="built_in">str</span></span><br><span class="line">    data: <span class="built_in">dict</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">class</span> <span class="title class_">EventStore</span>:</span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">__init__</span>(<span class="params">self</span>):</span><br><span class="line">        self.events = []                 <span class="comment"># append-only; never updated or deleted</span></span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">append</span>(<span class="params">self, stream, expected_version, <span class="built_in">type</span>, data</span>):</span><br><span class="line">        current = <span class="built_in">len</span>(self.read(stream))</span><br><span class="line">        <span class="keyword">if</span> current != expected_version:  <span class="comment"># optimistic concurrency check</span></span><br><span class="line">            <span class="keyword">raise</span> RuntimeError(<span class="string">f&quot;conflict: <span class="subst">&#123;stream&#125;</span> is at v<span class="subst">&#123;current&#125;</span>&quot;</span>)</span><br><span class="line">        event = Event(stream, current + <span class="number">1</span>, <span class="built_in">type</span>, data)</span><br><span class="line">        self.events.append(event)</span><br><span class="line">        <span class="keyword">return</span> event</span><br><span class="line"></span><br><span class="line">    <span class="keyword">def</span> <span class="title function_">read</span>(<span class="params">self, stream, after=<span class="number">0</span></span>):</span><br><span class="line">        <span class="keyword">return</span> [e <span class="keyword">for</span> e <span class="keyword">in</span> self.events <span class="keyword">if</span> e.stream == stream <span class="keyword">and</span> e.version &gt; after]</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">upcast</span>(<span class="params">event</span>):</span><br><span class="line">    <span class="comment"># Schema evolution: v1 &quot;ItemsShipped&quot; had &quot;count&quot;; v2 renamed it &quot;qty&quot;</span></span><br><span class="line">    <span class="keyword">if</span> event.<span class="built_in">type</span> == <span class="string">&quot;ItemsShipped&quot;</span> <span class="keyword">and</span> <span class="string">&quot;count&quot;</span> <span class="keyword">in</span> event.data:</span><br><span class="line">        <span class="keyword">return</span> Event(event.stream, event.version, event.<span class="built_in">type</span>, &#123;<span class="string">&quot;qty&quot;</span>: event.data[<span class="string">&quot;count&quot;</span>]&#125;)</span><br><span class="line">    <span class="keyword">return</span> event</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">apply</span>(<span class="params">stock, event</span>):</span><br><span class="line">    event = upcast(event)</span><br><span class="line">    <span class="keyword">if</span> event.<span class="built_in">type</span> == <span class="string">&quot;ItemsReceived&quot;</span>:</span><br><span class="line">        <span class="keyword">return</span> stock + event.data[<span class="string">&quot;qty&quot;</span>]</span><br><span class="line">    <span class="keyword">if</span> event.<span class="built_in">type</span> == <span class="string">&quot;ItemsShipped&quot;</span>:</span><br><span class="line">        <span class="keyword">return</span> stock - event.data[<span class="string">&quot;qty&quot;</span>]</span><br><span class="line">    <span class="keyword">if</span> event.<span class="built_in">type</span> == <span class="string">&quot;StockCounted&quot;</span>:       <span class="comment"># a cycle count corrects the balance</span></span><br><span class="line">        <span class="keyword">return</span> event.data[<span class="string">&quot;qty&quot;</span>]</span><br><span class="line">    <span class="keyword">return</span> stock</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="keyword">def</span> <span class="title function_">current_stock</span>(<span class="params">store, stream, snapshot=(<span class="params"><span class="number">0</span>, <span class="number">0</span></span>)</span>):</span><br><span class="line">    stock, version = snapshot</span><br><span class="line">    <span class="keyword">for</span> event <span class="keyword">in</span> store.read(stream, after=version):</span><br><span class="line">        stock = apply(stock, event)</span><br><span class="line">    <span class="keyword">return</span> stock</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">store = EventStore()</span><br><span class="line">sku = <span class="string">&quot;WH1-SKU-7731&quot;</span></span><br><span class="line">store.append(sku, <span class="number">0</span>, <span class="string">&quot;ItemsReceived&quot;</span>, &#123;<span class="string">&quot;qty&quot;</span>: <span class="number">120</span>&#125;)</span><br><span class="line">store.append(sku, <span class="number">1</span>, <span class="string">&quot;ItemsShipped&quot;</span>, &#123;<span class="string">&quot;count&quot;</span>: <span class="number">30</span>&#125;)   <span class="comment"># old schema, still readable</span></span><br><span class="line">store.append(sku, <span class="number">2</span>, <span class="string">&quot;ItemsShipped&quot;</span>, &#123;<span class="string">&quot;qty&quot;</span>: <span class="number">25</span>&#125;)</span><br><span class="line">snapshot = (current_stock(store, sku), <span class="number">3</span>)             <span class="comment"># save state at version 3</span></span><br><span class="line">store.append(sku, <span class="number">3</span>, <span class="string">&quot;StockCounted&quot;</span>, &#123;<span class="string">&quot;qty&quot;</span>: <span class="number">63</span>&#125;)</span><br><span class="line">store.append(sku, <span class="number">4</span>, <span class="string">&quot;ItemsReceived&quot;</span>, &#123;<span class="string">&quot;qty&quot;</span>: <span class="number">40</span>&#125;)</span><br><span class="line"></span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Replay from start:&quot;</span>, current_stock(store, sku))</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;From snapshot v3: &quot;</span>, current_stock(store, sku, snapshot))</span><br><span class="line"></span><br><span class="line"><span class="keyword">try</span>:</span><br><span class="line">    store.append(sku, <span class="number">4</span>, <span class="string">&quot;ItemsShipped&quot;</span>, &#123;<span class="string">&quot;qty&quot;</span>: <span class="number">10</span>&#125;)  <span class="comment"># stale writer</span></span><br><span class="line"><span class="keyword">except</span> RuntimeError <span class="keyword">as</span> error:</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">&quot;Rejected:&quot;</span>, error)</span><br><span class="line"></span><br><span class="line"><span class="comment"># A projection: a read model built from the same events for another question</span></span><br><span class="line">shipped = <span class="built_in">sum</span>(upcast(e).data[<span class="string">&quot;qty&quot;</span>] <span class="keyword">for</span> e <span class="keyword">in</span> store.events <span class="keyword">if</span> e.<span class="built_in">type</span> == <span class="string">&quot;ItemsShipped&quot;</span>)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;Total shipped:&quot;</span>, shipped)</span><br><span class="line"><span class="built_in">print</span>(<span class="string">&quot;History:&quot;</span>, [<span class="string">f&quot;v<span class="subst">&#123;e.version&#125;</span> <span class="subst">&#123;e.<span class="built_in">type</span>&#125;</span>&quot;</span> <span class="keyword">for</span> e <span class="keyword">in</span> store.read(sku)])</span><br></pre></td></tr></table></figure>
+
+<p>Output:</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">Replay from start: 103</span><br><span class="line">From snapshot v3:  103</span><br><span class="line">Rejected: conflict: WH1-SKU-7731 is at v5</span><br><span class="line">Total shipped: 55</span><br><span class="line">History: [&#x27;v1 ItemsReceived&#x27;, &#x27;v2 ItemsShipped&#x27;, &#x27;v3 ItemsShipped&#x27;, &#x27;v4 StockCounted&#x27;, &#x27;v5 ItemsReceived&#x27;]</span><br></pre></td></tr></table></figure>
+
+<p>Notice what the history explains: 120 received, 55 shipped, a cycle count that found 63 instead of the expected 65, then 40 more received. A plain <code>quantity</code> column would only have said 103. The snapshot gives the same answer with fewer events replayed, and the stale writer is rejected instead of silently overwriting.</p>
+<h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Event sourcing fits domains where history is valuable in itself: inventory and ledgers, compliance-heavy workflows, and complex domains modeled with <a href="/handbook/concepts/domain-driven-design/">DDD</a> aggregates. It’s a poor fit for simple CRUD data, such as user profile settings, where nobody needs the history and the extra machinery only adds cost.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Leans toward event sourcing if…</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Do we need a full audit trail?</td>
+<td>Yes, and it must be trustworthy.</td>
+</tr>
+<tr>
+<td>Do we ask questions about the past?</td>
+<td>Often, and new ones keep appearing.</td>
+</tr>
+<tr>
+<td>Can readers tolerate eventual consistency?</td>
+<td>Yes, or reads can go to the stream directly.</td>
+</tr>
+<tr>
+<td>Does the team know the pattern?</td>
+<td>Yes, or has time to learn it.</td>
+</tr>
+</tbody></table>
+<p>Pitfalls to watch for:</p>
+<ul>
+<li><strong>Using it everywhere.</strong> Apply it to the parts of the system that benefit, not to every table.</li>
+<li><strong>Events that mirror CRUD.</strong> <code>StockUpdated &#123;qty: 103&#125;</code> loses the intent. Name events after business facts.</li>
+<li><strong>Deleting personal data.</strong> Immutable logs conflict with erasure requests. Keep personal data out of events, or encrypt it per subject and discard the key.</li>
+<li><strong>Non-idempotent projections.</strong> Projections may see an event twice after a restart; track the last processed position.</li>
+<li><strong>Ignoring versioning.</strong> Every event you write today must still be readable years from now.</li>
+</ul>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>Event sourcing stores every change as an immutable event and derives current state by replaying them. Snapshots keep replay fast, projections build query-friendly read models, and versioning keeps old events readable.</p>
+<p>For our warehouse, the payoff is that 103 units on the shelf comes with the full story of how it got there. Use it where that story matters, and keep plain state storage for the rest.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/cqrs/">CQRS</a> · <a href="/handbook/concepts/domain-driven-design/">Domain-Driven Design</a> · <a href="/handbook/best-practices/event-driven-design/">Event-Driven Design</a> · <a href="/handbook/concepts/exactly-once-delivery/">Exactly-Once Delivery</a> · <a href="/handbook/concepts/idempotency/">Idempotency</a></p>
+<p><a target="_blank" rel="noopener" href="https://martinfowler.com/eaaDev/EventSourcing.html">Martin Fowler: Event Sourcing</a> · <a target="_blank" rel="noopener" href="https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing">Microsoft Azure Architecture Center: Event Sourcing pattern</a> · <a target="_blank" rel="noopener" href="https://leanpub.com/esversioning">Greg Young: Versioning in an Event Sourced System</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-Event-Sourcing"><span class="toc-text">What Is Event Sourcing?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Commands-events-and-streams"><span class="toc-text">Commands, events and streams</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-append-only-event-store"><span class="toc-text">The append-only event store</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Replay-and-snapshots"><span class="toc-text">Replay and snapshots</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Projections-and-read-models"><span class="toc-text">Projections and read models</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Schema-evolution"><span class="toc-text">Schema evolution</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

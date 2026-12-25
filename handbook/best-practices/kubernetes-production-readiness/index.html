@@ -1,0 +1,218 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kubernetes Production Readiness | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for running workloads safely on Kubernetes, covering resource requests and limits, probes, replicas and disruption budgets, graceful shutdown, least privilege, configuration, safe roll">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kubernetes Production Readiness">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/kubernetes-production-readiness/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for running workloads safely on Kubernetes, covering resource requests and limits, probes, replicas and disruption budgets, graceful shutdown, least privilege, configuration, safe roll">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-25T06:15:58.406Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 6.3.0"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>Kubernetes Production Readiness</h1>
+    
+    <div class="meta">Containers &middot; Updated Dec 25, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>A Deployment that runs on your laptop’s cluster isn’t necessarily ready for production. Production adds node failures, rolling upgrades, noisy neighbours, autoscaling and attackers. Production readiness is the set of settings that let Kubernetes keep your workload healthy through all of that. This guide covers what to configure for each Deployment before it takes real traffic.</p>
+<p>Our example is the article API for a news website. It serves headlines to the web and mobile apps, and traffic jumps tenfold within minutes when a big story breaks. It runs as a Deployment behind an Ingress on a managed cluster across three availability zones.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Set requests and limits from measurements</td>
+<td>Requests for scheduling; a memory limit; careful CPU limits.</td>
+<td>Without them, Pods are evicted first or starve neighbours.</td>
+</tr>
+<tr>
+<td>2. Configure probes for what they mean</td>
+<td>Readiness for traffic, liveness for deadlocks, startup for slow boots.</td>
+<td>Wrong probes cause restart loops or traffic to broken Pods.</td>
+</tr>
+<tr>
+<td>3. Spread replicas and budget disruptions</td>
+<td>Several replicas across zones plus a PodDisruptionBudget.</td>
+<td>Node drains and zone failures shouldn’t take you down.</td>
+</tr>
+<tr>
+<td>4. Shut down gracefully</td>
+<td>Handle <code>SIGTERM</code>, drain connections, set the grace period.</td>
+<td>Rolling updates otherwise drop in-flight requests.</td>
+</tr>
+<tr>
+<td>5. Run with least privilege</td>
+<td>Non-root, read-only filesystem, no extra capabilities, minimal RBAC.</td>
+<td>Limits what an attacker can do from a compromised Pod.</td>
+</tr>
+<tr>
+<td>6. Keep configuration and secrets out of images</td>
+<td>ConfigMaps, external secrets, immutable image references.</td>
+<td>The same image must run in every environment.</td>
+</tr>
+<tr>
+<td>7. Roll out and scale safely</td>
+<td>Surge-only rolling updates, autoscaling, quick rollback.</td>
+<td>Deployments and traffic spikes are the riskiest moments.</td>
+</tr>
+<tr>
+<td>8. Restrict network traffic</td>
+<td>Default-deny NetworkPolicies, then allow what’s needed.</td>
+<td>By default, every Pod can reach every other Pod.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Set-Requests-and-Limits-From-Measurements"><a href="#1-Set-Requests-and-Limits-From-Measurements" class="headerlink" title="1. Set Requests and Limits From Measurements"></a>1. Set Requests and Limits From Measurements</h2><p>Requests tell the scheduler how much CPU and memory a Pod needs; limits cap what it may use. Pods without requests are the first to be evicted when a node runs short.</p>
+<p>✅ <strong>Good:</strong> set requests from observed usage under normal load, and a memory limit equal to the memory request. The container can then never use more memory than the scheduler reserved for it, and Pods using more than their request are the first to be evicted when a node runs short of memory.</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">resources:</span></span><br><span class="line">  <span class="attr">requests:</span></span><br><span class="line">    <span class="attr">cpu:</span> <span class="string">&quot;500m&quot;</span></span><br><span class="line">    <span class="attr">memory:</span> <span class="string">&quot;512Mi&quot;</span></span><br><span class="line">  <span class="attr">limits:</span></span><br><span class="line">    <span class="attr">memory:</span> <span class="string">&quot;512Mi&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>CPU limits cause throttling even when the node has spare CPU, so many teams set CPU requests but no CPU limit for latency-sensitive services. Follow your platform’s policy.</p>
+<p>❌ <strong>Bad:</strong> no requests at all, or a 4 Gi memory request copied from another service “to be safe”, which wastes a node per few Pods.</p>
+<p>For JVM services, size the heap from the container limit, for example with <code>-XX:MaxRAMPercentage=75</code>. See <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">resource management</a>.</p>
+<h2 id="2-Configure-Probes-for-What-They-Mean"><a href="#2-Configure-Probes-for-What-They-Mean" class="headerlink" title="2. Configure Probes for What They Mean"></a>2. Configure Probes for What They Mean</h2><p>Each probe answers a different question. Confusing them is one of the most common causes of outages on Kubernetes.</p>
+<p>✅ <strong>Good</strong></p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">startupProbe:</span></span><br><span class="line">  <span class="attr">httpGet:</span> &#123; <span class="attr">path:</span> <span class="string">/healthz/live</span>, <span class="attr">port:</span> <span class="number">8080</span> &#125;</span><br><span class="line">  <span class="attr">periodSeconds:</span> <span class="number">5</span></span><br><span class="line">  <span class="attr">failureThreshold:</span> <span class="number">30</span></span><br><span class="line"><span class="attr">readinessProbe:</span></span><br><span class="line">  <span class="attr">httpGet:</span> &#123; <span class="attr">path:</span> <span class="string">/healthz/ready</span>, <span class="attr">port:</span> <span class="number">8080</span> &#125;</span><br><span class="line">  <span class="attr">periodSeconds:</span> <span class="number">5</span></span><br><span class="line"><span class="attr">livenessProbe:</span></span><br><span class="line">  <span class="attr">httpGet:</span> &#123; <span class="attr">path:</span> <span class="string">/healthz/live</span>, <span class="attr">port:</span> <span class="number">8080</span> &#125;</span><br><span class="line">  <span class="attr">periodSeconds:</span> <span class="number">10</span></span><br><span class="line">  <span class="attr">failureThreshold:</span> <span class="number">3</span></span><br></pre></td></tr></table></figure>
+
+<p>The startup probe gives the service up to 150 seconds to warm its caches. Readiness checks whether this Pod can serve right now and removes it from Service endpoints if not. Liveness only checks that the process isn’t stuck, so a restart would help.</p>
+<p>❌ <strong>Bad:</strong> a liveness probe that checks the database. When the database has a blip, every Pod fails liveness and restarts at once, turning a short dependency problem into a full outage.</p>
+<p>See <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/">configuring probes</a>.</p>
+<h2 id="3-Spread-Replicas-and-Budget-Disruptions"><a href="#3-Spread-Replicas-and-Budget-Disruptions" class="headerlink" title="3. Spread Replicas and Budget Disruptions"></a>3. Spread Replicas and Budget Disruptions</h2><p>Nodes are drained for upgrades, and zones occasionally fail. Several replicas only help if they’re not all on the same node or in the same zone.</p>
+<p>✅ <strong>Good:</strong> at least three replicas spread across zones, and a PodDisruptionBudget so voluntary disruptions such as node drains keep enough Pods running:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">topologySpreadConstraints:</span></span><br><span class="line">  <span class="bullet">-</span> <span class="attr">maxSkew:</span> <span class="number">1</span></span><br><span class="line">    <span class="attr">topologyKey:</span> <span class="string">topology.kubernetes.io/zone</span></span><br><span class="line">    <span class="attr">whenUnsatisfiable:</span> <span class="string">ScheduleAnyway</span></span><br><span class="line">    <span class="attr">labelSelector:</span></span><br><span class="line">      <span class="attr">matchLabels:</span> &#123; <span class="attr">app:</span> <span class="string">article-api</span> &#125;</span><br><span class="line"><span class="meta">---</span></span><br><span class="line"><span class="attr">apiVersion:</span> <span class="string">policy/v1</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">PodDisruptionBudget</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">article-api</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">minAvailable:</span> <span class="number">2</span></span><br><span class="line">  <span class="attr">selector:</span></span><br><span class="line">    <span class="attr">matchLabels:</span> &#123; <span class="attr">app:</span> <span class="string">article-api</span> &#125;</span><br></pre></td></tr></table></figure>
+
+<p>❌ <strong>Bad:</strong> one replica, or three replicas the scheduler happened to place on the same node, which a routine node upgrade then drains all at once.</p>
+<p>A PodDisruptionBudget doesn’t protect against node crashes; it only limits voluntary evictions. Make sure <code>minAvailable</code> is lower than the replica count, or drains will block.</p>
+<h2 id="4-Shut-Down-Gracefully"><a href="#4-Shut-Down-Gracefully" class="headerlink" title="4. Shut Down Gracefully"></a>4. Shut Down Gracefully</h2><p>During a rolling update or scale-down, Kubernetes sends <code>SIGTERM</code>, waits for the grace period, then sends <code>SIGKILL</code>. Removing the Pod from load balancers happens in parallel, so for a few seconds new requests can still arrive.</p>
+<p>✅ <strong>Good:</strong> the app handles <code>SIGTERM</code> by failing readiness, finishing in-flight requests and closing connections. A short <code>preStop</code> delay lets endpoints update before the app stops accepting connections:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">terminationGracePeriodSeconds:</span> <span class="number">45</span></span><br><span class="line"><span class="attr">containers:</span></span><br><span class="line">  <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">article-api</span></span><br><span class="line">    <span class="attr">lifecycle:</span></span><br><span class="line">      <span class="attr">preStop:</span></span><br><span class="line">        <span class="attr">sleep:</span></span><br><span class="line">          <span class="attr">seconds:</span> <span class="number">10</span></span><br></pre></td></tr></table></figure>
+
+<p>The <code>sleep</code> action is built into recent Kubernetes versions; on older clusters, use <code>exec</code> with <code>sleep 10</code> if the image has a shell.</p>
+<p>❌ <strong>Bad:</strong> an entrypoint script that runs the app as a child process and doesn’t forward signals, so every deployment drops requests until <code>SIGKILL</code> arrives 30 seconds later.</p>
+<p>Run the app as PID 1 using the exec form of <code>ENTRYPOINT</code>, or use a small init such as <code>tini</code>. See <a href="/handbook/best-practices/dockerfile-and-container-images/">Dockerfile and Container Images</a>.</p>
+<h2 id="5-Run-With-Least-Privilege"><a href="#5-Run-With-Least-Privilege" class="headerlink" title="5. Run With Least Privilege"></a>5. Run With Least Privilege</h2><p>If an attacker gets code execution in the article API, the Pod’s settings decide what they can do next.</p>
+<p>✅ <strong>Good:</strong> apply the restricted <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standard</a> to the namespace, and set a matching security context:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">securityContext:</span></span><br><span class="line">  <span class="attr">runAsNonRoot:</span> <span class="literal">true</span></span><br><span class="line">  <span class="attr">seccompProfile:</span> &#123; <span class="attr">type:</span> <span class="string">RuntimeDefault</span> &#125;</span><br><span class="line"><span class="attr">containers:</span></span><br><span class="line">  <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">article-api</span></span><br><span class="line">    <span class="attr">securityContext:</span></span><br><span class="line">      <span class="attr">allowPrivilegeEscalation:</span> <span class="literal">false</span></span><br><span class="line">      <span class="attr">readOnlyRootFilesystem:</span> <span class="literal">true</span></span><br><span class="line">      <span class="attr">capabilities:</span> &#123; <span class="attr">drop:</span> [<span class="string">&quot;ALL&quot;</span>] &#125;</span><br></pre></td></tr></table></figure>
+
+<p>Give the Pod its own ServiceAccount with no RBAC permissions it doesn’t use, and set <code>automountServiceAccountToken: false</code> if it never calls the Kubernetes API. Use workload identity for cloud access instead of static keys.</p>
+<p>❌ <strong>Bad:</strong> running as root, <code>privileged: true</code> “to fix a permission error”, or the default ServiceAccount bound to <code>cluster-admin</code>.</p>
+<h2 id="6-Keep-Configuration-and-Secrets-Out-of-Images"><a href="#6-Keep-Configuration-and-Secrets-Out-of-Images" class="headerlink" title="6. Keep Configuration and Secrets Out of Images"></a>6. Keep Configuration and Secrets Out of Images</h2><p>The same image should move unchanged from staging to production. Everything that differs belongs outside it.</p>
+<p>✅ <strong>Good:</strong> settings in a ConfigMap, credentials synced from a cloud secrets manager (for example with the External Secrets Operator or a CSI driver), and images referenced by an immutable tag or digest, such as <code>article-api:2026.03.02-4f1c9e2</code>. Enable encryption at rest for Secrets in etcd, and restrict who can read them.</p>
+<p>❌ <strong>Bad:</strong> <code>article-api:latest</code>, which changes under you, or a database password baked into the image or committed in a manifest.</p>
+<p>Remember that Kubernetes Secrets are only base64-encoded by default. Anyone who can read them in the namespace can decode them.</p>
+<h2 id="7-Roll-Out-and-Scale-Safely"><a href="#7-Roll-Out-and-Scale-Safely" class="headerlink" title="7. Roll Out and Scale Safely"></a>7. Roll Out and Scale Safely</h2><p>Deployments and traffic spikes are when things go wrong. Configure both so a bad release can be stopped and a breaking story doesn’t take the site down.</p>
+<p>✅ <strong>Good:</strong> a rolling update that adds new Pods before removing old ones, a HorizontalPodAutoscaler with headroom, and a fast rollback:</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">strategy:</span></span><br><span class="line">  <span class="attr">type:</span> <span class="string">RollingUpdate</span></span><br><span class="line">  <span class="attr">rollingUpdate:</span></span><br><span class="line">    <span class="attr">maxSurge:</span> <span class="number">25</span><span class="string">%</span></span><br><span class="line">    <span class="attr">maxUnavailable:</span> <span class="number">0</span></span><br></pre></td></tr></table></figure>
+
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kubectl rollout status deploy/article-api -n news --<span class="built_in">timeout</span>=5m</span><br><span class="line">kubectl rollout undo deploy/article-api -n news</span><br></pre></td></tr></table></figure>
+
+<p>Scale on CPU or a request-rate metric, with a minimum replica count that covers normal peaks, because new Pods and new nodes take time to start. For riskier changes, use a canary or progressive delivery tool.</p>
+<p>❌ <strong>Bad:</strong> <code>maxUnavailable: 50%</code> on a service already running near capacity, or an autoscaler with <code>minReplicas: 1</code> that has to triple the fleet while a story is breaking.</p>
+<h2 id="8-Restrict-Network-Traffic"><a href="#8-Restrict-Network-Traffic" class="headerlink" title="8. Restrict Network Traffic"></a>8. Restrict Network Traffic</h2><p>By default, every Pod in the cluster can connect to every other Pod. A compromised Pod can then reach databases and internal services it never needed.</p>
+<p>✅ <strong>Good:</strong> a default-deny policy in the namespace, then explicit allows: the Ingress controller may reach the article API on port 8080, and the article API may reach PostgreSQL and the cache.</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">apiVersion:</span> <span class="string">networking.k8s.io/v1</span></span><br><span class="line"><span class="attr">kind:</span> <span class="string">NetworkPolicy</span></span><br><span class="line"><span class="attr">metadata:</span></span><br><span class="line">  <span class="attr">name:</span> <span class="string">default-deny</span></span><br><span class="line">  <span class="attr">namespace:</span> <span class="string">news</span></span><br><span class="line"><span class="attr">spec:</span></span><br><span class="line">  <span class="attr">podSelector:</span> &#123;&#125;</span><br><span class="line">  <span class="attr">policyTypes:</span> [<span class="string">&quot;Ingress&quot;</span>, <span class="string">&quot;Egress&quot;</span>]</span><br></pre></td></tr></table></figure>
+
+<p>Remember to allow DNS egress to CoreDNS, or every lookup will fail.</p>
+<p>❌ <strong>Bad:</strong> no NetworkPolicies, or policies written for a cluster whose network plugin doesn’t enforce them.</p>
+<p>Check with your platform team that the CNI plugin enforces NetworkPolicy, then test that blocked traffic really is blocked.</p>
+<p>Before going live, run a drain on one node and a rolling deployment under load, and watch for failed requests. The <a href="/handbook/cheat-sheets/kubernetes/">Kubernetes cheat sheet</a> explains each object used here, and <a href="/handbook/best-practices/observability-slos-alerting/">Observability, SLOs and Alerting</a> covers knowing whether users are affected.</p>
+<p><a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Resource management</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/">Probes</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">Pod disruption budgets</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a> · <a target="_blank" rel="noopener" href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network policies</a></p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Set CPU and memory requests from measurements and a memory limit on every container.</li>
+<li>Use readiness for traffic, liveness only for stuck processes and startup for slow boots.</li>
+<li>Run at least three replicas spread across zones with a PodDisruptionBudget.</li>
+<li>Handle <code>SIGTERM</code>, add a short <code>preStop</code> delay and set the grace period.</li>
+<li>Run as non-root with a read-only filesystem, no capabilities and minimal RBAC.</li>
+<li>Keep configuration and secrets out of images and use immutable image references.</li>
+<li>Roll out with <code>maxUnavailable: 0</code>, autoscale with headroom and practise rollback.</li>
+<li>Apply default-deny NetworkPolicies and allow only required traffic, including DNS.</li>
+</ul>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Set-Requests-and-Limits-From-Measurements"><span class="toc-text">1. Set Requests and Limits From Measurements</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Configure-Probes-for-What-They-Mean"><span class="toc-text">2. Configure Probes for What They Mean</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Spread-Replicas-and-Budget-Disruptions"><span class="toc-text">3. Spread Replicas and Budget Disruptions</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Shut-Down-Gracefully"><span class="toc-text">4. Shut Down Gracefully</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Run-With-Least-Privilege"><span class="toc-text">5. Run With Least Privilege</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Keep-Configuration-and-Secrets-Out-of-Images"><span class="toc-text">6. Keep Configuration and Secrets Out of Images</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Roll-Out-and-Scale-Safely"><span class="toc-text">7. Roll Out and Scale Safely</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Restrict-Network-Traffic"><span class="toc-text">8. Restrict Network Traffic</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>

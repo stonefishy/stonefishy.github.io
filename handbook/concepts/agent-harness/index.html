@@ -14,8 +14,8 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/agent-harness-turn.svg">
 <meta property="og:image" content="https://stonefishy.github.io/assets/images/handbook/agent-harness-layers.svg">
-<meta property="article:published_time" content="2026-12-25T04:38:46.132Z">
-<meta property="article:modified_time" content="2026-12-22T00:00:00.000Z">
+<meta property="article:published_time" content="2026-12-25T06:15:58.412Z">
+<meta property="article:modified_time" content="2026-12-25T00:00:00.000Z">
 <meta property="article:author" content="Andrewsy">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://stonefishy.github.io/assets/images/handbook/agent-harness-turn.svg">
@@ -71,11 +71,18 @@
     <a href="/handbook/">Handbook</a> / <a href="/handbook/concepts/">Concepts</a>
     <h1>Agent Harness</h1>
     
-    <div class="meta">AI &middot; Updated Dec 22, 2026</div>
+    <div class="meta">AI &middot; Updated Dec 25, 2026</div>
     
     <div class="prose concepts">
       <p>You can ask the same model, say a Claude or GPT model, to fix a bug in GitHub Copilot CLI, Claude Code or Codex, and get noticeably different results. One reads the test file first, another asks for permission before every edit, a third remembers yesterday’s progress. If the model is the same, where does the difference come from?</p>
 <p>It comes from the software around the model, the <strong>agent harness</strong>. Let’s take a look at what a harness is, what it’s made of, and build a tiny one in Python to see how it works.</p>
+<h2 id="Key-Points"><a href="#Key-Points" class="headerlink" title="Key Points"></a>Key Points</h2><ul>
+<li><strong>Agent &#x3D; Model + Harness.</strong> The model decides what to do next; the harness runs the loop, the tools, permissions, context and session state.</li>
+<li>The model never runs anything itself. It only asks, and every action on your system goes through the harness.</li>
+<li>The same model can behave very differently in different harnesses, because the harness decides what the model sees and what it’s allowed to do.</li>
+<li>Use an existing harness and invest in the outer harness: instruction files, MCP servers, skills, and tests the agent can run.</li>
+<li>Always set a stop condition, require approval for state-changing tools, and verify results with tests instead of trusting the final message.</li>
+</ul>
 <h2 id="What-Is-an-Agent-Harness"><a href="#What-Is-an-Agent-Harness" class="headerlink" title="What Is an Agent Harness?"></a>What Is an Agent Harness?</h2><p>An <strong>agent harness</strong> is the software layer that runs an agent session. It connects a language model to context and tools, runs the agent loop, applies permissions and keeps track of the session as the work progresses. You’ll also see it called <em>agent scaffolding</em>.</p>
 <p>A common way to put it is:</p>
 <blockquote>
@@ -157,7 +164,7 @@
 <td>Final answer, turn limit, cost limit, user cancels</td>
 </tr>
 </tbody></table>
-<h3 id="Inner-and-Outer-Harness"><a href="#Inner-and-Outer-Harness" class="headerlink" title="Inner and Outer Harness"></a>Inner and Outer Harness</h3><p>Birgitta Böckeler from Thoughtworks makes a useful distinction in her article on <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/harness-engineering.html">harness engineering</a>. The <strong>inner harness</strong> ships with the tool you use. The <strong>outer harness</strong> is what your team adds on top.</p>
+<h3 id="Inner-and-Outer-Harness"><a href="#Inner-and-Outer-Harness" class="headerlink" title="Inner and Outer Harness"></a>Inner and Outer Harness</h3><p>Birgitta Böckeler from Thoughtworks makes a useful distinction in her article on <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/harness-engineering.html">harness engineering</a>. The <strong>inner harness</strong> (she calls it the builder harness) ships with the tool you use. The <strong>outer harness</strong>, or user harness, is what your team adds on top.</p>
 <div class="img-wrap"><div class="img-bg"><img class="img" loading="lazy" src="/assets/images/handbook/agent-harness-layers.svg" alt="The inner harness ships with tools such as Copilot CLI and contains the agent loop" style="width:640px;"/></div><span class="image-caption">The inner harness ships with tools such as Copilot CLI and contains the agent loop</span></div>
 
 <p>You don’t write the agent loop for Copilot CLI, but you do decide what goes into its instruction files, which <a href="/handbook/concepts/mcp-architecture/">MCP servers</a> it can use and which <a href="/handbook/comparisons/skills-vs-mcp-vs-tools/">skills</a> it can load. Hooks, tests and linters close the loop: they tell the agent when its change is wrong before you have to.</p>
@@ -180,7 +187,7 @@
 <p>To use a real model, replace <code>scripted_model</code> with a call to your provider’s API. Send the tool names, descriptions and JSON schemas along with <code>messages</code>, and translate the model’s tool-call response into the same <code>&#123;&quot;type&quot;: &quot;tool_call&quot;, ...&#125;</code> shape. The loop doesn’t change.</p>
 <h2 id="When-to-Use-It"><a href="#When-to-Use-It" class="headerlink" title="When to Use It"></a>When to Use It</h2><p>Most of the time, you’ll <strong>use an existing harness</strong> rather than build one. Copilot CLI, Claude Code or Codex already handle the loop, tools, permissions and long-session context well. Your effort is better spent on the outer harness: good instruction files, the right MCP servers, skills for repeated tasks, and fast tests the agent can run. If you’re new to Copilot in the terminal, <a href="/2025/08/07/using-github-copilot-ai-in-the-cli/">Using GitHub Copilot AI in the CLI</a> is a good place to start.</p>
 <p><strong>Build on an SDK</strong> when the agent is part of your own product, for example a support assistant that needs your company’s tools, your own approval rules and your own UI. Agent SDKs give you a ready-made loop and context management, so you can focus on tools and policy.</p>
-<p><strong>Write the loop yourself</strong> mainly to learn, or when you need very tight control over every step. In that case, consider whether an <a href="/handbook/concepts/ai-agent-vs-workflow/">AI workflow</a> with fixed steps would do the job with less risk.</p>
+<p><strong>Write the loop yourself</strong> mainly to learn, or when you need very tight control over every step. In that case, consider whether an <a href="/handbook/comparisons/ai-agent-vs-ai-workflow/">AI workflow</a> with fixed steps would do the job with less risk.</p>
 <p>A few pitfalls to watch out for:</p>
 <ul>
 <li><strong>Tools that are too powerful.</strong> A single <code>run_shell</code> tool with no approval rules gives the model the same access you have. Start with narrow tools and ask for approval on anything that changes state.</li>
@@ -189,13 +196,13 @@
 <li><strong>Trusting the final message.</strong> As the denial experiment shows, the model’s summary isn’t proof. Let tests, linters and diffs confirm the result.</li>
 </ul>
 <p>For long-running work, Anthropic’s article on <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/effective-harnesses-for-long-running-agents">effective harnesses for long-running agents</a> shows how a harness can keep a progress file and work through a feature list across many sessions. A team of agents, each with its own role, is the next step up; see <a href="/2026/10/24/from-idea-to-working-project-with-a-multi-agent-team/">From Idea to Working Project with a Multi-Agent Team</a>.</p>
-<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>An agent harness is everything around the model that turns it into an agent: the loop, the tools, context management, permissions, session state and stop conditions. The model decides what to do next; the harness makes it happen safely and keeps track of it.</p>
-<p>When an agent gives you a disappointing result, don’t only look at the model. Check what the harness let it see, which tools it had and how it verified its work. Usually, the quickest improvement is in the outer harness you control: clearer instructions, a better tool, or a test the agent can run on its own.</p>
+<h2 id="Summary"><a href="#Summary" class="headerlink" title="Summary"></a>Summary</h2><p>When an agent gives you a disappointing result, don’t only look at the model. Check what the harness let it see, which tools it had and how it verified its work. Usually, the quickest improvement is in the outer harness you control: clearer instructions, a better tool, or a test the agent can run on its own.</p>
+<p><strong>Related:</strong> <a href="/handbook/concepts/mcp-architecture/">MCP Architecture</a> · <a href="/handbook/comparisons/ai-agent-vs-ai-workflow/">AI Agent vs AI Workflow</a> · <a href="/handbook/concepts/context-engineering/">Context Engineering</a> · <a href="/handbook/comparisons/skills-vs-mcp-vs-tools/">Skills vs MCP vs Tools</a> · <a href="/handbook/cheat-sheets/ai-llm/">AI and LLMs</a> · <a href="/handbook/best-practices/ai-assisted-development-guidelines/">AI-Assisted Development Guidelines</a></p>
 <p><a target="_blank" rel="noopener" href="https://code.visualstudio.com/docs/agents/concepts/agent-harnesses">VS Code: Understand agent harnesses</a> · <a target="_blank" rel="noopener" href="https://martinfowler.com/articles/harness-engineering.html">Martin Fowler: Harness engineering for coding agent users</a> · <a target="_blank" rel="noopener" href="https://www.anthropic.com/research/effective-harnesses-for-long-running-agents">Anthropic: Effective harnesses for long-running agents</a></p>
 
     </div>
   </article>
-  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-Agent-Harness"><span class="toc-text">What Is an Agent Harness?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Agent-Loop"><span class="toc-text">The Agent Loop</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Main-Parts"><span class="toc-text">The Main Parts</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Inner-and-Outer-Harness"><span class="toc-text">Inner and Outer Harness</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Key-Points"><span class="toc-text">Key Points</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#What-Is-an-Agent-Harness"><span class="toc-text">What Is an Agent Harness?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Why-Do-We-Need-It"><span class="toc-text">Why Do We Need It?</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#How-It-Works"><span class="toc-text">How It Works</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Agent-Loop"><span class="toc-text">The Agent Loop</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#The-Main-Parts"><span class="toc-text">The Main Parts</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Inner-and-Outer-Harness"><span class="toc-text">Inner and Outer Harness</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Example"><span class="toc-text">Example</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#When-to-Use-It"><span class="toc-text">When to Use It</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Summary"><span class="toc-text">Summary</span></a></li></ol></details></aside>
 </div>
 </main>
   <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
