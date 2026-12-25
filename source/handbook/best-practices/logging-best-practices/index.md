@@ -3,13 +3,26 @@ title: Logging Best Practices
 layout: sheet
 area: Observability
 technologies: [Logging, OpenTelemetry, Distributed Systems]
-updated: 2025-12-06
+updated: 2026-12-25
 description: Eight practices for logs you can query during an incident, covering structured wide events, naming, severity, trace correlation, sensitive data, sampling and retention.
 ---
 
 Logs are the record you search when something has already gone wrong. Their value depends on whether you can answer a specific question quickly: which requests failed, for whom, on which release and why. This guide covers how to structure log events, what context to include, how to choose levels, how to connect logs to traces, what to keep out and how to manage volume.
 
 Our example is a ride-hailing dispatch service. A rider taps **Request ride**, the service asks a maps provider for travel times and matches a driver. Version `3.2.0` is rolling out to a small share of traffic in Singapore.
+
+## Quick Reference
+
+| Rule | In short | Why |
+| --- | --- | --- |
+| 1. Log structured events | JSON with named fields, not sentences. | Fields can be filtered, grouped and counted. |
+| 2. One wide event per request | Build it up and write it once, even on failure. | No reassembling a request from fragments. |
+| 3. Consistent names, types and units | One shared schema; units in field names. | Queries only work if every service agrees. |
+| 4. Choose severity deliberately | `ERROR` only when someone may need to act. | Levels drive alerts and sampling. |
+| 5. Correlate with request and trace IDs | Propagate `traceparent`; log `trace_id`. | Lets you follow a request across services. |
+| 6. Keep secrets and personal data out | Allowlist fields; log IDs, not details. | Logs are copied widely and kept for a long time. |
+| 7. Calculate rates from metrics | Unsampled counters for rates; logs for detail. | Sampled logs distort rates. |
+| 8. Control volume, retention and access | Retention per destination, sampling, access limits. | Logs cost money and become a liability. |
 
 ## 1. Log Structured Events, Not Sentences
 
@@ -146,7 +159,7 @@ Logging costs money to ship, index and store, and old logs are a liability if th
 
 ❌ **Bad:** `DEBUG` enabled in production for months, with logs that never expire.
 
-Before the next rollout, try the investigation above in a test environment. Can you go from a failed request to its trace and its release in two queries?
+Before the next rollout, try the investigation above in a test environment. Can you go from a failed request to its trace and its release in two queries? The observability section of the [System Design cheat sheet](/handbook/cheat-sheets/system-design/) shows where logs fit next to metrics and traces.
 
 [OpenTelemetry logs data model](https://opentelemetry.io/docs/specs/otel/logs/data-model/) · [W3C Trace Context](https://www.w3.org/TR/trace-context/) · [Stripe canonical log lines](https://stripe.com/blog/canonical-log-lines) · [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)
 

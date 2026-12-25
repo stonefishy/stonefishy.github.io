@@ -3,13 +3,27 @@ title: REST API Design Guidelines
 layout: sheet
 area: APIs
 technologies: [REST, HTTP, APIs]
-updated: 2025-08-23
+updated: 2026-12-25
 description: Nine rules for predictable REST APIs, covering resource naming, methods, status codes, RFC 9457 errors, pagination, safe retries, versioning and security.
 ---
 
 A REST API is a contract. Once a mobile app or a partner integration depends on your URLs, status codes and error bodies, every change costs someone else time. This guide covers the decisions you make on almost every HTTP API: naming, methods, status codes, errors, pagination, retries, versioning and security.
 
 We'll use a clinic booking API as the running example: patients book appointments with clinicians, and receptionists move them around. The rules come from [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) HTTP semantics, so they apply to any framework.
+
+## Quick Reference
+
+| Rule | In short | Why |
+| --- | --- | --- |
+| 1. Use nouns for resources | Plural nouns; the method is the verb. | Clients can predict how the API behaves. |
+| 2. Use methods for what they mean | `GET` is safe; `PUT` and `DELETE` are idempotent. | Crawlers, caches and retries rely on it. |
+| 3. Return meaningful status codes | `201` with `Location`; real error codes. | Clients and tools read the code before the body. |
+| 4. Describe errors with problem details | `application/problem+json` with a stable `type`. | Clients branch on a type, not on prose. |
+| 5. Paginate, filter and sort | Cap page size; cursors for changing lists. | Offsets skip or repeat rows. |
+| 6. Make retries safe with idempotency keys | One key per operation, reused on every retry. | A lost response mustn't create a duplicate. |
+| 7. Prevent lost updates | `ETag` plus `If-Match`; `412` when stale. | Otherwise the last write silently wins. |
+| 8. Version without breaking clients | Additive changes in place; breaking ones in a new version. | Installed clients can't upgrade on your schedule. |
+| 9. Secure every endpoint | Check object-level authorization on every request. | A valid token isn't permission for every record. |
 
 ## 1. Use Nouns for Resources
 
@@ -203,7 +217,7 @@ Return `404` when the check fails so callers can't probe which IDs exist. Valida
 
 ❌ **Bad:** `GET /patients/p-204/records` that only checks whether the caller has a valid token.
 
-Related: [OAuth 2.0 vs OIDC](/handbook/concepts/oauth2-vs-oidc/), [JWT](/handbook/concepts/jwt/) and [REST vs GraphQL vs gRPC](/handbook/comparisons/rest-vs-graphql-vs-grpc/).
+Related: [OAuth 2.0 vs OIDC](/handbook/concepts/oauth2-vs-oidc/), [JWT](/handbook/concepts/jwt/), [REST vs GraphQL vs gRPC](/handbook/comparisons/rest-vs-graphql-vs-grpc/), and the [Networking](/handbook/cheat-sheets/networking/) and [Security](/handbook/cheat-sheets/security/) cheat sheets.
 
 [RFC 9110 HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110) · [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457) · [Idempotency-Key draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) · [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/)
 

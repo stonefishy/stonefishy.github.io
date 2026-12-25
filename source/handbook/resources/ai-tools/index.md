@@ -9,7 +9,7 @@ description: A curated list of AI coding assistants, terminal agents, local mode
 
 AI tools for developers fall into a few groups: assistants inside your editor, agents that work from the terminal, runners that keep a model on your own machine, and libraries for scripting models directly. They overlap, but each group answers a different question: where the work happens and where your code goes.
 
-This list sticks to tools with official documentation, an active release history and a clear statement of what runs locally and what is sent to a service. I've left out tools that only wrap another tool's model without adding a workflow of their own. Whatever you pick, review the output like any other change; the [AI-Assisted Development Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/) cover what to check.
+This list sticks to tools with official documentation, an active release history and a clear statement of what runs locally and what is sent to a service. I've left out tools that only wrap another tool's model without adding a workflow of their own. Whatever you pick, review the output like any other change; the [AI-Assisted Development and Prompting Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/) cover what to check.
 
 ## Editor Assistants
 

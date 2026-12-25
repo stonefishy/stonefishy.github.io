@@ -3,13 +3,26 @@ title: Database Design Principles
 layout: sheet
 area: Databases
 technologies: [Databases, SQL, PostgreSQL]
-updated: 2026-05-04
+updated: 2026-12-25
 description: Eight principles for relational schemas that keep data correct, covering keys, normalization, constraints, data types, historical facts, concurrent writes, indexes and safe migrations.
 ---
 
 A relational schema is the one place where rules hold no matter which service, script or person writes the data. Application code changes every week; the database often outlives several rewrites of it. These principles cover how to model tables and keys, which rules to enforce in the database, how to choose types and indexes, and how to change a schema without downtime.
 
 The examples use PostgreSQL and a library lending system: members borrow physical copies of books, return them and sometimes pay late fees. The ideas apply to any relational database, although syntax for features such as partial indexes varies.
+
+## Quick Reference
+
+| Rule | In short | Why |
+| --- | --- | --- |
+| 1. One meaning and a key per table | Say in one sentence what a row is and what makes it unique. | Mixed tables can't be constrained or queried cleanly. |
+| 2. One value per column | Repeating items get their own rows. | Packed lists can't be joined, indexed or checked. |
+| 3. Enforce rules with constraints | `NOT NULL`, `CHECK`, `UNIQUE`, foreign keys. | Constraints protect every code path, not just one. |
+| 4. Choose precise data types | `timestamptz`, `date`, exact numerics. | Types decide what values are possible and how they sort. |
+| 5. Record facts as they were | Copy prices and rates into the record. | Current policy rewrites history otherwise. |
+| 6. Prevent conflicting writes in the database | Unique or exclusion constraints, not check-then-insert. | Application checks race. |
+| 7. Index for the queries you run | Index filtered foreign keys; confirm with `EXPLAIN`. | Indexes speed reads and slow every write. |
+| 8. Change the schema in compatible steps | Expand, migrate, contract. | Old and new code share the database during rollout. |
 
 ## 1. Give Every Table One Meaning and a Key
 
@@ -136,7 +149,7 @@ During a deployment, old and new application versions run against the same datab
 
 ❌ **Bad:** `ALTER TABLE member RENAME COLUMN email TO contact_email` in the same release as the code that uses the new name.
 
-For large tables, create indexes with `CREATE INDEX CONCURRENTLY` so writes aren't blocked while the index builds. For how transactions interact while all this runs, see [Isolation Levels](/handbook/concepts/isolation-levels/) and [ACID vs BASE](/handbook/concepts/acid-vs-base/).
+For large tables, create indexes with `CREATE INDEX CONCURRENTLY` so writes aren't blocked while the index builds. For how transactions interact while all this runs, see [Isolation Levels](/handbook/concepts/isolation-levels/) and [ACID vs BASE](/handbook/concepts/acid-vs-base/). The [Databases](/handbook/cheat-sheets/databases/) and [SQL](/handbook/cheat-sheets/sql/) cheat sheets summarize the concepts behind these rules.
 
 [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html) · [Partial indexes](https://www.postgresql.org/docs/current/indexes-partial.html) · [Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html) · [Date/time types](https://www.postgresql.org/docs/current/datatype-datetime.html)
 

@@ -3,15 +3,30 @@ title: Code Review Checklist
 layout: sheet
 area: Programming
 technologies: [Git, Testing, Code Review]
-updated: 2025-05-16
+updated: 2026-12-25
 flow: ['Read the intent', 'Trace a failure', 'Check the tests', 'Label each comment']
 diagramSection: 1. Start With the Intent
-description: Eight review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, rollout safety and comment severity.
+description: Ten review habits that catch real defects, from reading the intent and tracing failure paths to checking tests, security, dependencies, generated code, rollout safety and comment severity.
 ---
 
 A code review is a second developer checking that a change does what it claims, doesn't break anything else and leaves the code easier to work with. Style matters less than behavior: a linter can catch formatting, but it can't tell you that two requests can race. This guide covers what to look at in a pull request and how to write feedback the author can act on.
 
 We'll use one pull request throughout, titled "Prevent duplicate invitations". It's for a team workspace app where administrators invite colleagues by email.
+
+## Quick Reference
+
+| Rule | In short | Why |
+| --- | --- | --- |
+| 1. Start with the intent | Read the description and issue before the diff. | You can't judge correctness without knowing the goal. |
+| 2. Keep changes small | Ask for a split when a pull request is too big. | Large diffs get skimmed. |
+| 3. Trace a failure path | Follow a race, timeout or retry through every side effect. | Tests usually cover only the happy path. |
+| 4. Enforce invariants where they can't be bypassed | Database constraints for must-hold rules. | Application checks can be raced or skipped. |
+| 5. Require a test that fails without the change | Run the new test against the old code. | Otherwise it doesn't prove the fix. |
+| 6. Check security and data exposure | Authorization, trusted input, logged data. | Each endpoint change can drop a check or leak data. |
+| 7. Question new dependencies and build changes | Justify packages; read lockfile and CI diffs. | Supply chain attacks arrive through dependencies. |
+| 8. Hold generated code to the same standard | Author explains it; no weakened tests. | Fluent code is easy to skim and can be wrong. |
+| 9. Check compatibility during deployment | Old and new versions run side by side. | Migrations and messages must work for both. |
+| 10. Write specific comments and label severity | Point to the line, explain the consequence, mark blocking. | Authors need to know what must change. |
 
 ## 1. Start With the Intent
 
@@ -95,9 +110,31 @@ Every change to an endpoint is a chance to lose an authorization check or leak d
 log.info("Invite sent to " + email + " with token " + inviteToken)
 ```
 
-That line puts a working sign-up link in your logs. Also check new dependencies, SQL built from strings and secrets committed in configuration.
+That line puts a working sign-up link in your logs. Also check SQL built from strings and secrets committed in configuration. The [Security cheat sheet](/handbook/cheat-sheets/security/) lists the common attacks to look for.
 
-## 7. Check Compatibility During Deployment
+## 7. Question New Dependencies and Build Changes
+
+Every new package runs with your application's permissions, and so does everything it depends on. Software supply chain failures are now third on the [OWASP Top 10:2025](https://owasp.org/Top10/2025/). Treat changes to manifests, lockfiles and CI workflows as code that needs review, not as noise.
+
+Suppose the pull request adds a package to normalize email addresses before the uniqueness check.
+
+✅ **Good:** "Why do we need this package? `lower(email)` in the index already covers our case." If it stays, check that the name is spelled exactly as intended, that it's maintained, that its licence is acceptable, and that the lockfile diff only adds what you expect. CI actions are pinned to a full commit SHA.
+
+❌ **Bad:** approving a 3,000-line lockfile diff unread, or a workflow change from `actions/checkout@v4` to an unknown fork.
+
+A package one letter away from a popular one is a classic typosquatting attack.
+
+## 8. Hold Generated Code to the Same Standard
+
+Code written with an assistant looks finished and reads fluently, which makes it easy to skim. It can call APIs that don't exist, swallow errors, or pass because a test was adjusted to match the bug.
+
+✅ **Good:** ask the author to explain any part they didn't write by hand and point to the test that proves it. Check that existing tests weren't weakened, and that imported functions and packages really exist in the versions you use.
+
+❌ **Bad:** "Copilot wrote it and CI is green." Green only means the tests that exist passed.
+
+Whether a person or a tool wrote the code, the author is responsible for it. The [AI-Assisted Development and Prompting Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/) cover the author's side.
+
+## 9. Check Compatibility During Deployment
 
 During a rolling deployment, old and new versions run side by side. A database migration runs before or alongside the new code. Ask what happens in between.
 
@@ -105,7 +142,7 @@ During a rolling deployment, old and new versions run side by side. A database m
 
 ❌ **Bad:** a migration that fails on existing duplicate rows halfway through the deployment, or a new message field that the old worker rejects.
 
-## 8. Write Specific Comments and Label Their Severity
+## 10. Write Specific Comments and Label Their Severity
 
 "This looks racy" leaves the author guessing. Point to the line, explain the consequence and suggest a direction. Mark which comments block approval and which are optional, as Google's [review comments guide](https://google.github.io/eng-practices/review/reviewer/comments.html) recommends with prefixes such as `Nit:`.
 
@@ -128,7 +165,9 @@ When the fix comes back, recheck the final revision, not just the lines you comm
 - Trace at least one failure path through every side effect.
 - Enforce must-hold rules with database constraints, not only lookups.
 - Confirm the regression test fails without the change.
-- Check authorization, trusted input, logged data and new dependencies.
+- Check authorization, trusted input and logged data.
+- Justify every new dependency and review lockfile and CI workflow changes.
+- Ask the author to explain generated code and confirm no tests were weakened.
 - Ask how old and new versions behave together during deployment.
 - Label each comment as blocking or optional and explain the consequence.
 - Recheck the final revision before approving.

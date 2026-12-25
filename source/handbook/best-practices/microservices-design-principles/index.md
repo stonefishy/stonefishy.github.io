@@ -3,13 +3,26 @@ title: Microservices Design Principles
 layout: sheet
 area: Architecture
 technologies: [Microservices, Distributed Systems, APIs]
-updated: 2026-02-09
+updated: 2026-12-25
 description: Eight principles for microservices that stay correct under timeouts, duplicate messages and rolling deployments, from service boundaries and data ownership to outboxes and reconciliation.
 ---
 
 Microservices split one application into independently deployable services that talk over the network. You gain independent releases and team ownership; you also inherit partial failures, duplicate messages and versions that run side by side. This guide covers where to draw service boundaries, who owns which data, and how to design calls and events so the system stays correct when the network doesn't cooperate.
 
 Our example is a conference ticketing platform. The **Registration** service handles attendees and their registrations. The **Ticketing** service owns how many seats remain in each ticket tier. The early-bird tier has one seat left.
+
+## Quick Reference
+
+| Rule | In short | Why |
+| --- | --- | --- |
+| 1. Boundaries around business capabilities | One capability, one team, one service. | Layer-shaped services make every feature cross several. |
+| 2. One owner per business fact | Only one service writes each piece of data. | Shared writes race and freeze schemas. |
+| 3. Make commands idempotent | Caller-chosen IDs; return the recorded result on retry. | Responses get lost; retries must be safe. |
+| 4. Bound timeouts and retries | One deadline end to end; retry in one layer with jitter. | Layered retries multiply load during outages. |
+| 5. Publish events with an outbox | Write the event in the same transaction as the change. | Database write and publish can't fail separately. |
+| 6. Tolerate duplicates and reordering | Deduplicate by event ID; ignore stale events. | Brokers deliver at least once. |
+| 7. Evolve contracts compatibly | Tolerant readers first, writers second, removals last. | Old and new versions run together. |
+| 8. Make stuck work visible and recoverable | Alert on stuck business state; reconcile. | Healthy processes can still lose work. |
 
 ## 1. Draw Boundaries Around Business Capabilities
 
@@ -101,7 +114,7 @@ Every service can pass its health check while an attendee still doesn't know whe
 
 ❌ **Bad:** dashboards that show CPU and HTTP 200s, while holds stay pending forever after a broker outage.
 
-Try it in a test environment: stop the outbox relay, register an attendee, then restart it with an older Registration instance still running. The attendee should end up with exactly one ticket.
+Try it in a test environment: stop the outbox relay, register an attendee, then restart it with an older Registration instance still running. The attendee should end up with exactly one ticket. The [Microservice Patterns](/handbook/cheat-sheets/microservice-patterns/) and [Kafka](/handbook/cheat-sheets/kafka/) cheat sheets summarize the patterns used here.
 
 [Azure microservice boundaries](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries) · [AWS transactional outbox](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html) · [Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
 

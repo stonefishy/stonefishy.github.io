@@ -64,7 +64,7 @@ Why does the same prompt give different answers? When should you reach for RAG i
 | Delimiters and structure | Separate instructions from data with tags or headings. | Reduces confusion and some injection risk. |
 | Prompt caching | Reuse a long, unchanged prompt prefix. | Put static content first to lower cost and latency. |
 
-See [Prompt Engineering Patterns](/handbook/best-practices/prompt-engineering-patterns/).
+See [AI-Assisted Development and Prompting Guidelines](/handbook/best-practices/ai-assisted-development-guidelines/).
 
 ## Retrieval-Augmented Generation (RAG)
 

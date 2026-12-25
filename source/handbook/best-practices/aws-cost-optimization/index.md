@@ -3,13 +3,26 @@ title: AWS Cost Optimization
 layout: sheet
 area: Cloud
 technologies: [AWS, CloudWatch, FinOps]
-updated: 2026-12-09
+updated: 2026-12-25
 description: Eight practices for lowering AWS spend without hurting reliability, from cost allocation and unit cost to right-sizing, pricing models, storage lifecycles and budget alerts.
 ---
 
 AWS cost optimization means paying only for the capacity that delivers value, without missing the latency and reliability targets your users depend on. The hard part is rarely knowing that Spot or Savings Plans exist. It's knowing which line on the bill to change and proving the change didn't break anything. This guide covers attributing spend, measuring unit cost, finding the right usage type, right-sizing, scaling, choosing pricing models, managing storage and setting alerts.
 
 Our example is a photo-sharing service. Photographers upload albums; queue workers on Amazon ECS generate thumbnails and store them in Amazon S3. This month's bill for the thumbnail pipeline went up by $300.
+
+## Quick Reference
+
+| Rule | In short | Why |
+| --- | --- | --- |
+| 1. Attribute every dollar to an owner | Tag workload, environment and team; activate the tags. | Nobody reduces a cost nobody owns. |
+| 2. Measure unit cost | Cost per unit of completed work, not just the total. | Separates waste from growth. |
+| 3. Find the usage type first | Break increases down by usage type. | The cost may be data transfer, not compute. |
+| 4. Right-size from utilization data | At least two weeks of CPU and memory, including peaks. | Averages hide memory-bound workloads. |
+| 5. Scale with demand, stop idle resources | Scale on queue depth; switch off non-production at night. | Paying for peak all day is the most common waste. |
+| 6. Match pricing models to the workload | Spot for interruptible work; commit to the optimized baseline. | Commitments sized on peaks are wasted. |
+| 7. Set storage and log lifecycles | Expire temporary data, tier old data, set log retention. | Storage grows quietly forever by default. |
+| 8. Pair budgets and anomaly alerts with an owner | Route alerts to a team that reviews them. | Unread alerts catch nothing. |
 
 ## 1. Attribute Every Dollar to an Owner
 
@@ -123,7 +136,7 @@ A cost surprise found a month later is expensive. Alerts catch it within days, b
 
 ❌ **Bad:** a budget email sent to a shared inbox nobody reads.
 
-A budget alert doesn't stop spending by itself. Budget actions can apply restrictions, but most teams use alerts to start a review. After each change, compare unit cost on the next bill, including retries and data transfer, and check that the latency target still holds. For more cloud context, see the [AWS Services cheat sheet](/handbook/cheat-sheets/aws-services/) and [Deploying Logto Server on AWS](/2026/12/05/deploying-logto-server-on-aws/), which shows how to trace traffic through NAT gateways.
+A budget alert doesn't stop spending by itself. Budget actions can apply restrictions, but most teams use alerts to start a review. After each change, compare unit cost on the next bill, including retries and data transfer, and check that the latency target still holds. For the same levers across Azure and Google Cloud, see [Cloud Cost Optimization](/handbook/best-practices/cloud-cost-optimization/). For more cloud context, see the [AWS Services cheat sheet](/handbook/cheat-sheets/aws-services/) and [Deploying Logto Server on AWS](/2026/12/05/deploying-logto-server-on-aws/), which shows how to trace traffic through NAT gateways.
 
 [Cost Optimization Pillar](https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html) · [Cost allocation tags](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html) · [Savings Plans](https://docs.aws.amazon.com/savingsplans/latest/userguide/what-is-savings-plans.html) · [S3 lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html)
 
