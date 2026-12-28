@@ -1,0 +1,225 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Cost and Latency Optimization | Andrewsy&#39;s Space</title>
+  <meta name="description" content="Eight practices for lowering the cost and response time of LLM applications, covering token accounting, prompt size, prompt caching, output limits, model routing, batch processing, rate-limit handling">
+<meta property="og:type" content="website">
+<meta property="og:title" content="LLM Cost and Latency Optimization">
+<meta property="og:url" content="https://stonefishy.github.io/handbook/best-practices/llm-cost-and-latency-optimization/index.html">
+<meta property="og:site_name" content="Andrewsy&#39;s Space">
+<meta property="og:description" content="Eight practices for lowering the cost and response time of LLM applications, covering token accounting, prompt size, prompt caching, output limits, model routing, batch processing, rate-limit handling">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-28T09:51:48.141Z">
+<meta property="article:modified_time" content="2026-12-28T00:00:00.000Z">
+<meta property="article:author" content="Andrewsy">
+<meta name="twitter:card" content="summary">
+  <link rel="icon" href="/fish.svg">
+  <link rel="alternate" type="application/atom+xml" href="/atom.xml">
+  <script>
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme() {
+      document.documentElement.dataset.theme = localStorage.getItem('appearance') || (systemTheme.matches ? 'dark' : 'light');
+    }
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="/journal.css">
+  <script defer src="/journal.js"></script>
+<!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head>
+<body>
+  <header class="bar">
+    <nav aria-label="Main">
+      <a class="brand" href="/"><img src="/fish.svg" alt="">Andrewsy</a>
+      <div class="menu">
+        
+          <a href="/archives/" >Blog</a>
+        
+          <a href="/categories/" >Topics</a>
+        
+          <a href="/handbook/" aria-current="true">Handbook</a>
+        
+          <a href="/ai-leaderboard/" >AI Models</a>
+        
+          <a href="/about/" >About</a>
+        
+      </div>
+      <div class="actions">
+        <button id="find" aria-label="Search" aria-haspopup="dialog" title="Search (Ctrl / Cmd + K)">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        </button>
+        <button id="appearance" aria-label="Toggle dark mode">
+          <svg viewBox="0 0 24 24" class="moon"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+        </button>
+      </div>
+    </nav>
+    <progress value="0" max="1" aria-label="Reading progress"></progress>
+  </header>
+  <main><div class="reading">
+  <article>
+    
+    <a href="/handbook/">Handbook</a> / <a href="/handbook/best-practices/">Best Practices</a>
+    <h1>LLM Cost and Latency Optimization</h1>
+    
+    <div class="meta">AI &middot; Updated Dec 28, 2026</div>
+    
+    <div class="prose best-practices">
+      <p>LLM cost and latency optimization is the practice of getting the same answer quality for fewer tokens and less waiting. Providers bill by tokens, and every token adds time. Input tokens are processed before the first word appears, and output tokens are generated one at a time. Most savings come from the same few levers: send fewer tokens, reuse work you have already paid for, pick the smallest model that is good enough, and move non-urgent work off the request path. This guide covers those levers for managed APIs such as Azure OpenAI, Amazon Bedrock and the OpenAI and Anthropic APIs.</p>
+<p>Our example is a contract-review assistant for a logistics company. Users upload a supplier contract and ask questions about it. The application builds a long system prompt with company policies, retrieves clauses from a vector index, and asks a large model for a cited answer. Each request costs about $0.09, and users wait six seconds for the first sentence. Finance wants the cost per review cut in half without making answers worse.</p>
+
+      
+      
+      <h2 id="Quick-Reference"><a href="#Quick-Reference" class="headerlink" title="Quick Reference"></a>Quick Reference</h2><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>In short</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Measure tokens and latency per step</td>
+<td>Log input, output, cached tokens, time to first token and total time.</td>
+<td>You can’t optimize a cost you can’t see.</td>
+</tr>
+<tr>
+<td>2. Send fewer, better tokens</td>
+<td>Trim the prompt, retrieve fewer and more relevant chunks, and summarize history.</td>
+<td>Input tokens cost money and delay every response.</td>
+</tr>
+<tr>
+<td>3. Cache the stable prefix</td>
+<td>Put static content first and reuse it through prompt caching.</td>
+<td>Cached input is billed at a fraction of the normal rate.</td>
+</tr>
+<tr>
+<td>4. Limit output length</td>
+<td>Set <code>max_tokens</code>, ask for concise formats and use structured output.</td>
+<td>Output tokens are the slowest and often the most expensive.</td>
+</tr>
+<tr>
+<td>5. Route by difficulty</td>
+<td>Try a small model first and escalate only when needed.</td>
+<td>Most requests don’t need the largest model.</td>
+</tr>
+<tr>
+<td>6. Batch what can wait</td>
+<td>Send offline jobs through batch APIs.</td>
+<td>Batch pricing is typically about half the synchronous rate.</td>
+</tr>
+<tr>
+<td>7. Cut latency on the request path</td>
+<td>Stream output, run independent calls in parallel and cache answers carefully.</td>
+<td>Users perceive speed from the first token.</td>
+</tr>
+<tr>
+<td>8. Plan for rate limits and retries</td>
+<td>Respect <code>retry-after</code> headers, back off with jitter and cap attempts.</td>
+<td>Retries that ignore limits make throttling worse.</td>
+</tr>
+</tbody></table>
+<h2 id="1-Measure-Tokens-and-Latency-Per-Step"><a href="#1-Measure-Tokens-and-Latency-Per-Step" class="headerlink" title="1. Measure Tokens and Latency Per Step"></a>1. Measure Tokens and Latency Per Step</h2><p>A single “LLM cost” number hides where the money goes. A request may include retrieval, a rerank call, a classification call and the final answer, and each step has different costs and delays.</p>
+<p>✅ <strong>Good:</strong> record for every call the model name, input tokens, cached input tokens, output tokens, time to first token (TTFT), total latency and the request’s business unit, such as the cost per contract reviewed. Most providers return these counts in the response <code>usage</code> object, so logging them costs nothing extra.</p>
+<p>❌ <strong>Bad:</strong> a monthly invoice and an average latency across all endpoints. The team then tunes the prompt, but the real cost was a retry loop in a background job.</p>
+<p>Track two derived numbers each week: cost per completed task and P95 latency per step. Treat a jump in either as a bug until proven otherwise.</p>
+<h2 id="2-Send-Fewer-Better-Tokens"><a href="#2-Send-Fewer-Better-Tokens" class="headerlink" title="2. Send Fewer, Better Tokens"></a>2. Send Fewer, Better Tokens</h2><p>Every token in the prompt is paid for on every call. Prompts grow over time as developers add “just one more rule” to the system prompt and keep the full chat history.</p>
+<p>✅ <strong>Good:</strong> keep the system prompt short and move rarely needed policies into retrieved context. Retrieve the top 5 clauses after reranking instead of the top 20 raw chunks. Summarize older conversation turns and keep the last few verbatim. Remove duplicated instructions, such as the same formatting rule written in three places.</p>
+<p>❌ <strong>Bad:</strong> sending the entire 80-page contract and the full chat history with every question, then wondering why a follow-up costs more than the first answer.</p>
+<p>Measure the effect with the evaluation set from Rule 5 before and after each trim. A shorter prompt that answers worse is not an optimization.</p>
+<h2 id="3-Cache-the-Stable-Prefix"><a href="#3-Cache-the-Stable-Prefix" class="headerlink" title="3. Cache the Stable Prefix"></a>3. Cache the Stable Prefix</h2><p>Prompt caching lets the provider reuse the computed state for a prefix that is identical to a recent request. Cached tokens are billed at a lower rate and processed faster. The rules differ by provider, but the design principle is the same: the prefix must be exactly the same, so the content that never changes must come first.</p>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Typical behavior</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OpenAI</td>
+<td>Automatic for prompts of 1,024 tokens or more, with a discount on cached input.</td>
+<td>The cached-token count in <code>usage</code>, and the current discount on your model.</td>
+</tr>
+<tr>
+<td>Anthropic</td>
+<td>Opt-in with cache breakpoints. Cache writes cost more than base input and reads cost about 10%.</td>
+<td>The 5-minute default lifetime and the optional 1-hour TTL, which costs more to write.</td>
+</tr>
+<tr>
+<td>Azure OpenAI and Amazon Bedrock</td>
+<td>Caching depends on the model and deployment.</td>
+<td>The provider’s current documentation for your model before you design around it.</td>
+</tr>
+</tbody></table>
+<p>✅ <strong>Good:</strong> the system prompt, policy text and tool definitions come first and never change. The contract text comes next and stays the same for all questions about that document. The user’s question comes last. Each contract’s first question pays the write cost, and every follow-up reads from the cache.</p>
+<p>❌ <strong>Bad:</strong> a timestamp or a random request ID at the top of the system prompt. It makes every prefix unique, so the cache never hits.</p>
+<p>Caching only pays off when there is reuse. With Anthropic’s pricing, a 5-minute cache write costs 1.25 times the base input price and a read costs 0.1 times. A single read after the write is enough to come out ahead. If a prefix is used only once, caching adds cost.</p>
+<h2 id="4-Limit-Output-Length"><a href="#4-Limit-Output-Length" class="headerlink" title="4. Limit Output Length"></a>4. Limit Output Length</h2><p>Output tokens are generated one at a time, so they usually dominate latency, and they are often priced higher than input tokens.</p>
+<p>✅ <strong>Good:</strong> set <code>max_tokens</code> to a value that fits the task, such as 400 for a short answer with citations. Ask for a fixed format, for example “answer in at most three sentences, then list clause IDs.” Use structured output or a JSON schema when the application only needs fields, not prose.</p>
+<p>❌ <strong>Bad:</strong> no output limit, and a prompt that asks for “a thorough, detailed analysis” for a yes-or-no question.</p>
+<p>Remember that on some platforms <code>max_tokens</code> also counts toward the rate limit. Setting it to 4,000 on every call can throttle you even when the answer is 200 tokens long (see Rule 8).</p>
+<h2 id="5-Route-by-Difficulty"><a href="#5-Route-by-Difficulty" class="headerlink" title="5. Route by Difficulty"></a>5. Route by Difficulty</h2><p>Not every request needs the most capable model. A small model is faster and cheaper, and it often handles classification, extraction and simple questions well.</p>
+<p>✅ <strong>Good:</strong> a small model classifies each question as “lookup,” “comparison” or “legal interpretation.” Lookups go to the small model. Comparisons and interpretations go to the large model. If the small model returns low confidence or fails a validation check, escalate to the large model once.</p>
+<p>❌ <strong>Bad:</strong> the largest model for every request because “it’s safer,” or a router that sends everything to the small model and quietly lowers answer quality.</p>
+<p>Routing is only safe with a quality gate. Build a set of 100 to 200 representative questions with expected answers and cited clauses. Run it on every model and prompt change, and compare accuracy, citation rate and cost. Keep the escalation threshold in configuration, not code, so you can tune it from measurements.</p>
+<h2 id="6-Batch-What-Can-Wait"><a href="#6-Batch-What-Can-Wait" class="headerlink" title="6. Batch What Can Wait"></a>6. Batch What Can Wait</h2><p>Many LLM workloads have no user waiting: nightly summaries, tagging of historical documents and bulk evaluation runs. Providers offer asynchronous batch APIs for these, usually at about half the synchronous price, with completion within a time window such as 24 hours.</p>
+<p>✅ <strong>Good:</strong> the nightly job that re-summarizes all contracts uploaded that day goes to the batch API. The job writes results to storage, and the application reads them when users open a contract.</p>
+<p>❌ <strong>Bad:</strong> a synchronous loop that calls the API 10,000 times from a cron job, hits rate limits, and then retries the whole batch.</p>
+<p>Keep batch and interactive traffic on separate deployments or quotas, so a large job can’t starve the users waiting on the screen.</p>
+<h2 id="7-Cut-Latency-on-the-Request-Path"><a href="#7-Cut-Latency-on-the-Request-Path" class="headerlink" title="7. Cut Latency on the Request Path"></a>7. Cut Latency on the Request Path</h2><p>Users judge speed by when the first words appear, not by when the full answer ends. Several latency fixes need no new model.</p>
+<p>✅ <strong>Good:</strong> stream tokens to the client so the first sentence appears quickly. Run independent steps in parallel, for example retrieval for two sub-questions at once. Cache whole answers only for identical questions, with the document version in the cache key, so an updated contract never returns an old answer.</p>
+<p>❌ <strong>Bad:</strong> a semantic cache that matches “What is the termination notice period?” to “What is the payment period?” because the embeddings are close, and returns the wrong clause with confidence.</p>
+<p>Semantic caching saves money when questions repeat exactly. Without an exact-match key and a freshness check, it trades cost for wrong answers.</p>
+<h2 id="8-Plan-for-Rate-Limits-and-Retries"><a href="#8-Plan-for-Rate-Limits-and-Retries" class="headerlink" title="8. Plan for Rate Limits and Retries"></a>8. Plan for Rate Limits and Retries</h2><p>Rate limits protect the platform, and they are a common cause of slow and failed LLM requests in production. On Azure OpenAI, each deployment has a tokens-per-minute (TPM) limit, and requests-per-minute (RPM) is derived from it. Requests can be throttled over a 1- or 10-second window even when the minute looks quiet. A <code>429 Too Many Requests</code> response usually includes a <code>retry-after</code> or <code>retry-after-ms</code> header.</p>
+<p>✅ <strong>Good:</strong> honor the retry header when it is present. Otherwise use exponential backoff with random jitter, and stop after a small number of attempts. Smooth bursts with a client-side token bucket. Spread traffic across deployments or regions when one is saturated. Request more quota when the logs show sustained throttling, not for a single spike.</p>
+<p>❌ <strong>Bad:</strong> a retry loop with no delay. Failed attempts can count toward the limit, so the client keeps itself throttled and runs up the bill.</p>
+<p>Some 429 responses mean the deployment is temporarily running below its configured limit because the shared backend is busy. A quota increase won’t fix that, so check the error message and the limit headers before you ask for more capacity.</p>
+<h2 id="Checklist"><a href="#Checklist" class="headerlink" title="Checklist"></a>Checklist</h2><ul>
+<li>Log input, cached, and output tokens plus TTFT and total latency for every call.</li>
+<li>Remove duplicated and unused instructions from the system prompt.</li>
+<li>Retrieve only the chunks that pass reranking, and summarize old chat turns.</li>
+<li>Place static content first so prompt caching can reuse it.</li>
+<li>Set <code>max_tokens</code> for every endpoint and ask for a concise, fixed format.</li>
+<li>Route easy requests to a smaller model, and escalate on low confidence.</li>
+<li>Keep an evaluation set and run it before every prompt or model change.</li>
+<li>Send non-urgent work through the batch API.</li>
+<li>Stream responses and run independent steps in parallel.</li>
+<li>Use exact-match answer caches keyed by document version.</li>
+<li>Honor <code>retry-after</code> headers, use jittered backoff and cap retry attempts.</li>
+<li>Review cost per completed task and P95 latency each week.</li>
+</ul>
+<p><strong>Related:</strong> <a href="/handbook/glossary/llm/">LLM</a>, <a href="/handbook/glossary/kv-cache/">KV Cache</a>, <a href="/handbook/cheat-sheets/ai-llm/">AI and LLM Cheat Sheet</a>, <a href="/handbook/concepts/rag-vs-fine-tuning/">RAG vs Fine-Tuning</a>, <a href="/handbook/case-studies/rag-qa-system/">RAG Q&amp;A System</a>, <a href="/handbook/best-practices/cloud-cost-optimization/">Cloud Cost Optimization</a></p>
+
+    </div>
+  </article>
+  <aside><details open><summary>On this page</summary><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#Quick-Reference"><span class="toc-text">Quick Reference</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-Measure-Tokens-and-Latency-Per-Step"><span class="toc-text">1. Measure Tokens and Latency Per Step</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-Send-Fewer-Better-Tokens"><span class="toc-text">2. Send Fewer, Better Tokens</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-Cache-the-Stable-Prefix"><span class="toc-text">3. Cache the Stable Prefix</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-Limit-Output-Length"><span class="toc-text">4. Limit Output Length</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-Route-by-Difficulty"><span class="toc-text">5. Route by Difficulty</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-Batch-What-Can-Wait"><span class="toc-text">6. Batch What Can Wait</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-Cut-Latency-on-the-Request-Path"><span class="toc-text">7. Cut Latency on the Request Path</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-Plan-for-Rate-Limits-and-Retries"><span class="toc-text">8. Plan for Rate Limits and Retries</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Checklist"><span class="toc-text">Checklist</span></a></li></ol></details></aside>
+</div>
+</main>
+  <footer>&copy; Andrewsy <a href="/atom.xml">RSS</a></footer>
+  <dialog id="search" aria-label="Search the blog" data-index="/search.xml" data-topics="/topics.json"
+          data-labels="{&#34;AI&#34;:&#34;AI&#34;,&#34;Cloud Native&#34;:&#34;Cloud&#34;,&#34;Data&#34;:&#34;Big Data&#34;,&#34;Backend&#34;:&#34;Backend&#34;,&#34;Frontend&#34;:&#34;Frontend&#34;,&#34;Tools&#34;:&#34;Developer Tools&#34;}">
+    <div class="query">
+      <input type="search" placeholder="Search articles and topics" aria-label="Search articles and topics" autofocus>
+      <button aria-label="Close search" id="close">Esc</button>
+    </div>
+    <div class="filters">
+      
+        <button aria-pressed="true">All</button>
+      
+        <button aria-pressed="false">Articles</button>
+      
+        <button aria-pressed="false">Topics</button>
+      
+    </div>
+    <div id="results" aria-live="polite"></div>
+    <small>&uarr; &darr; Navigate &nbsp; &crarr; Open &nbsp; Esc Close</small>
+  </dialog>
+</body>
+</html>
